@@ -28,7 +28,22 @@ The default controls on the Steam Deck and other pads, after Luke's layout of th
 | D-pad up | behind | D-pad left | close behind |
 | D-pad right | cockpit | Start (Menu) | pause |
 
-In the snowspeeder a trigger pulled half way opens that air brake for a tight turn; A gives it speed. In the menus: stick or D-pad, A and Start select, B goes back. A pilot's name needs a keyboard (on the Deck Steam + X). The pad has to be there when the game starts.
+In the snowspeeder a trigger pulled half way opens that air brake for a tight turn; A gives it speed. In the menus: stick or D-pad, A and Start select, B goes back. A pilot's name needs a keyboard (on the Deck Steam + X). A pad may be plugged in at any time.
+
+"Force Feedback" on the joystick page is the pad's rumble; it is on unless the pilot turns it off. The Steam Controller of 2015 only
+rumbles through Steam, and its gyro is not read (set it up in Steam to move the stick).
+
+### Gyro
+
+"Gyro" on the joystick page steers by tilting the pad, on top of the stick: Low turns the ship as far as the pad, Mid twice and High
+three times as far, never faster than the stick could. The box below it ("Gyro always on") limits it to while the left stick is
+pressed, or to while it is not. On Android the phone's own sensor is used while no pad with one is connected. `GyroInvert` = 1 in
+`rogue_re.ini` turns up and down round.
+
+Steam puts a pad of its own without a gyro in front of the real one, and tells SDL to hide the real one with
+`SDL_GAMECONTROLLER_IGNORE_DEVICES`. The game takes that back by itself when Gyro is on at its start, so no launch option is needed:
+the buttons still come from Steam's pad and only the gyro from the real one. After turning Gyro on for the first time under Steam the
+game has to be started again.
 
 ## On Android
 

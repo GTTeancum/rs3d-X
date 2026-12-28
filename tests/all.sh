@@ -20,5 +20,6 @@ export -f one
     echo "frontend/t_jpeg_native|tests/frontend/run_native.sh t_jpeg 4"
     echo "frontend/t_fonts|tests/frontend/run_fonts.sh"
     echo "audio/t_hwd|tests/audio/run_hwd.sh"
+    echo "pad|tests/pad/run.sh"
     echo "scripts|tests/scripts/run.sh"
 } | grep -- "${1:-.}" | xargs -P"${JOBS:-4}" -d'\n' -I{} bash -c 'IFS="|" read -r n c <<< "{}"; one "$n" "$c"'

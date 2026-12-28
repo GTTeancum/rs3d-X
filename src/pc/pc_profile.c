@@ -148,6 +148,17 @@ static inline FettSetFn FettSet() { return (FettSetFn)g_gameSvc[7]; }
 // 004da1db: copies the video and hal descriptor fields of src into dst.
 // Hooked in pc_shell_fett.c (Shell_CopyDisplayConfig; the descriptor is passed by value).
 
+#ifdef RE_ENHANCEMENTS
+// Force feedback of the joystick in use (the original looks at the first one), also when that is plugged in later.
+void Settings_ApplyForceFeedback(void)
+{
+    if (g_CurrentPlayer < 0)
+        return;
+    gsys_FFSetDisabled(g_SelectedJoystick >= 4 || g_InputDevices.joysticks[g_SelectedJoystick].forceFeedback == 0 ||
+                       g_Settings.deviceOptions[0][5] == 0);
+}
+#endif
+
 // 004da20b: pushes the current pilot's ProfileSettings to the game globals and controller.
 void __cdecl Settings_Apply()
 {
@@ -156,10 +167,14 @@ void __cdecl Settings_Apply()
     ProfileSettings* s = &g_Settings;
 
     // force feedback is disabled unless the device has it and the pilot enabled it
+#ifdef RE_ENHANCEMENTS
+    Settings_ApplyForceFeedback();
+#else
     if (g_FFJoystick0 == 0)
         gsys_FFSetDisabled(1);
     else
         gsys_FFSetDisabled(s->deviceOptions[0][5] == 0);
+#endif
 
     g_GameInfo.volume[0] = (u8)s->volume[0];
     g_GameInfo.volume[1] = (u8)s->volume[1];
@@ -393,6 +408,8 @@ RE_HOOK(0x004DB1DF, File_Move);
 int pc_gammaWorks;                          // pc_shell_fett.c: the renderer can set the gamma
 #endif
 
+#define RUMBLE_MARK(s) ((s)->deviceOptions[4][5])    // the game has no use for this option
+
 // 004db751: reads a ProfileFile into g_Roster[index] and g_Settings.
 // Returns 0 on success, 1 on failure (missing, short read, version != 1.15).
 u8 __cdecl Profile_Load(s32 index, const char* path)
@@ -421,6 +438,12 @@ u8 __cdecl Profile_Load(s32 index, const char* path)
                        path, version >> 16, version & 0xffff);
 #ifdef RE_ENHANCEMENTS
         pad_UpdateUntouched(&g_Settings);
+#ifdef RE_SDL
+        // Pads used to be taken for ones that cannot rumble, so pilots were saved with force feedback off without anybody's
+        // choice. Those have no mark (Profile_Save) and get it on, as the defaults have it.
+        if (RUMBLE_MARK(&g_Settings) == 0)
+            g_Settings.deviceOptions[0][5] = 1;
+#endif
         // A pilot saved where the gamma could not be set (-1: the video page hides its slider) gets the default, as the
         // start of the shell gives one, where it can now (the modern renderers, modern_SetGamma).
         if (pc_gammaWorks && g_Settings.gammaX10 == -1)
@@ -451,6 +474,9 @@ u8 __cdecl Profile_Save(s32 index, const char* path)
         r->rosterOrder = index;
         if (game_fwrite(&r->rosterOrder, 1, 4, f) == 0) failed = 1;
         if (game_fwrite(&r->progress, 1, 0x44, f) == 0) failed = 1;
+#if defined(RE_SDL) && defined(RE_ENHANCEMENTS)
+        RUMBLE_MARK(&g_Settings) = 1;
+#endif
         if (game_fwrite(&g_Settings, 1, 0x388, f) == 0) failed = 1;
         game_fclose(f);
     }

@@ -560,6 +560,7 @@ u8 __cdecl FF_StopEffect(u32 effectId)
 {
 #ifdef RE_SDL
     sdl_FFStop(effectId);
+    return 1;          // the slots below are Immersion's, and empty: their number -1 is no index
 #endif
     s32 slot = Cifr_FindSlot(effectId);
     if (g_FFEffectPlaying[effectId] != 0)
@@ -578,6 +579,7 @@ void __cdecl FF_StopAll()
 {
 #ifdef RE_SDL
     sdl_FFStopAll();
+    return;
 #endif
     for (int i = 0; i < 6; i++)
         FF_StopEffect((u32)g_CifrProject.slots[i].effectId);

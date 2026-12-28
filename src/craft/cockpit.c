@@ -22,6 +22,7 @@
 #include "main/actions.h"
 #include "main/game.h"
 #include "main/renderfx.h"
+#include "sdl/gyro.h"
 
 // Constant table at 0x5bf458 (float unless noted)
 static const f32 k_radToDeg = 57.29578f;      // 5bf48c
@@ -451,6 +452,40 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
         pitchIn = (f32)(fabs(pitchIn) * (double)pitchIn);
     }
 
+    f32 turnHeld = turnIn, pitchHeld = pitchIn;    // for the levelling, which waits for a centred stick
+#ifdef RE_GYRO
+    // The motion sensor turns the craft by degrees: into the same units as the stick, and no faster than the stick pushed all the way.
+    int gyro = 0;
+    {
+        const f32 view = Viewport_Camera(p)->mode == CAMMODE_COCKPIT || Viewport_Camera(p)->mode == CAMMODE_CHASE_2 ? 0.85f : 1.0f;
+        f32 fullTurn = (1.0f - cv->deadzoneX) * view, fullPitch = fullTurn;
+        if (!(g_PlayerCtrlFlags[p] & CTRLF_LINEAR_STICK) && (cv->craftType < CRAFT_VWING || cv->craftType > CRAFT_SPEEDER)) {
+            fullTurn *= fullTurn;
+            fullPitch *= fullPitch;
+        }
+        const f32 turnUnit = cv->yawGain * cv->turnScale * cv->turnScale;                     // degrees a second for 1
+        const f32 pitchUnit = -cv->pitchGain * cv->turnScale * cv->turnScale;
+        f32 turn, pitch;
+        gyro_Steer(dt, (f32)fabs(turnUnit) * fullTurn, (f32)fabs(pitchUnit) * fullPitch, &turn, &pitch);
+        if (g_PlayerCtrlFlags[p] & CTRLF_INVERT_PITCH)
+            pitch = -pitch;
+        if ((turn != 0.0f || pitch != 0.0f) && turnUnit != 0.0f && pitchUnit != 0.0f) {
+            gyro = 1;
+            turn /= turnUnit;
+            pitch /= -pitchUnit;      // the world's y points down: more is nose down
+            turnIn += turn;
+            pitchIn += pitch;
+            turnIn = turnIn > fullTurn ? fullTurn : turnIn < -fullTurn ? -fullTurn : turnIn;
+            pitchIn = pitchIn > fullPitch ? fullPitch : pitchIn < -fullPitch ? -fullPitch : pitchIn;
+            // hands are never quite still: only a clear movement counts as steering for the levelling
+            if (fabs(turn) > 0.1f * fullTurn || fabs(pitch) > 0.1f * fullPitch) {
+                turnHeld = turnIn;
+                pitchHeld = pitchIn;
+            }
+        }
+    }
+#endif
+
     HalMatrix* m = &Player_Craft(p)->orient;
     Craft_TickWarningTimer(cv, dt);
 
@@ -604,7 +639,7 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
     // Auto pitch levelling: stick centred and steeper than 60 degrees (nose down, or level 10)
     if (!(g_PlayerCtrlFlags[p] & CTRLF_AUTO_PITCH)) {
         g_AutoPitchActive = 0;
-    } else if (pitchIn == 0.0f && turnIn == 0.0f && !rollHeld()) {
+    } else if (pitchHeld == 0.0f && turnHeld == 0.0f && !rollHeld()) {
         if (fabs(pitchDeg) > 60.0) {
             if (m->m[5] < 0.0f)
                 g_AutoPitchActive = 1;
@@ -618,14 +653,14 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
     }
 
     // Auto roll levelling
-    if ((g_PlayerCtrlFlags[p] & CTRLF_AUTO_LEVEL) && pitchIn == 0.0f && turnIn == 0.0f) {
+    if ((g_PlayerCtrlFlags[p] & CTRLF_AUTO_LEVEL) && pitchHeld == 0.0f && turnHeld == 0.0f) {
         if (!(g_PlayerCtrlFlags[p] & CTRLF_ROLL_BUTTON) || !rollHeld())
             autoLevel = 1;
         else
             autoLevel = 0;
     }
     if (!(g_PlayerCtrlFlags[p] & CTRLF_ROLL_BUTTON)) {
-        if (pitchIn == 0.0f && turnIn == 0.0f)
+        if (pitchHeld == 0.0f && turnHeld == 0.0f)
             autoLevel = 1;
         else
             autoLevel = 0;
@@ -766,10 +801,15 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
             cv->rollRate = (f32)(-((double)cv->bankLimit - fabs(bank)) * (double)dt);
     }
 
-    if (fabs(cv->yawRate) < 0.1f * frames)
-        cv->yawRate = 0.0f;
-    if (fabs(cv->pitchRate) < 0.1f * frames)
-        cv->pitchRate = 0.0f;
+#ifdef RE_GYRO
+    if (!gyro)     // which turns more slowly than that, to aim
+#endif
+    {
+        if (fabs(cv->yawRate) < 0.1f * frames)
+            cv->yawRate = 0.0f;
+        if (fabs(cv->pitchRate) < 0.1f * frames)
+            cv->pitchRate = 0.0f;
+    }
     if (fabs(cv->rollRate) < 0.1f * frames)
         cv->rollRate = 0.0f;
 

@@ -17,6 +17,7 @@
 #include "Libs/insane/source/FILE/file.h"
 #include "main/game.h"
 #include "gsys/input.h"
+#include "sdl/gyro.h"
 #include "sdl/registry.h"
 #ifdef __ANDROID__
 #include "linux/touch.h"
@@ -210,6 +211,8 @@ void option_PickPad(void)
 
 // The next pad there is, at once: its controls are the pilot's joystick controls, the pad's own if the pilot did not
 // change them (pad_UpdateUntouched).
+void Settings_ApplyForceFeedback(void);     // pc_profile.c
+
 static void NextPad(void)
 {
     const int count = Pads();
@@ -222,6 +225,7 @@ static void NextPad(void)
         option_Save("Pad", REG_SZ, g_InputDevices.joysticks[i].name, (unsigned)strlen(g_InputDevices.joysticks[i].name) + 1);
         option_Save("PadNumber", REG_DWORD, &number, sizeof number);
         pad_UpdateUntouched(&g_Settings);
+        Settings_ApplyForceFeedback();
         return;
     }
 }
@@ -278,6 +282,18 @@ s32 option_Get(s32 what, u32* out)
         *out = (u32)Clami_ValueOfPointer(DeviceText(s_deviceText[1], "Controller", there ? joy->name : "none", 30));
         return 0;
     }
+#ifdef RE_GYRO
+    if (what == OPTION_GYRO || what == OPTION_GYRO_WHEN) {
+        static const char* const strength[] = {"Gyro: Off", "Gyro: Low", "Gyro: Mid", "Gyro: High"};
+        static const char* const when[] = {"Gyro always on", "Gyro on while L CLICK held", "Gyro off while L CLICK held"};
+        *out = (u32)Clami_ValueOfPointer((void*)(what == OPTION_GYRO ? strength[gyro_Strength()] : when[gyro_When()]));
+        return 0;
+    }
+    if (what == OPTION_GYRO_RESTART) {
+        *out = (u32)gyro_NeedsRestart();
+        return 0;
+    }
+#endif
 #ifdef __ANDROID__
     if (what == OPTION_TOUCH) {
         *out = (u32)touch_Enabled();
@@ -328,6 +344,12 @@ s32 option_Set(s32 what, s32 value)
         NextPad();
         return 0;
     }
+#ifdef RE_GYRO
+    if (what == OPTION_GYRO || what == OPTION_GYRO_WHEN) {
+        gyro_Next(what == OPTION_GYRO_WHEN);
+        return 0;
+    }
+#endif
 #ifdef __ANDROID__
     if (what == OPTION_TOUCH) {
         touch_Enable(!touch_Enabled());
@@ -357,6 +379,10 @@ const char* option_Help(const char* button)
         return "Click to choose the joystick or pad that the game uses.";
     if (strcmp(button, "joybox_26") == 0)
         return "Show a stick and buttons in the missions while no gamepad is connected.";
+    if (strcmp(button, "joybox_27") == 0)
+        return "Steer by tilting: how far the ship turns with it.";
+    if (strcmp(button, "joybox_28") == 0)
+        return "Click to choose when tilting steers. L CLICK: press the left stick.";
 #endif
 #ifdef RE_MODERN_RENDERER
     return modern_OptionHelp(button);
@@ -713,6 +739,55 @@ static const PageEdit s_touchEdits[] = {
 };
 #endif
 
+#ifdef RE_GYRO
+// After all of those: the gyro (sdl/gyro.c), a box right of "Force Feedback" (joybox_27) and, but not on Android, whose own box is
+// there, one below for when it steers (joybox_28).
+#define GYRO_SCRIPT                                                                                                     \
+    "// The gyro's boxes (GetGameData 100, 21 and 22); a click picks the next choice.\n"                                \
+    "long show_gyro()\n{\n   long text, object;\n   GetGameData(100,21,0,0,&text);\n"                                   \
+    "   obj_ObjectSetVal(obj_ObjectFind(\"joybox_27\"),TEXT_SETVAL_source_text,text,0,0,0);\n"                          \
+    "   if (object = obj_ObjectFind(\"joybox_28\"))\n   {\n      GetGameData(100,22,0,0,&text);\n"                     \
+    "      obj_ObjectSetVal(object,TEXT_SETVAL_source_text,text,0,0,0);\n   }\n}\n"                                    \
+    "long next_gyro()\n{\n   long restart;\n   sou_SoundStart(109,127,64,0);\n   SetGameData(100,21,0,0,1);\n"         \
+    "   show_gyro();\n   GetGameData(100,23,0,0,&restart);\n   if (restart)\n"                                         \
+    "      start_flashy_explanation(\"Restart the game to use the gyro under Steam.\",5000);\n"                       \
+    "   else\n      stop_flashy_explanation();\n}\n"                                                                  \
+    "long next_gyro_when()\n{\n   sou_SoundStart(109,127,64,0);\n   SetGameData(100,22,0,0,1);\n   show_gyro();\n}\n\n" \
+    "// Main enter code.\n"
+#define GYRO_ROLLER(box) \
+    "   roller_registerRoller(\"" box "\",\"" box "\",\"" box "\",\n      global_rollover_plain_color,global_rollover_hilite_color);\n"
+static const PageEdit s_gyroEdits[] = {
+    {"// Main enter code.\n", GYRO_SCRIPT},
+#ifdef __ANDROID__
+    {"\tOBJLIST 120\n", "\tOBJLIST 121\n"},
+    {"\t\tOBJECT popup_cover_box\n", CHOICE_BOX("joybox_27", "400", "345", "90", "next_gyro") "\t\tOBJECT popup_cover_box\n"},
+    {"   makeRollies();\n", "   makeRollies();\n" GYRO_ROLLER("joybox_27") "   show_gyro();\n"},
+    {"long NUM_NAV_BUTTONS = 37;", "long NUM_NAV_BUTTONS = 38;"},
+    {"      \"joybox_26\"\n   };", "      \"joybox_26\",\n      \"joybox_27\"\n   };"},
+    {"31,32,33,34,36,11,0};", "31,32,33,34,37,11,0,36};"},
+    {"long nav_move_33[4] = {26,10,34,32};", "long nav_move_33[4] = {26,10,37,32};"},
+    {"long nav_move_34[4] = {32,10,36,29};", "long nav_move_34[4] = {32,37,36,29};\nlong nav_move_37[4] = {33,10,36,34};"},
+    {"nav_move_35,nav_move_36\n", "nav_move_35,nav_move_36,nav_move_37\n"},
+#else
+    {"\t\t\t271 360 126 22\n", "\t\t\t271 345 126 22\n"},
+    {"\t\t\t296 360 100 22\n", "\t\t\t296 345 100 22\n"},
+    {"\t\t\t271 360 22 22\n", "\t\t\t271 345 22 22\n", 2},
+    {"\tOBJLIST 116\n", "\tOBJLIST 118\n"},
+    {"\t\tOBJECT popup_cover_box\n", CHOICE_BOX("joybox_27", "400", "345", "90", "next_gyro")
+                                       CHOICE_BOX("joybox_28", "271", "370", "219", "next_gyro_when") "\t\tOBJECT popup_cover_box\n"},
+    {"   makeRollies();\n", "   makeRollies();\n" GYRO_ROLLER("joybox_27") GYRO_ROLLER("joybox_28") "   show_gyro();\n"},
+    {"long NUM_NAV_BUTTONS = 36;", "long NUM_NAV_BUTTONS = 38;"},
+    {"      \"joybox_25\"\n   };", "      \"joybox_25\",\n      \"joybox_27\",\n      \"joybox_28\"\n   };"},
+    {"31,32,33,34,0,11};", "31,32,33,34,36,11,37,0};"},
+    {"long nav_move_3[4] = {34,4,35,2};", "long nav_move_3[4] = {37,4,35,2};"},
+    {"long nav_move_30[4] = {29,34,1,10};", "long nav_move_30[4] = {29,37,1,10};"},
+    {"long nav_move_33[4] = {26,10,34,32};", "long nav_move_33[4] = {26,10,36,32};"},
+    {"long nav_move_34[4] = {32,10,3,29};", "long nav_move_34[4] = {32,36,37,29};\nlong nav_move_36[4] = {33,10,37,34};\nlong nav_move_37[4] = {34,10,3,30};"},
+    {"nav_move_34,nav_move_35\n", "nav_move_34,nav_move_35,nav_move_36,nav_move_37\n"},
+#endif
+};
+#endif
+
 static char* EditJoystickPage(const char* file, u32 size)
 {
     char* text = option_EditText(option_PageText(file, size), s_joystickEdits, sizeof s_joystickEdits / sizeof *s_joystickEdits,
@@ -720,6 +795,9 @@ static char* EditJoystickPage(const char* file, u32 size)
     text = option_EditText(text, s_padEdits, sizeof s_padEdits / sizeof *s_padEdits, "joystick");
 #ifdef __ANDROID__
     text = option_EditText(text, s_touchEdits, sizeof s_touchEdits / sizeof *s_touchEdits, "joystick");
+#endif
+#ifdef RE_GYRO
+    text = option_EditText(text, s_gyroEdits, sizeof s_gyroEdits / sizeof *s_gyroEdits, "joystick");
 #endif
     return text;
 }

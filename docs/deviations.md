@@ -71,7 +71,8 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 | Level of detail | hills and models switch to simpler shapes a short way off, and change shape as they come nearer | the same by default; the video page's check boxes "Full terrain" and "Full models" draw them at full detail at any distance; with Full terrain the terrain's pool of vertex normals then holds all 25 of every cached tile (the game's: 10, so far tiles had to stay coarse), as many as its 16-bit numbers allow |
 | Shot probe droids | the shadow turns, shrinks and flips on the ground as the droid tumbles | the shadow keeps the droid's heading from when it was hit |
 | Joysticks with `RE_SDL` on Windows | DirectInput only, misses Steam Input pads | SDL |
-| Force feedback with `RE_SDL` | Immersion's effects on a DirectInput force feedback stick (`IFORCE2.dll`) | rumble on pads and joysticks through SDL, a strength and length per effect |
+| Force feedback with `RE_SDL` | Immersion's effects on a DirectInput force feedback stick (`IFORCE2.dll`) | rumble on pads and joysticks through SDL, a strength and length per effect; the joystick in use, not always the first |
+| Gyro | none | steers by tilting the pad or the phone, off by default ([Running](running.md#gyro)); `RE_SDL` only |
 | Gamepad controls | set up like a flight stick | a layout for Xbox-style pads (table in [Running](running.md)); half-pulled triggers are extra buttons |
 | Gamepad in menus | stick only, up goes down in 3D menus, no Start | D-pad and Start work, up is up |
 | Quick taps in menus | taps within 350 ms are lost | every tap counts; holding repeats every 350 ms |

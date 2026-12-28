@@ -15,6 +15,7 @@
 #include "editor/editor.h"
 #endif
 #ifdef RE_SDL
+#include "sdl/gyro.h"
 #include "sdl/input.h"
 #endif
 
@@ -375,6 +376,10 @@ u8 __fastcall gsys_GetInputDeviceInfo(GsysInputDevices* out);   // gsys_input.c
 
 // A joystick or pad plugged in or out while the game runs: what the game does at its start (PC_StartShell), again. The
 // original knows only those there at the start; one plugged in later had no buttons for the controls' defaults.
+#ifdef RE_ENHANCEMENTS
+void Settings_ApplyForceFeedback(void);     // pc/pc_profile.c
+#endif
+
 static void RescanJoysticks(void)
 {
     if (!sdl_JoysticksChanged())
@@ -389,6 +394,7 @@ static void RescanJoysticks(void)
 #ifdef RE_ENHANCEMENTS
     option_PickPad();                   // the one picked on the joystick page, if it is there
     pad_UpdateUntouched(&g_Settings);   // a pilot without joystick controls gets the pad's
+    Settings_ApplyForceFeedback();
 #endif
     gsys_LogPrintf("Joysticks changed: %d now.\n", (u32)g_JoystickCount);
 }
@@ -435,6 +441,10 @@ u8 __cdecl gsys_PollJoysticks(void)
             j->lost = (gsys_AcquireJoystick(p) == 0);
             continue;
         }
+#ifdef RE_GYRO
+        if (p == g_SelectedJoystick)
+            gyro_Poll(j->device);
+#endif
         GsysJoystickState* o = &g_JoystickStateBuf[p];
         o->valid = 1;
         o->x = (s16)st.lX;

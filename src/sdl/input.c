@@ -23,6 +23,7 @@ typedef int64_t s64;
 #include <SDL3/SDL.h>
 
 #include "gsys/input.h"
+#include "sdl/gyro.h"
 #include "sdl/input.h"
 #ifdef __ANDROID__
 #include "linux/touch.h"
@@ -118,6 +119,8 @@ static s32 __stdcall GetCapabilities(Device* d, u32* caps)   // DIDEVCAPS
         caps[2] = 0x403;
         caps[4] = 256;
     } else {
+        if (SDL_GetBooleanProperty(SDL_GetJoystickProperties(d->joystick), SDL_PROP_JOYSTICK_CAP_RUMBLE_BOOLEAN, false))
+            caps[1] |= 0x100;      // DIDC_FORCEFEEDBACK: without it the game turns its force feedback off
         caps[2] = 4;
         caps[3] = (u32)Axes(d);
         caps[4] = d->pad ? 12 : (u32)SDL_GetNumJoystickButtons(d->joystick);   // a pad: 10, then both triggers
@@ -264,6 +267,10 @@ static void* s_deviceVtbl[27] = {
     [9] = GetDeviceState, [11] = Ok1, [13] = Ok2, [15] = GetDeviceInfo, [19] = DevEnumObjects, [25] = Poll,
 };
 
+#ifdef RE_GYRO
+SDL_Gamepad* sdl_DevicePad(void* device) { return ((Device*)device)->pad; }
+#endif
+
 // ---- IDirectInput ----
 
 typedef struct Input { void** vtbl; } Input;
@@ -312,6 +319,10 @@ static s32 __stdcall EnumDevices(Input* di, u32 type, s32(__stdcall* callback)(u
         const SDL_JoystickID id = ids[i % n];
         if (i / n != (touch_IsVirtual(id) ? 2 : SDL_IsGamepad(id) ? 0 : 1))
             continue;
+#ifdef RE_GYRO
+        if (gyro_HiddenBySteam(SDL_GetJoystickVendorForID(id), SDL_GetJoystickProductForID(id)))
+            continue;
+#endif
         DiDeviceInstance instance = {0};  // SDL's number stands in for the GUID
         instance.size = sizeof instance;
         memcpy(instance.guidInstance, &ids[i % n], sizeof ids[0]);
@@ -344,6 +355,9 @@ void* sdl_JoystickInput(void)
     static Input input = {vtbl};
 #ifdef _WIN32
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");   // SDL has no window here; the game reads the focus itself
+#endif
+#ifdef RE_GYRO
+    gyro_Start();
 #endif
     if (!SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD))
         re_Log("input: no joysticks: %s", SDL_GetError());
