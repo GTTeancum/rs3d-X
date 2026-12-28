@@ -457,7 +457,12 @@ uint8_t __fastcall salInit(uint32_t numVoices, uint32_t rate, uint32_t bufSample
     g_salQuality = g_salQualityMap[quality & 3];
     if (g_salQuality == 0) g_salUseFloat = hwCpuHasMMX() ? 0 : 1;
     else g_salUseFloat = 1;
+#ifdef RE_ENHANCEMENTS
+    uint32_t w = 4;                         // the integer buses are s32 (sal_mix.c)
+    salLimitReset();
+#else
     uint32_t w = g_salUseFloat ? 4 : 2;     // bytes per bus sample
+#endif
     uint32_t busBytes = w * chunk;
     g_salBusMem = sal_malloc(busBytes * (g_salAuxRingCount + 4));
     if (!g_salBusMem) return 3;

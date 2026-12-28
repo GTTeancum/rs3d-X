@@ -31,6 +31,7 @@ but the older release 1.0: see `docs/versions.md`. Nor is `RE_N64`, the Nintendo
 | Closing the quit question with "No" leaves it on the screen until the mouse passes over it (Fett screens repaint only marked areas) | the area is repainted, with the border drawn around it | `RE_FIXES` |
 | Closing a yes/no box moves the mouse pointer onto another button; on the pilot screen, CREATE | the pointer stays | `RE_FIXES` |
 | The pilot screen points at START but keys, stick and the quit box carry on from CREATE | they carry on from START (CREATE with no pilots) | `RE_FIXES` |
+| The lock between the mixer and the threads that start sounds counts for all threads together: two at once get in, and on several processors the count can go wrong for good (`hwDisableIrq`) | the count belongs to one thread | `RE_FIXES` |
 | Some values are read before they are set, so they hold leftover garbage. Most of these cases never happen in play; where they do, the original can crash | set to 0 or empty | `RE_FIXES` |
 
 The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refresh`, `Intro_Run`, `Script_Compile`,
@@ -61,6 +62,7 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 | Changing resolution | applies after leaving the page | applies at once |
 | Resolution at the start | 640x480 until a pilot is read | the last pilot's from the first picture on |
 | Sound delay | 340 ms (680 ms on NT) | 100 ms |
+| Many sounds at once | the last values of sounds that are cut off add up and fade within half a second, and the sum is cut off at the limit: a loud, distorted burst | those values fade within 20 ms; a limiter turns the sum down smoothly. Sound that stays in range only comes 3 ms later |
 | Losing focus | game and sound pause | game keeps running, input is ignored |
 | Display | exclusive full screen | borderless or window; Alt+Enter or F11 switches; Alt+F4 quits. `RE_WINDOWED=1` starts in a window, `RE_WINDOWED=0` gives the original |
 | Mouse | always captured; menu cursor adds up movements | captured only in missions; menu cursor follows the system cursor |

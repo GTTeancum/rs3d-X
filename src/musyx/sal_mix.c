@@ -40,6 +40,8 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 
 RE_VAR(0x007C1624, void *, g_salBusRight);
 RE_VAR_DEF(0x007C1624, 0x4, void *, g_salBusRight);
@@ -51,6 +53,15 @@ RE_VAR(0x007C1634, void*[64], g_salBusAux);  // [64] ring
 #define g_salClipBits     RE_GLOBAL(0x00641978, int32_t)   // 32767.0f, compared as an integer bit pattern
 
 enum { BUS_R, BUS_L, BUS_S, BUS_A };
+
+#ifdef RE_ENHANCEMENTS
+// The integer buses have room for every voice at once; salOutMMX brings the sum into range (docs/deviations.md).
+typedef int32_t BusInt;
+#define BUS_SAT(v) (v)
+#else
+typedef int16_t BusInt;
+#define BUS_SAT(v) Sat16(v)
+#endif
 
 static inline int16_t Sat16(int32_t v) { return v > 0x7fff ? 0x7fff : v < -0x8000 ? -0x8000 : (int16_t)v; }
 
@@ -89,11 +100,11 @@ static inline void MixBusQ15(SalMixParams* p, int bus, void** busPtr, const int1
     int32_t g[4] = {gain[0] >> 16, gain[1] >> 16, gain[1] >> 16, gain[2] >> 16};
     for (int k = 0; k < 3; ++k) gain[k] = (int32_t)((uint32_t)gain[k] + (uint32_t)step[k]);
 
-    int16_t* out = (int16_t*)*busPtr;
+    BusInt* out = (BusInt*)*busPtr;
     for (int k = 0; k < 4; ++k) {
         int16_t v = Sat16((x[k] * g[k]) >> 15);
         p->lastOutI[bus][k] = v;
-        out[k] = Sat16(out[k] + v);
+        out[k] = BUS_SAT(out[k] + v);
     }
     *busPtr = out + 4;
 }
@@ -186,36 +197,97 @@ RE_HOOK(0x0059CBE6, salMixVoiceQ3);
 // surround bus of the previous tick is folded in, + on the left and - on the right.
 void __cdecl salBusInitMMX(uint32_t n)
 {
-    int16_t* aux = (int16_t*)g_salBusAux[g_salAuxRingIdx];
-    int16_t* surround = (int16_t*)g_salBusSurround[g_salSurroundToggle];
-    const int16_t* surroundPrev = (const int16_t*)g_salBusSurround[g_salSurroundToggle ^ 1];
-    int16_t* right = (int16_t*)g_salBusRight;
-    int16_t* left = (int16_t*)g_salBusLeft;
+    BusInt* aux = (BusInt*)g_salBusAux[g_salAuxRingIdx];
+    BusInt* surround = (BusInt*)g_salBusSurround[g_salSurroundToggle];
+    const BusInt* surroundPrev = (const BusInt*)g_salBusSurround[g_salSurroundToggle ^ 1];
+    BusInt* right = (BusInt*)g_salBusRight;
+    BusInt* left = (BusInt*)g_salBusLeft;
 
+#ifdef RE_ENHANCEMENTS
+    // What the stopped voices put out last goes to 0 within this tick. The original takes 3% off per tick: when many voices
+    // stop at once the sum stays near the limit for half a second, and everything else is cut off there.
+    for (uint32_t i = 0; i < n; ++i) {
+        int32_t dc[4];
+        for (int b = 0; b < 4; ++b) dc[b] = (int32_t)((int64_t)g_salDeclick[b] * (n - i) / n);
+        right[i] = dc[BUS_R] - surroundPrev[i];
+        left[i] = dc[BUS_L] + surroundPrev[i];
+        surround[i] = dc[BUS_S];
+        aux[i] = dc[BUS_A];
+    }
+    for (int b = 0; b < 4; ++b) g_salDeclick[b] = 0;
+#else
     int16_t dc[4];
     for (int b = 0; b < 4; ++b) dc[b] = Sat16(g_salDeclick[b]);
 
     uint32_t groups = n >> 2;
     do {
         for (int k = 0; k < 4; ++k) {
-            int16_t s = *surroundPrev++;
+            BusInt s = *surroundPrev++;
             *right++ = Sat16(dc[BUS_R] - s);
             *left++ = Sat16(dc[BUS_L] + s);
             *surround++ = dc[BUS_S];
             *aux++ = dc[BUS_A];
         }
     } while (--groups);
+#endif
 }
 RE_HOOK(0x0059BCA4, salBusInitMMX);
+
+#ifdef RE_ENHANCEMENTS
+// The limiter: sums above the range are turned down as a whole, from LOOK frames before the loud one, and come back within
+// about 0.2 s. What stays in range is not changed, only LOOK - 1 frames (3 ms) later.
+enum { LOOK = 64 };
+static struct { int32_t left[LOOK], right[LOOK]; float need[LOOK], gain[LOOK], level; uint32_t at, active; } s_limit;
+
+void salLimitReset(void)
+{
+    memset(&s_limit, 0, sizeof s_limit);
+    for (int i = 0; i < LOOK; ++i) s_limit.need[i] = s_limit.gain[i] = 1.0f;
+    s_limit.level = 1.0f;
+}
+
+static void Limit(int16_t* out, int32_t left, int32_t right)
+{
+    const uint32_t at = s_limit.at, oldest = (at + 1) % LOOK;
+    const int32_t l = abs(left), r = abs(right), peak = l > r ? l : r;
+    s_limit.left[at] = left;
+    s_limit.right[at] = right;
+    s_limit.need[at] = peak > 0x7fff ? 32767.0f / (float)peak : 1.0f;
+    if (peak > 0x7fff) s_limit.active = 1;
+    if (!s_limit.active) {
+        out[0] = (int16_t)s_limit.left[oldest];
+        out[1] = (int16_t)s_limit.right[oldest];
+    } else {
+        // The least gain that a frame in the window needs, and the mean of the last LOOK of those: smooth, and never more
+        // than the frame that leaves now needs.
+        float level = s_limit.level + (1.0f - s_limit.level) * (1.0f / 1000.0f), mean = 0.0f;
+        if (level > 0.9999f) level = 1.0f;
+        for (int i = 0; i < LOOK; ++i) if (s_limit.need[i] < level) level = s_limit.need[i];
+        s_limit.level = s_limit.gain[at] = level;
+        int still = 0;
+        for (int i = 0; i < LOOK; ++i) mean += s_limit.gain[i], still |= s_limit.gain[i] < 1.0f;
+        mean /= LOOK;
+        out[0] = Sat16((int32_t)lrintf((float)s_limit.left[oldest] * mean));
+        out[1] = Sat16((int32_t)lrintf((float)s_limit.right[oldest] * mean));
+        s_limit.active = still;
+    }
+    s_limit.at = oldest;
+}
+#endif
 
 // 0059ae19  salOutMMX: the buses already hold s16 samples; interleave left and right.
 void __fastcall salOutMMX(int16_t* out, uint32_t n)
 {
-    const int16_t* l = (const int16_t*)g_salBusLeft;
-    const int16_t* r = (const int16_t*)g_salBusRight;
+    const BusInt* l = (const BusInt*)g_salBusLeft;
+    const BusInt* r = (const BusInt*)g_salBusRight;
     for (; n != 0; --n) {
+#ifdef RE_ENHANCEMENTS
+        Limit(out, *l++, *r++);
+        out += 2;
+#else
         *out++ = *l++;
         *out++ = *r++;
+#endif
     }
 }
 RE_HOOK(0x0059AE19, salOutMMX);

@@ -35,5 +35,8 @@ void __cdecl salMixVoiceQ1(SalMixParams* p);
 void __cdecl salMixVoiceQ2(SalMixParams* p);
 void __cdecl salMixVoiceQ3(SalMixParams* p);
 void __cdecl salBusInitMMX(uint32_t n);
+#ifdef RE_ENHANCEMENTS
+void salLimitReset(void);
+#endif
 void __fastcall salOutMMX(int16_t* out, uint32_t n);
 void __cdecl salOutFloat(int16_t* out, uint32_t n);

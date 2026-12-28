@@ -272,11 +272,25 @@ RE_HOOK(0x0059AAE9, hwdExit);
 
 // ---------------------------------------------------------------- hw
 
+#ifdef RE_FIXES
+static DWORD s_irqOwner;     // 0: nobody
+#endif
 // 00598530: recursive lock on the mixer semaphore (the count is not per-thread).
 void __cdecl hwDisableIrq(void)
 {
+#ifdef RE_FIXES
+    // The count belongs to the thread that has the lock. In the original a second thread (the speech timer) that comes while
+    // the count is not 0 goes in as well, and two processors can lose a step of the count: then it never locks again.
+    const DWORD me = GetCurrentThreadId();
+    if (__atomic_load_n(&s_irqOwner, __ATOMIC_RELAXED) != me) {
+        WaitForSingleObject(g_dsMixSemaphore, INFINITE);
+        __atomic_store_n(&s_irqOwner, me, __ATOMIC_RELAXED);
+    }
+    g_hwIrqLockCount++;
+#else
     if (g_hwIrqLockCount == 0) WaitForSingleObject(g_dsMixSemaphore, INFINITE);
     g_hwIrqLockCount++;
+#endif
 }
 RE_HOOK(0x00598530, hwDisableIrq);
 
@@ -284,7 +298,14 @@ RE_HOOK(0x00598530, hwDisableIrq);
 void __cdecl hwEnableIrq(void)
 {
     g_hwIrqLockCount--;
+#ifdef RE_FIXES
+    if (g_hwIrqLockCount == 0) {
+        __atomic_store_n(&s_irqOwner, 0, __ATOMIC_RELAXED);
+        ReleaseSemaphore(g_dsMixSemaphore, 1, NULL);
+    }
+#else
     if (g_hwIrqLockCount == 0) ReleaseSemaphore(g_dsMixSemaphore, 1, NULL);
+#endif
 }
 RE_HOOK(0x0059855B, hwEnableIrq);
 
