@@ -1166,6 +1166,9 @@ void modern_Flip(void)
         windowed_Pace();                  // nothing is shown, so nothing waits
     Call(FlipJob, NULL);
     s_stale = 1;
+#ifndef _WIN32
+    linux_FastFrame();
+#endif
     MaybeShot();
     if (modern_SizePending())
         modern_ShellResize();

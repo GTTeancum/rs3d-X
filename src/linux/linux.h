@@ -17,6 +17,12 @@ typedef float f32;
 
 void linux_SetFpu(void);                          // a thread's x87 as Windows sets it: 53 bits
 uint64_t linux_Ms(void);                          // since an arbitrary point in time
+
+// The game's clock. RE_FAST=SECONDS (tests) lets it run so fast that every frame drawn counts as 1/60 s, however quickly the
+// computer draws them, and ends the game after that many of its seconds. All clocks and waits here follow it, so also the sound.
+uint64_t linux_Ns(void);
+int linux_Fast(void);
+void linux_FastFrame(void);                       // after each frame
 void linux_FilePath(char* out, const char* path); // Windows path -> a path here; out has room for LINUX_PATH
 enum { LINUX_PATH = 1024 };
 extern const char* linux_cdDir;                   // the folder that is D:\, or NULL: the game's own

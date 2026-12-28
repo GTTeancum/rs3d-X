@@ -166,7 +166,7 @@ static s32 __stdcall CreateSoundBuffer(void* ds, const DS_BUFFERDESC* desc, Buff
     b->data = calloc(1, b->size);
     const SDL_AudioSpec spec = {b->format.wBitsPerSample == 8 ? SDL_AUDIO_U8 : SDL_AUDIO_S16LE, b->format.nChannels,
                                 (int)b->format.nSamplesPerSec};
-    if (SDL_InitSubSystem(SDL_INIT_AUDIO))
+    if (!linux_Fast() && SDL_InitSubSystem(SDL_INIT_AUDIO))   // else it plays by the clock, as without a device
         b->stream = SDL_OpenAudioDeviceStream(s_playback, &spec, Feed, b);
     if (b->stream)
         re_Log("sound: %s, %d Hz", SDL_GetCurrentAudioDriver(), spec.freq);

@@ -13,7 +13,7 @@ done
 sed -i -E 's/^(Antialiasing|Filtering|Lighting) = .*/\1 = 4 00 00 00 00/; s/^(Picture|Window)Width = .*/\1Width = 4 80 02 00 00/
 s/^(Picture|Window)Height = .*/\1Height = 4 e0 01 00 00/; s/^Display = .*/Display = 4 00 00 00 00/' "$dir/rogue_re.ini"
 cd "$dir" || exit 1
-[ -n "$SHOW" ] || export SDL_VIDEO_DRIVER=offscreen      # no windows
+[ -n "$SHOW" ] || export SDL_VIDEO_DRIVER=offscreen RE_FAST=$4      # no windows, as fast as it goes
 export SDL_AUDIO_DRIVER=dummy RE_WINDOWED=1 ASAN_OPTIONS=halt_on_error=0:detect_leaks=0:log_path=$dir/asan
 G=(gdb -q -batch -ex 'set debuginfod enabled off' -ex 'handle SIGUSR1 SIGUSR2 SIGPIPE nostop noprint')
 if [ "$1" = mission ]; then
@@ -28,8 +28,8 @@ else
     done
     G+=(-ex continue)
 fi
-timeout -k 3 "$4" "${G[@]}" -ex 'bt 12' "$BIN" > run.log 2>&1
+timeout -k 3 $(($4 + ${RE_FAST:+20}+0)) "${G[@]}" -ex 'bt 12' "$BIN" > run.log 2>&1
 code=$?
 reached=$(grep -aoE '^REACHED .*' run.log | uniq | cut -d' ' -f2- | tr '\n' ' ')
-if [ $code = 124 ] && [ -n "$reached" ]; then echo "ok   $name: $reached"
+if { [ $code = 124 ] || grep -aqs "fast: the end" rogue_re.log; } && [ -n "$reached" ]; then echo "ok   $name: $reached"
 else echo "BAD  $name (exit $code): $reached"; grep -aE 'received signal|^#[0-9]|ssert|exited' run.log | cut -c1-200 | sed 's/^/     /'; fi

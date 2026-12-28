@@ -5,6 +5,11 @@
 #include <string.h>
 #include "re/hook.h"
 #include "windowed.h"
+#ifndef _WIN32
+#include "linux/native_window.h"
+#else
+#define linux_Fast() 0
+#endif
 
 // Where a picture goes in the window: as large as fits, in the middle. Full screen, 1280x1024 is 4:3 like on the monitors of
 // the time.
@@ -31,6 +36,8 @@ void windowed_Pace(void)
     static LARGE_INTEGER freq;
     static LONGLONG period;
     static LARGE_INTEGER last;
+    if (linux_Fast())
+        return;
     if (!period) {
         DEVMODEA dm;
         memset(&dm, 0, sizeof(dm));
@@ -62,6 +69,8 @@ void windowed_WaitFrame(f32 seconds)
 {
     static LONGLONG due;
     LARGE_INTEGER freq, now;
+    if (linux_Fast())
+        return;
     QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&now);
     LONGLONG length = (LONGLONG)((double)seconds * (double)freq.QuadPart);

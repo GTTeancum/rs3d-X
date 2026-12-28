@@ -9,7 +9,11 @@
 #endif
 #include <windows.h>
 #include <string.h>
-#ifdef __i386__
+#ifndef _WIN32
+#include "linux/linux.h"
+// The game's clock in nanoseconds: gsys_MeasureCpuMHz finds 1000 MHz.
+static unsigned long long __rdtsc(void) { return linux_Ns(); }
+#elif defined(__i386__)
 #include <x86intrin.h>
 #else
 #include <time.h>

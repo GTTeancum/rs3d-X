@@ -277,10 +277,82 @@ static void EndWait(void* arg)   // s_lock held; also when the thread is termina
     pthread_mutex_unlock(&s_lock);
 }
 
-static struct timespec Deadline(DWORD ms)
+// ---- the clock (linux.h) ----
+
+static struct { pthread_mutex_t lock; uint64_t real, game, start, frame; double rate; double seconds; } s_clock =
+    {PTHREAD_MUTEX_INITIALIZER, .rate = 5};
+
+static uint64_t RealNs(void)
 {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000000000 + (uint64_t)t.tv_nsec;
+}
+
+int linux_Fast(void)
+{
+    static int fast = -1;
+    if (fast < 0) {
+        const char* v = getenv("RE_FAST");
+        s_clock.seconds = v ? atof(v) : 0;
+        s_clock.real = s_clock.game = s_clock.start = RealNs();
+        fast = s_clock.seconds > 0;
+    }
+    return fast;
+}
+__attribute__((constructor)) static void StartClock(void) { linux_Fast(); }
+
+uint64_t linux_Ns(void)
+{
+    const uint64_t real = RealNs();
+    if (!linux_Fast())
+        return real;
+    pthread_mutex_lock(&s_clock.lock);
+    const uint64_t t = s_clock.game + (uint64_t)(real > s_clock.real ? (double)(real - s_clock.real) * s_clock.rate : 0);
+    pthread_mutex_unlock(&s_clock.lock);
+    return t;
+}
+
+// The next frame probably takes as long as the last ones: the rate makes that 1/60 s.
+void linux_FastFrame(void)
+{
+    if (!linux_Fast())
+        return;
+    const uint64_t game = linux_Ns(), real = RealNs();
+    pthread_mutex_lock(&s_clock.lock);
+    if (s_clock.frame) {
+        double rate = 1e9 / 60 / (double)(real - s_clock.frame + 1);
+        rate = rate < 1 ? 1 : rate > 50 ? 50 : rate;
+        s_clock.game = game;
+        s_clock.real = real;
+        s_clock.rate += (rate - s_clock.rate) * 0.1;
+    }
+    s_clock.frame = real;
+    const double seconds = (double)(game - s_clock.start) / 1e9;
+    static double said;
+    static unsigned frames;
+    frames++;
+    if (seconds >= said) {
+        said = seconds + 5;
+        re_Log("fast: %.0f s, %u frames, %.1f times as fast", seconds, frames, s_clock.rate);
+    }
+    pthread_mutex_unlock(&s_clock.lock);
+    if (seconds >= s_clock.seconds) {
+        re_Log("fast: the end");
+        _exit(0);
+    }
+}
+
+static struct timespec Deadline(DWORD ms)         // in real time
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    if (linux_Fast() && ms) {
+        const uint64_t ns = (uint64_t)(ms * 1e6 / s_clock.rate);
+        t.tv_sec += (time_t)(ns / 1000000000);
+        t.tv_nsec += (long)(ns % 1000000000);
+        ms = 0;
+    }
     t.tv_sec += ms / 1000;
     t.tv_nsec += (long)(ms % 1000) * 1000000;
     if (t.tv_nsec >= 1000000000) {
@@ -607,9 +679,7 @@ static pthread_cond_t s_timerWake;
 
 uint64_t linux_Ms(void)
 {
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (uint64_t)t.tv_sec * 1000 + (uint64_t)t.tv_nsec / 1000000;
+    return linux_Ns() / 1000000;
 }
 
 __attribute__((noreturn)) static DWORD WINAPI TimerThread(LPVOID unused)
@@ -632,7 +702,8 @@ __attribute__((noreturn)) static DWORD WINAPI TimerThread(LPVOID unused)
             t.fn(t.id, 0, t.user, 0, 0);
             pthread_mutex_lock(&s_timerLock);
         } else if (next) {
-            const struct timespec until = {(time_t)(next->due / 1000), (long)(next->due % 1000) * 1000000};
+            const struct timespec until = linux_Fast() ? Deadline((DWORD)(next->due - now)) :
+                (struct timespec){(time_t)(next->due / 1000), (long)(next->due % 1000) * 1000000};
             WaitUntil(&s_timerWake, &s_timerLock, &until);
         } else {
             pthread_cond_wait(&s_timerWake, &s_timerLock);
@@ -690,9 +761,7 @@ BOOL WINAPI QueryPerformanceFrequency(LARGE_INTEGER* f)
 
 BOOL WINAPI QueryPerformanceCounter(LARGE_INTEGER* c)
 {
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    c->QuadPart = (LONGLONG)t.tv_sec * 10000000 + t.tv_nsec / 100;
+    c->QuadPart = (LONGLONG)(linux_Ns() / 100);
     return TRUE;
 }
 
