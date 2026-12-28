@@ -7,7 +7,8 @@ tests/screens/run.sh missions    # the 19 missions
 ```
 
 For the 64-bit Linux build. It needs gdb and a game folder with a pilot (`GAME`, normally `../work/game`), which is not changed:
-every run has its own copy in `build-screens`. The windows are small and silent, 8 at a time (`JOBS`).
+every run has its own copy in `build-screens`. There are no windows: everything is drawn
+(Vulkan), small and silent, but shown nowhere; `SHOW=1` opens the windows. 8 run at a time (`JOBS`).
 
 Each screen of the front end is opened directly (`screens.txt`: the state of `Frontend_Run`, its argument, the mission), so none
 depends on finding the way there. "ok" means that the screen was reached and still ran when the time was over; otherwise the

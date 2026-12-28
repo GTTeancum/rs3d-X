@@ -579,6 +579,8 @@ static int StartApi(const struct Api* api)
     s_chain = init.swapChain;
     s_windowW = s_chain.width;
     s_windowH = s_chain.height;
+    if (!init.swapChain.nwh)      // SDL_VIDEO_DRIVER=offscreen, for tests: no window, everything is drawn but shown nowhere (Vulkan)
+        init.swapChain.width = init.swapChain.height = 0;
     if (!bgfx_init(&init)) {
         re_Log("modern: %s could not be started\n", api->name);
         return 0;

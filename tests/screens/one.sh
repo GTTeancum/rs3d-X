@@ -13,6 +13,7 @@ done
 sed -i -E 's/^(Antialiasing|Filtering|Lighting) = .*/\1 = 4 00 00 00 00/; s/^(Picture|Window)Width = .*/\1Width = 4 80 02 00 00/
 s/^(Picture|Window)Height = .*/\1Height = 4 e0 01 00 00/; s/^Display = .*/Display = 4 00 00 00 00/' "$dir/rogue_re.ini"
 cd "$dir" || exit 1
+[ -n "$SHOW" ] || export SDL_VIDEO_DRIVER=offscreen      # no windows
 export SDL_AUDIO_DRIVER=dummy RE_WINDOWED=1 ASAN_OPTIONS=halt_on_error=0:detect_leaks=0:log_path=$dir/asan
 G=(gdb -q -batch -ex 'set debuginfod enabled off' -ex 'handle SIGUSR1 SIGUSR2 SIGPIPE nostop noprint')
 if [ "$1" = mission ]; then
