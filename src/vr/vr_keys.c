@@ -214,7 +214,9 @@ static const char* Strokes(char c)
            c == '-' ? "1333" : c == '.' ? "2626" : c == '_' ? "0646" : "01103041422324 2626";
 }
 
-static u8* s_out;
+// Painted here and then copied: Dot reads what is there already, which takes very long in the memory that the graphics card
+// reads from (a whole keyboard: many frames of the headset). It is kept, so that only what changed is painted again.
+static u8 s_out[KEYS_W * KEYS_H * 4];
 static void Dot(int x, int y, const u8 colour[3], f32 a)
 {
     if (x < 0 || y < 0 || x >= KEYS_W || y >= KEYS_H || a <= 0.0f)
@@ -276,25 +278,34 @@ int vrkeys_Paint(u8* rgba)
     SDL_UnlockSpinlock(&s_lock);
     if (!dirty)
         return 0;
-    s_out = rgba;
-    memset(rgba, 255, KEYS_W * KEYS_H * 4);
-    Box(0, 0, KEYS_W, KEYS_H, panel, line);
-    const char* title = passcode ? "PASSCODE" : "PILOT NAME";
-    Text(title, SIDE + 12, 58, 26, line);
+    static struct { int kind, whole; char text[sizeof s_text]; u8 looks[KEYS]; } was;      // kind: 0 nothing yet, 1 name, 2 passcode
+    const int all = was.kind != 1 + passcode, retype = all || was.whole != whole || strcmp(was.text, text) != 0;
+    was.kind = 1 + passcode;
+    was.whole = whole;
+    strcpy(was.text, text);
+    if (all) {
+        memset(s_out, 255, sizeof s_out);
+        Box(0, 0, KEYS_W, KEYS_H, panel, line);
+        Text(passcode ? "PASSCODE" : "PILOT NAME", SIDE + 12, 58, 26, line);
+    }
     const int field = SIDE + 24 + (int)Width("PILOT NAME", 26);
-    Box(field, 18, KEYS_W - SIDE - GAP - field, 80, plate, line);
-    f32 size = 42;
-    while (Width(text, size) > (f32)(KEYS_W - SIDE - field - 60))
-        size -= 2;
-    if (whole)
-        Box(field + 10, 30, 12 + (int)Width(text, size), 56, lit, lit);
-    Text(text, (f32)field + 14, 58, size, whole ? white : gold);
-    if (!whole)
-        Box(field + 20 + (int)Width(text, size), 36, 4, 44, white, white);
+    if (retype) {
+        Box(field, 18, KEYS_W - SIDE - GAP - field, 80, plate, line);
+        f32 size = 42;
+        while (Width(text, size) > (f32)(KEYS_W - SIDE - field - 60))
+            size -= 2;
+        if (whole)
+            Box(field + 10, 30, 12 + (int)Width(text, size), 56, lit, lit);
+        Text(text, (f32)field + 14, 58, size, whole ? white : gold);
+        if (!whole)
+            Box(field + 20 + (int)Width(text, size), 36, 4, 44, white, white);
+    }
     for (int i = 0; i < KEYS; i++) {
         const Key* k = &s_keys[i];
-        if (!There(i))
+        const u8 look = (u8)(1 | (i == at) << 1 | (shift != 0) << 2);
+        if (!There(i) || (!all && was.looks[i] == look))
             continue;
+        was.looks[i] = look;
         const f32 w = (KEYS_W - 2 * SIDE) / 10.0f;
         const int x = SIDE + (int)(k->x * w) + GAP, y = TOP + k->y * STEP + GAP, kw = (int)(k->w * w) - 2 * GAP;
         const char one[2] = {k->c >= 'A' && k->c <= 'Z' && !shift ? (char)(k->c + 0x20) : k->c, 0};
@@ -303,6 +314,7 @@ int vrkeys_Paint(u8* rgba)
         Box(x, y, kw, STEP - 2 * GAP, i == at ? lit : plate, i == at || (k->c == SHIFT && shift) ? gold : line);
         Text(name, (f32)x + ((f32)kw - Width(name, h)) / 2, (f32)y + STEP / 2.0f - GAP, h, i == at ? white : gold);
     }
+    memcpy(rgba, s_out, sizeof s_out);
     return 1;
 }
 #endif
