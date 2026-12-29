@@ -115,6 +115,15 @@ s32 __cdecl Ctrl_IsActionDown(s32 device, s32 action)
 }
 RE_HOOK(0x0046833E, Ctrl_IsActionDown);
 
+#ifdef RE_ENHANCEMENTS
+// Not in the original: is the joystick's button for the action down, a direction of the POV and latched ones as well?
+s32 Ctrl_IsJoyActionHeld(s32 action)
+{
+    return g_CtrlJoystickEnabled != 0 && g_JoystickStates[g_SelectedJoystick].valid == 1 &&
+           (g_CtrlPrevJoystick[0].buttons & g_CtrlBindings[0][action]) != 0;
+}
+#endif
+
 // 0046841c: longest time the action was held on any enabled device.
 // Quirk kept: the keyboard branch tests `action != 0`, not the binding.
 f32 __cdecl Ctrl_GetActionHeldTime(s32 unused, s32 action)

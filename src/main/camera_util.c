@@ -743,6 +743,35 @@ static void Camera_PickHandOff(s32 vp, CraftVars* cv, Camera* from, s32 slot)
     g_LoopFlags &= ~LOOP_NO_HUD;
 }
 
+#ifdef RE_ENHANCEMENTS
+s32 Ctrl_IsJoyActionHeld(s32 action);   // controller.c
+
+// Not in the original, where the button leaves the view there: the joystick's look back (slot 9) lasts while it is held. The
+// craft's own mode (CraftVars.cameraMode) stays as it is, and its camera comes back where it was, seen from the craft.
+// True while held.
+static bool Camera_HoldLookBack(s32 vp, CraftVars* cv, Camera* from)
+{
+    static bool held[MAX_VIEWPORTS];
+    static HalMatrix place[MAX_VIEWPORTS];
+    Camera* back = &g_Cameras[vp][9];
+    const bool down = Ctrl_IsJoyActionHeld(ACT_VIEW_SLOT_9) && !(g_GameInfo.flags & GAMEF_DEMO);
+    if (down && !held[vp] && from != back) {
+        HalMatrix toCraft;
+        hal_MtxInverse(&toCraft, &cv->orient);
+        hal_MtxMul(&toCraft, &from->view, &place[vp]);
+        Camera_SetMode(vp, back->slot, 0);
+        g_LoopFlags &= ~LOOP_NO_HUD;
+    } else if (!down && held[vp] && from == back && cv->cameraMode != back->slot) {
+        Camera* to = &g_Cameras[vp][cv->cameraMode];
+        hal_MtxMul(&cv->orient, &place[vp], &to->view);
+        to->pos = to->view.t;
+        Camera_SetMode(vp, to->slot, 0);
+    }
+    held[vp] = down;
+    return down;
+}
+#endif
+
 // 0x004618b5: view keys of the player. Not while paused, dying, or with the craft inactive or
 // out of control, and not from a snapping camera (flag 0x10) unless it is slot 3 without the
 // respawn flag.
@@ -768,6 +797,11 @@ void __cdecl Camera_Control(void)
         if (!g_Players[vp].active || (cv->statusFlags & CRAFTST_OUT_OF_BOUNDS) || g_PauseActive || g_PlayerDying ||
             !(cv->statusFlags & CRAFTST_PLAYER))
             continue;
+#ifdef RE_ENHANCEMENTS
+        if (Camera_HoldLookBack(vp, cv, from))
+            continue;
+        from = Viewport_ActiveCamera(vp);
+#endif
         if (Ctrl_IsActionDown(vp, ACT_REAR_VIEW)) {
             Camera* rear = &g_Cameras[vp][13];
             rear->flags &= ~CAMF_NO_SNAP2;

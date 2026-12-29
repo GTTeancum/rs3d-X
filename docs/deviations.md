@@ -75,6 +75,7 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 | Gyro | none | steers by tilting the pad or the phone, off by default ([Running](running.md#gyro)); `RE_SDL` only |
 | VR | none | `-vr`: missions, mission select, the hangar and the cutscenes are drawn once for each eye of an OpenXR headset, with the camera moved by the head (`src/vr`); the black wipe is an even fade there; off by default ([Running](running.md#vr)); 64-bit Windows and Linux, and the Android app on a headset |
 | Gamepad controls | set up like a flight stick | a layout for Xbox-style pads (table in [Running](running.md)); half-pulled triggers are extra buttons |
+| Look back on a joystick or pad | the view stays behind | only while the button is held, then back to the view before |
 | Gamepad in menus | stick only, up goes down in 3D menus, no Start | D-pad and Start work, up is up |
 | Quick taps in menus | taps within 350 ms are lost | every tap counts; holding repeats every 350 ms |
 | First move on a settings page | goes the wrong way (from AUDIO, right went to VIDEO) | goes the right way (to KEYBOARD) |
