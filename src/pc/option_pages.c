@@ -286,7 +286,8 @@ s32 option_Get(s32 what, u32* out)
 #ifdef RE_GYRO
     if (what == OPTION_GYRO || what == OPTION_GYRO_WHEN) {
         static const char* const strength[] = {"Gyro: Off", "Gyro: Low", "Gyro: Mid", "Gyro: High"};
-        static const char* const when[] = {"Gyro always on", "Gyro on while L CLICK held", "Gyro off while L CLICK held"};
+        static const char* const when[] = {"Gyro always on", "Gyro on while L CLICK held", "Gyro off while L CLICK held",
+                                         "Gyro on while PADDLE held", "Gyro off while PADDLE held"};
         *out = (u32)Clami_ValueOfPointer((void*)(what == OPTION_GYRO ? strength[gyro_Strength()] : when[gyro_When()]));
         return 0;
     }

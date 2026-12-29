@@ -46,8 +46,10 @@ int gyro_When(void) { Read(); return s_when; }
 void gyro_Next(int when)
 {
     Read();
+    // the paddles first: the game has nothing on them, but a pilot may have on the stick
+    static const u8 next[GYRO_WHENS] = {GYRO_PADDLE, GYRO_NOT_HELD, GYRO_ALWAYS, GYRO_NOT_PADDLE, GYRO_HELD};
     int* setting = when ? &s_when : &s_strength;
-    *setting = (*setting + 1) % (when ? GYRO_WHENS : GYRO_STRENGTHS);
+    *setting = when ? next[s_when] : (s_strength + 1) % GYRO_STRENGTHS;
     const DWORD v = (DWORD)*setting;
     option_Save(when ? "GyroWhen" : "Gyro", REG_DWORD, &v, sizeof v);
 }
@@ -190,6 +192,13 @@ static void ReadPhone(void)
 }
 #endif
 
+// Is a button on the back of the pad held? Steam's own pad has none, so the real one is asked as well.
+static int PaddleHeld(SDL_Gamepad* pad)
+{
+    return pad && (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1) || SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_PADDLE1) ||
+                   SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2) || SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_PADDLE2));
+}
+
 void gyro_Poll(void* device)
 {
     SDL_Gamepad* played = sdl_DevicePad(device);
@@ -211,8 +220,9 @@ void gyro_Poll(void* device)
     }
 #endif
     FindPad(played);
-    const int held = SDL_GetGamepadButton(played, SDL_GAMEPAD_BUTTON_LEFT_STICK);
-    if (s_pad && (s_when == GYRO_ALWAYS || held == (s_when == GYRO_HELD)) &&
+    const int held = s_when == GYRO_PADDLE || s_when == GYRO_NOT_PADDLE ? PaddleHeld(played) || PaddleHeld(s_pad)
+                                                                        : SDL_GetGamepadButton(played, SDL_GAMEPAD_BUTTON_LEFT_STICK);
+    if (s_pad && (s_when == GYRO_ALWAYS || held == (s_when == GYRO_HELD || s_when == GYRO_PADDLE)) &&
         SDL_GetGamepadSensorData(s_pad, SDL_SENSOR_GYRO, s_rate, 3))
         s_read = SDL_GetTicks();
     else

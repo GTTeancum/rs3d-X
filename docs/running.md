@@ -20,7 +20,7 @@ The default controls on the Steam Deck and other pads, after Luke's layout of th
 
 | | in flight | | in flight |
 |---|---|---|---|
-| left stick | pitch and turn | right stick | look around; click: look back |
+| left stick | pitch and turn | right stick | look around; click: look back while held |
 | right trigger | thrust, by how far it is pulled; snowspeeder: right air brake | left trigger | brake, likewise; snowspeeder: left air brake |
 | A | boost | X | primary weapon |
 | B | secondary weapon (tow cable) | Y | special (S-foils) |
@@ -36,8 +36,9 @@ rumbles through Steam, and its gyro is not read (set it up in Steam to move the 
 ### Gyro
 
 "Gyro" on the joystick page steers by tilting the pad, on top of the stick: Low turns the ship as far as the pad, Mid twice and High
-three times as far, never faster than the stick could. The box below it ("Gyro always on") limits it to while the left stick is
-pressed, or to while it is not. On Android the phone's own sensor is used while no pad with one is connected. `GyroInvert` = 1 in
+three times as far, never faster than the stick could. The box below it ("Gyro always on") limits it to while a button on the
+back of the pad (PADDLE: Steam Deck, Steam Controller of 2026, Xbox Elite) or the left stick (L CLICK) is pressed, or to while it is
+not. The stick's click also does what the pilot has put on it. On Android the phone's own sensor is used while no pad with one is connected. `GyroInvert` = 1 in
 `rogue_re.ini` turns up and down round.
 
 Steam puts a pad of its own without a gyro in front of the real one, and tells SDL to hide the real one with

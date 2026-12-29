@@ -40,7 +40,7 @@ static SDL_JoystickID Pad(const char* name, Uint16 vendor, Uint16 product, int g
     SDL_INIT_INTERFACE(&d);
     d.type = SDL_JOYSTICK_TYPE_GAMEPAD;
     d.naxes = SDL_GAMEPAD_AXIS_COUNT;
-    d.nbuttons = SDL_GAMEPAD_BUTTON_DPAD_RIGHT + 1;
+    d.nbuttons = SDL_GAMEPAD_BUTTON_LEFT_PADDLE2 + 1;
     d.name = name;
     d.vendor_id = vendor;
     d.product_id = product;
@@ -193,6 +193,16 @@ int main(int argc, char** argv)
     Turn(20, 0, 0, 0.2f, 100, ship, &fastest);
     Check(fastest == 0, "not while paused");
     g_LoopMode = LOOPMODE_PLAY;
+    gyro_Next(1);
+    Turn(20, 0, 0, 0.2f, 100, ship, &fastest);
+    Check(gyro_When() == GYRO_PADDLE && fastest == 0, "paddle: not without one");
+    SDL_SetJoystickVirtualButton(s_real, SDL_GAMEPAD_BUTTON_LEFT_PADDLE2, true);
+    Turn(20, 0, 0, 0.2f, 100, ship, &fastest);
+    Check(fastest > 0, "paddle: with one of the real pad");
+    gyro_Next(1);
+    Turn(20, 0, 0, 0.2f, 100, ship, &fastest);
+    Check(gyro_When() == GYRO_NOT_PADDLE && fastest == 0, "paddle, the other way round");
+    SDL_SetJoystickVirtualButton(s_real, SDL_GAMEPAD_BUTTON_LEFT_PADDLE2, false);
     gyro_Next(1);
     Turn(20, 0, 0, 0.2f, 100, ship, &fastest);
     Check(gyro_When() == GYRO_HELD && fastest == 0, "held: not without the left stick");

@@ -5,7 +5,8 @@
 #define RE_GYRO
 
 enum { GYRO_OFF, GYRO_LOW, GYRO_MID, GYRO_HIGH, GYRO_STRENGTHS };
-enum { GYRO_ALWAYS, GYRO_HELD, GYRO_NOT_HELD, GYRO_WHENS };    // held: the left stick, clicked
+// When it steers. Held: the left stick, clicked; paddle: any button on the back of the pad. The numbers are saved.
+enum { GYRO_ALWAYS, GYRO_HELD, GYRO_NOT_HELD, GYRO_PADDLE, GYRO_NOT_PADDLE, GYRO_WHENS };
 
 void gyro_Start(void);                                         // before SDL looks for pads
 int  gyro_HiddenBySteam(unsigned id);   // a pad not for the game, only for its gyro
