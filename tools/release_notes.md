@@ -1,3 +1,11 @@
+**New in 1.1.1: fixes.**
+
+- No more random crash in movies (64-bit builds).
+- VR, mission cutscenes: no black where the terrain ends.
+- VR, Index and Touch controllers: they work in missions whatever window has the focus, right A fires and left A (Touch: X) boosts, and the grips need a firm squeeze.
+- VR: the keyboard no longer lags.
+- VR on Windows: if the active OpenXR runtime has no headset, the other installed ones are tried.
+
 **New in 1.1: VR.** Missions, the hangar, mission select and the cutscenes are all around you.
 
 - On a Steam Frame, install the Android app. VR is on by itself, and it takes the game's files from Steam if the game is installed there.
