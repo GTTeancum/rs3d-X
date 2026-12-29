@@ -1,7 +1,7 @@
 **New in 1.1: VR.** Missions, the hangar, mission select and the cutscenes are all around you.
 
 - On a Steam Frame, install the Android app. VR is on by itself, and it takes the game's files from Steam if the game is installed there.
-- On 64-bit Windows and Linux, start with `-vr` while SteamVR runs. Nobody has tried this with a real headset yet.
+- On 64-bit Windows and Linux, start with `-vr` while SteamVR runs.
 
 Also new since 1.0: gyro steering, working force feedback, no more loud, distorted bursts when many sounds stop at once.
 
