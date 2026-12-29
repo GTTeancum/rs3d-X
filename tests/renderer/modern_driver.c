@@ -1,7 +1,7 @@
 // Runs the RE_MODERN_RENDERER driver (src/bgfx_glue) without the game: small display lists, textures, the frame buffer and a
 // change of size, and checks the pixels read back through modern_LockFrameBuffer.
 // Usage: modern_driver.exe <d3d11|d3d12|opengl|vulkan>. The window it creates is never shown. Run by run_bgfx_shaders.sh.
-// The game's variables (RE_GLOBAL) are in a zeroed stand-in for the original's image.
+// The game's variables are zeroed: those of RE_GLOBAL in a stand-in for the original's image, the others (RE_VAR) defined here.
 #include <windows.h>
 #include <math.h>
 #include <stdarg.h>
@@ -12,13 +12,26 @@
 #include "bgfx_glue/modern.h"
 #include "dx_glue/menu_scale.h"
 #include "dx_glue/windowed.h"
+#include "dx_glue/d3d.h"
+#include "gsys/gsys.h"
+#include "world/world_map.h"
 
 enum { W = 320, H = 200, TOP = 20, BOTTOM = 20 };
-#define g_hMainWnd    RE_GLOBAL(0x00796628, HWND)
-#define g_halMaterials RE_ARRAY(0x0079ae80, HalMaterial)
 
 // ---- what the driver uses of the rest of the game ----
 unsigned char re_image[0x400000];
+void* g_hMainWnd;
+AppDescriptor g_AppDescriptor;
+VideoDeviceList* g_VideoDeviceList;
+D3DTexRecord* g_d3dTextures[2048];
+D3DState g_menuScaleD3D;
+f32 *g_hmapBufB, *g_hmapBufC;
+WorldMap world_hmap;
+int gyro_Strength(void) { return 0; }
+int gyro_When(void) { return 0; }
+void gyro_Next(int when) { (void)when; }
+int gyro_NeedsRestart(void) { return 0; }
+void Settings_ApplyForceFeedback(void) {}
 static void* __stdcall TestMalloc(u32 size, u32 tag) { (void)tag; return malloc(size); }
 static void __stdcall TestFree(void* p) { free(p); }
 static void __cdecl TestAssert(const char* e, const char* f, int l) { printf("assert %s, %s:%d\n", e, f, l); exit(1); }
@@ -908,11 +921,14 @@ int main(int argc, char** argv)
             static const char* const names[MODERN_AOS] = {"", "SSAO in the corner", "HBAO in the corner",
                                                           "GTAO in the corner"};
             g_modernOptions.ao = (u8)ao;
-            // It needs a lens (the game's, Mtx44_Perspective: w = m[14] z): the wall at z 0.9 is where it was, the floor
-            // goes from row 10 to the corner at row 70.
-            static HalMatrix44 lens = {.m = {0.9f, 0, 0, 0, 0, 0.9f, 0, 0, 0, 0, 1 / 100.9f, -0.1f / 100.9f, 0, 0, 1, 0}};
+            // It needs a lens (the game's, Mtx44_Perspective: w = m[14] z, m[14] = 1 / the near distance) and a view that
+            // begins before the wall: at z 0.9 it is where it was, the floor goes from row 10 to the corner at row 70.
+            static HalMatrix44 lens = {.m = {9, 0, 0, 0, 0, 9, 0, 0, 0, 0, 10 / 100.9f, -1 / 100.9f, 0, 0, 10, 0}};
+            const HalDLViewport near_ = {.op = DLOP_VIEWPORT, .x0 = 0, .y0 = TOP, .x1 = W - 1, .y1 = TOP + H - 1,
+                                         .zNear = 0.1f, .zFar = 101};
             Begin(0, 1);
             OpPtr(DLOP_PROJECTION, &lens);
+            Put(&near_, sizeof near_);
             OpPtr(DLOP_LOAD_MATRIX, &identity);
             Put(&m, sizeof m);
             Put(sun, sizeof sun);
