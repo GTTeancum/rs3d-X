@@ -1,3 +1,10 @@
+**New in 1.1.2: controllers.**
+
+- Controllers work through Steam Input again. In 1.1 and 1.1.1 the game could miss them.
+- Gyro: it can be on or off while a button on the back of the controller is held (PADDLE on the joystick page: Steam Controller, Steam Deck, Xbox Elite).
+- Look back on a controller lasts while the button is held, then the view is the one from before.
+- The video page is tidier: resolutions, lists and check boxes each have a column.
+
 **New in 1.1.1: fixes.**
 
 - No more random crash in movies (64-bit builds).
