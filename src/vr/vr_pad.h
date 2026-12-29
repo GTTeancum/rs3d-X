@@ -2,7 +2,7 @@
 #pragma once
 const char* vrpad_Extension(void);                // of the Steam Frame's controllers
 void vrpad_Begin(PFN_xrGetInstanceProcAddr get, XrInstance instance, XrSession session, int frame);   // frame: it is enabled
-void vrpad_Update(void);                          // once a frame
+void vrpad_Update(int flying);                    // once a frame. flying: the buttons are the ship's, not a menu's
 void vrpad_End(void);
 // for the laser pointer. hand: 0 left, 1 right
 int  vrpad_Aim(int hand, XrSpace space, XrTime time, XrPosef* pose);           // where it points (-z); 0: not known

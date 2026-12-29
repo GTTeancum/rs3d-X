@@ -49,7 +49,8 @@ game has to be started again.
 
 `-vr` (or `RE_VR=1`, or `VR = 4 01 00 00 00` in `rogue_re.ini`) shows the game in a headset through OpenXR. For 64-bit Windows and
 Linux, drawn with Vulkan whatever the video page says. The headset's software has to run and be the computer's OpenXR runtime
-(SteamVR: Settings, OpenXR). Without one the game starts as always, and `rogue_re.log` says why.
+(SteamVR: Settings, OpenXR). On Windows, when that one has no headset, the other installed runtimes are tried in turn, unless
+`XR_RUNTIME_JSON` names one. Without a headset the game starts as always, and `rogue_re.log` says why.
 
 In a mission the head looks around from the game's camera, also from inside the cockpit; the ship is flown with the headset's
 controllers, a pad or the keyboard. The gauges lie on the cockpit's screens, or stand ahead of the ship, and the sight is as far away
@@ -57,7 +58,17 @@ as what it aims at. Mission select, the hangar and the cutscenes are around the 
 grows out of it. The menus and videos are on a screen in the room. The window shows what one eye sees. `VRScale` = 200 (percent, 10 to
 1000) makes the world twice as large.
 
-The headset's controllers are a gamepad to the game, with the layout above. Where they have no bumpers, the grips are LB and RB. In the
+The headset's controllers are a gamepad to the game, with the layout above. Where they have no bumpers, the grips are LB and RB,
+when squeezed firmly: only holding the controller does nothing. Index
+and Touch have only two buttons on each hand, which are in flight:
+
+| | left | right |
+|---|---|---|
+| A (Touch: X on the left) | boost | primary weapon |
+| B (Touch: Y on the left) | special (S-foils) | secondary weapon (tow cable) |
+| trackpad, pressed hard (Index) | pause | cockpit, and back |
+
+In the menus right A selects and right B goes back. A changed binding on the joystick page is kept. In the
 menus a controller is also a laser pointer, its trigger clicks, and a keyboard comes up where a name is typed.
 
 Everything is drawn twice. When the graphics card cannot keep up with the headset, antialiasing, ambient occlusion and lighting are

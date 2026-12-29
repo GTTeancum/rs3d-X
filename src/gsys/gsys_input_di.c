@@ -17,6 +17,7 @@
 #ifdef RE_SDL
 #include "sdl/gyro.h"
 #include "sdl/input.h"
+#include "vr/vr.h"
 #endif
 
 // ---- COM helpers (all stdcall; every argument has the size of a pointer) -------------------------
@@ -125,6 +126,24 @@ int InputUnfocused(void)
     if (!windowed_Enabled() || re_ReplayActive())
         return 0;
     return GetForegroundWindow() != (HWND)g_hMainWnd || !windowed_CursorPos(&x, &y, &w, &h, &inside) || !inside;
+}
+#endif
+
+#ifdef RE_ENHANCEMENTS
+// The same for joysticks and pads. With a headset on they are all there is to play with, and neither the window on the desktop
+// nor the mouse over it matters.
+static int PadsUnfocused(void)
+{
+#ifdef RE_VR
+    if (vr_Running()) {
+#ifdef RE_EDITOR
+        return editor_BlocksGameInput();
+#else
+        return 0;
+#endif
+    }
+#endif
+    return InputUnfocused();
 }
 #endif
 
@@ -397,6 +416,8 @@ static void RescanJoysticks(void)
     Settings_ApplyForceFeedback();
 #endif
     gsys_LogPrintf("Joysticks changed: %d now.\n", (u32)g_JoystickCount);
+    if (g_SelectedJoystick < g_JoystickCount)
+        re_Log("input: %u joysticks now, playing with %s", (u32)g_JoystickCount, g_Joysticks[g_SelectedJoystick].instance.productName);
 }
 #endif
 
@@ -413,7 +434,7 @@ u8 __cdecl gsys_PollJoysticks(void)
     for (s32 p = 0; p < (s32)g_JoystickCount; p++) {
         GsysJoystick* j = &g_Joysticks[p];
 #ifdef RE_ENHANCEMENTS
-        if (InputUnfocused()) {
+        if (PadsUnfocused()) {
             GsysJoystickState* idle = &g_JoystickStateBuf[p];
             j->lost = 1;
             memset(idle, 0, sizeof *idle);

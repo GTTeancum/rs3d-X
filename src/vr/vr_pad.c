@@ -15,7 +15,13 @@
 #define TOUCH "/interaction_profiles/oculus/touch_controller"
 #define INDEX "/interaction_profiles/valve/index_controller"
 
-enum { PRESS, PULL, STICK };
+// Touch and Index have two buttons on each hand, not four on the right one. So that the right hand fires both weapons, HAND's
+// buttons trade A and X in flight: right A fires, left A (Touch: X) is the boost. In the menus right A selects, as on any pad.
+// GRIP is a button too, but only when squeezed on purpose: from GRIP_ON until less than GRIP_OFF. Index's "value" is how far the
+// hand is closed, which is all the way for a hand that only holds the controller; its "force" is how hard it squeezes.
+enum { PRESS, PULL, STICK, HAND, GRIP };
+#define GRIP_ON  0.5f
+#define GRIP_OFF 0.25f
 typedef struct Control {
     u8 kind;
     s8 to;                 // SDL_GAMEPAD_BUTTON_*, or the (first) SDL_GAMEPAD_AXIS_*
@@ -27,20 +33,25 @@ static const Control s_controls[] = {
     {STICK, SDL_GAMEPAD_AXIS_RIGHTX, "right_stick", {"right/input/thumbstick", "right/input/thumbstick", "right/input/thumbstick"}},
     {PULL, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, "left_trigger", {"left/input/trigger/value", "left/input/trigger/value", "left/input/trigger/value"}},
     {PULL, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, "right_trigger", {"right/input/trigger/value", "right/input/trigger/value", "right/input/trigger/value"}},
-    {PRESS, SDL_GAMEPAD_BUTTON_SOUTH, "a", {"right/input/a/click", "right/input/a/click", "right/input/a/click"}},
+    {PRESS, SDL_GAMEPAD_BUTTON_SOUTH, "a", {"right/input/a/click"}},
+    {HAND, SDL_GAMEPAD_BUTTON_SOUTH, "right_a", {NULL, "right/input/a/click", "right/input/a/click"}},
     {PRESS, SDL_GAMEPAD_BUTTON_EAST, "b", {"right/input/b/click", "right/input/b/click", "right/input/b/click"}},
-    {PRESS, SDL_GAMEPAD_BUTTON_WEST, "x", {"right/input/x/click", "left/input/x/click", "left/input/a/click"}},
+    {PRESS, SDL_GAMEPAD_BUTTON_WEST, "x", {"right/input/x/click"}},
+    {HAND, SDL_GAMEPAD_BUTTON_WEST, "left_a", {NULL, "left/input/x/click", "left/input/a/click"}},
     {PRESS, SDL_GAMEPAD_BUTTON_NORTH, "y", {"right/input/y/click", "left/input/y/click", "left/input/b/click"}},
     {PRESS, SDL_GAMEPAD_BUTTON_START, "menu", {"right/input/menu/click", "left/input/menu/click", "left/input/trackpad/force"}},
     {PRESS, SDL_GAMEPAD_BUTTON_BACK, "view", {"left/input/view/click"}},
     {PRESS, SDL_GAMEPAD_BUTTON_LEFT_STICK, "left_stick_click", {"left/input/thumbstick/click", "left/input/thumbstick/click", "left/input/thumbstick/click"}},
     {PRESS, SDL_GAMEPAD_BUTTON_RIGHT_STICK, "right_stick_click", {"right/input/thumbstick/click", "right/input/thumbstick/click", "right/input/thumbstick/click"}},
-    {PRESS, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, "left_bumper", {"left/input/bumper/click", "left/input/squeeze/value", "left/input/squeeze/value"}},
-    {PRESS, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, "right_bumper", {"right/input/bumper/click", "right/input/squeeze/value", "right/input/squeeze/value"}},
+    {PRESS, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, "left_bumper", {"left/input/bumper/click"}},
+    {GRIP, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, "left_grip", {NULL, "left/input/squeeze/value", "left/input/squeeze/force"}},
+    {PRESS, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, "right_bumper", {"right/input/bumper/click"}},
+    {GRIP, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, "right_grip", {NULL, "right/input/squeeze/value", "right/input/squeeze/force"}},
     {PRESS, SDL_GAMEPAD_BUTTON_DPAD_UP, "up", {"left/input/dpad_up/click"}},
     {PRESS, SDL_GAMEPAD_BUTTON_DPAD_DOWN, "down", {"left/input/dpad_down/click"}},
     {PRESS, SDL_GAMEPAD_BUTTON_DPAD_LEFT, "left", {"left/input/dpad_left/click"}},
     {PRESS, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, "right", {"left/input/dpad_right/click"}},
+    {PRESS, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, "right_pad", {NULL, NULL, "right/input/trackpad/force"}},   // the cockpit, and back
 };
 enum { CONTROLS = SDL_arraysize(s_controls) };
 
@@ -57,6 +68,7 @@ static XrSession s_session;
 static XrActionSet s_set;
 static XrAction s_actions[CONTROLS], s_rumble, s_aim[2];
 static XrSpace s_aimSpace[2];
+static s8 s_held[CONTROLS];                      // of HAND and GRIP: the button it is until it is let go, + 1; 0: not pressed
 static f32 s_pull[2];
 static int s_keep, s_kept[2];                    // the triggers; s_kept: not let go since
 static SDL_JoystickID s_id;
@@ -132,7 +144,8 @@ void vrpad_Begin(PFN_xrGetInstanceProcAddr get, XrInstance instance, XrSession s
         s_set = XR_NULL_HANDLE;
         return;
     }
-    static const XrActionType types[] = {XR_ACTION_TYPE_BOOLEAN_INPUT, XR_ACTION_TYPE_FLOAT_INPUT, XR_ACTION_TYPE_VECTOR2F_INPUT};
+    static const XrActionType types[] = {XR_ACTION_TYPE_BOOLEAN_INPUT, XR_ACTION_TYPE_FLOAT_INPUT, XR_ACTION_TYPE_VECTOR2F_INPUT,
+                                         XR_ACTION_TYPE_BOOLEAN_INPUT, XR_ACTION_TYPE_FLOAT_INPUT};
     for (int i = 0; i < CONTROLS; i++)
         s_actions[i] = MakeAction(types[s_controls[i].kind], s_controls[i].name);
     s_rumble = MakeAction(XR_ACTION_TYPE_VIBRATION_OUTPUT, "rumble");
@@ -198,7 +211,7 @@ static void Axis(int axis, f32 v)                 // -1..1
     SDL_SetJoystickVirtualAxis(s_pad, axis, (Sint16)(v * 32767.0f));
 }
 
-void vrpad_Update(void)
+void vrpad_Update(int flying)
 {
     if (!s_set)
         return;
@@ -206,6 +219,7 @@ void vrpad_Update(void)
     const XrActionsSyncInfo sync = {XR_TYPE_ACTIONS_SYNC_INFO, NULL, 1, &active};
     if (!XR_SUCCEEDED(xr_SyncActions(s_session, &sync)))
         return;
+    u8 down[SDL_GAMEPAD_BUTTON_DPAD_RIGHT + 1] = {0};        // more than one control can be the same button
     // without the focus (the headset's own menu is open) nothing is active: all controls are let go
     for (int i = 0; i < CONTROLS; i++) {
         const Control* c = &s_controls[i];
@@ -213,9 +227,9 @@ void vrpad_Update(void)
         XrActionStateBoolean press = {XR_TYPE_ACTION_STATE_BOOLEAN};
         XrActionStateFloat pull = {XR_TYPE_ACTION_STATE_FLOAT};
         XrActionStateVector2f stick = {XR_TYPE_ACTION_STATE_VECTOR2F};
-        if (c->kind == PRESS)
+        if (c->kind == PRESS || c->kind == HAND)
             xr_GetActionStateBoolean(s_session, &get, &press);
-        else if (c->kind == PULL)
+        else if (c->kind == PULL || c->kind == GRIP)
             xr_GetActionStateFloat(s_session, &get, &pull);
         else
             xr_GetActionStateVector2f(s_session, &get, &stick);
@@ -228,10 +242,22 @@ void vrpad_Update(void)
             if (s_kept[h])
                 pull.currentState = 0.0f;
         }
+        const int pressed = press.isActive && press.currentState;
+        if (c->kind == HAND) {
+            if (!pressed)
+                s_held[i] = 0;
+            else if (!s_held[i])
+                s_held[i] = (s8)(1 + (!flying ? c->to : c->to == SDL_GAMEPAD_BUTTON_SOUTH ? SDL_GAMEPAD_BUTTON_WEST : SDL_GAMEPAD_BUTTON_SOUTH));
+        }
+        if (c->kind == GRIP)
+            s_held[i] = pull.isActive && pull.currentState > (s_held[i] ? GRIP_OFF : GRIP_ON) ? (s8)(1 + c->to) : 0;
         if (!s_pad)
             continue;
         if (c->kind == PRESS) {
-            SDL_SetJoystickVirtualButton(s_pad, c->to, press.isActive && press.currentState);
+            down[c->to] |= (u8)pressed;
+        } else if (c->kind == HAND || c->kind == GRIP) {
+            if (s_held[i])
+                down[s_held[i] - 1] = 1;
         } else if (c->kind == PULL) {
             Axis(c->to, pull.isActive ? pull.currentState * 2.0f - 1.0f : -1.0f);
         } else {
@@ -239,6 +265,8 @@ void vrpad_Update(void)
             Axis(c->to + 1, stick.isActive ? -stick.currentState.y : 0.0f);       // SDL's y is down
         }
     }
+    for (int b = 0; s_pad && b < (int)sizeof down; b++)
+        SDL_SetJoystickVirtualButton(s_pad, b, down[b]);
     const Uint32 shake = (Uint32)SDL_GetAtomicInt(&s_shake);
     if (shake || s_shaken) {                      // a little longer than a frame, again each frame; 0: ends by itself
         const f32 low = (f32)(shake >> 16) / 65535.0f, high = (f32)(shake & 0xffff) / 65535.0f;

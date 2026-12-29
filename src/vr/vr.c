@@ -147,10 +147,40 @@ static char* ReadText(const char* path)
     return text;
 }
 
-// The manifest of the active runtime: a JSON file with the "library_path".
-static char* Manifest(char path[1024])
+#ifdef _WIN32
+// The installed runtimes that are not the active one, in the registry's order: a value's name is a manifest, its number 0
+// unless it is turned off. An empty path: no more.
+static void OtherRuntime(int which, const char* active, char path[1024])
+{
+    HKEY key;
+    path[0] = 0;
+    if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, "SOFTWARE\\Khronos\\OpenXR\\1\\AvailableRuntimes", 0, KEY_READ, &key) != 0)
+        return;
+    for (DWORD i = 0;; i++) {
+        char name[1024];
+        DWORD off = 0, type = 0, length = sizeof name, size = sizeof off;
+        const LSTATUS r = RegEnumValueA(key, i, name, &length, NULL, &type, (BYTE*)&off, &size);
+        if (r == ERROR_MORE_DATA)
+            continue;
+        if (r != 0)
+            break;
+        if (type == REG_DWORD && !off && _stricmp(name, active) != 0 && --which == 0) {
+            snprintf(path, 1024, "%s", name);
+            break;
+        }
+    }
+    RegCloseKey(key);
+}
+#endif
+
+// The manifest of a runtime: a JSON file with the "library_path". 0: the active one. From 1 on, on Windows, the others that
+// are installed; an empty path: no more.
+static char* Manifest(int which, char path[1024])
 {
     const char* env = getenv("XR_RUNTIME_JSON");
+    path[0] = 0;
+    if (which && env)                             // this one or none
+        return NULL;
     if (env) {
         snprintf(path, 1024, "%s", env);
         return ReadText(path);
@@ -158,14 +188,20 @@ static char* Manifest(char path[1024])
 #ifdef _WIN32
     DWORD size = 1024;
     HKEY key;
-    path[0] = 0;
     if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, "SOFTWARE\\Khronos\\OpenXR\\1", 0, KEY_READ, &key) == 0) {
         if (RegQueryValueExA(key, "ActiveRuntime", NULL, NULL, (BYTE*)path, &size) != 0)
             path[0] = 0;
         RegCloseKey(key);
     }
+    if (which) {
+        char active[1024];
+        snprintf(active, sizeof active, "%s", path);
+        OtherRuntime(which, active, path);
+    }
     return ReadText(path);
 #elif defined(__ANDROID__)
+    if (which)
+        return NULL;
     static const char* const parts[] = {"/product", "/odm", "/oem", "/vendor", "/system"};
     static const char* const names[] = {"active_runtime.arm64-v8a.json", "active_runtime.json"};
     for (u32 i = 0; i < sizeof parts / sizeof *parts; i++)
@@ -177,6 +213,8 @@ static char* Manifest(char path[1024])
         }
     return NULL;
 #else
+    if (which)
+        return NULL;
     const char *config = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
     char own[900];
     snprintf(own, sizeof own, config && *config ? "%s" : "%s/.config", config && *config ? config : home ? home : "");
@@ -203,7 +241,7 @@ static int Wanted(void)
         return v != 0 || s_asked;
 #ifdef __ANDROID__
     char path[1024];
-    char* text = Manifest(path);                  // only a headset has one
+    char* text = Manifest(0, path);               // only a headset has one
     free(text);
     return text != NULL;
 #else
@@ -211,10 +249,9 @@ static int Wanted(void)
 #endif
 }
 
-static int LoadRuntime(void)
+static int LoadRuntime(const char* path, char* text)      // frees the text
 {
-    char path[1024], library[2048] = "";
-    char* text = Manifest(path);
+    char library[2048] = "";
     const char* p = text ? strstr(text, "\"library_path\"") : NULL;
     if (p && (p = strchr(p + 14, ':')) && (p = strchr(p, '"'))) {
         char file[1024];
@@ -226,8 +263,8 @@ static int LoadRuntime(void)
         }
         file[n] = 0;
         const int absolute = file[0] == '/' || file[0] == '\\' || (file[0] && file[1] == ':');
-        char* slash = strrchr(path, '/');
-        char* back = strrchr(path, '\\');
+        const char* slash = strrchr(path, '/');
+        const char* back = strrchr(path, '\\');
         if (back > slash)
             slash = back;
         if (!absolute && slash && (strchr(file, '/') || strchr(file, '\\')))    // beside the manifest
@@ -237,7 +274,10 @@ static int LoadRuntime(void)
     }
     free(text);
     if (!library[0]) {
-        re_Log("vr: no OpenXR runtime is set up on this computer (SteamVR sets itself up in its settings)");
+        if (path[0])
+            re_Log("vr: %s names no OpenXR runtime", path);
+        else
+            re_Log("vr: no OpenXR runtime is set up on this computer (SteamVR sets itself up in its settings)");
         return 0;
     }
     s_library = SDL_LoadObject(library);
@@ -311,10 +351,11 @@ static int Offered(const char* extension)
 
 static int s_offers;                              // the runtime knows the Steam Frame's controllers
 
-int vr_Prepare(void)
+static int StartRuntime(void)                     // the loaded one: has it a headset?
 {
-    if (!Wanted() || !LoadRuntime())
-        return 0;
+#define X(name) xr_##name = NULL;                 // not those of a runtime tried before
+    XR_FUNCTIONS(X)
+#undef X
     PFN_xrCreateInstance create = NULL;
     s_getXr(XR_NULL_HANDLE, "xrCreateInstance", (PFN_xrVoidFunction*)&create);
     const char* extensions[4] = {XR_KHR_VULKAN_ENABLE_EXTENSION_NAME};
@@ -374,6 +415,24 @@ int vr_Prepare(void)
 fail:
     vr_End();
     return 0;
+}
+
+// The active runtime can be another headset's (Virtual Desktop's, say, with a headset that SteamVR runs): then the other
+// installed ones are asked too.
+int vr_Prepare(void)
+{
+    if (!Wanted())
+        return 0;
+    for (int which = 0;; which++) {
+        char path[1024];
+        char* text = Manifest(which, path);
+        if (which && !path[0])
+            return 0;
+        if (which)
+            re_Log("vr: trying %s", path);
+        if (LoadRuntime(path, text) && StartRuntime())
+            return 1;
+    }
 }
 
 // ---- pictures ----
@@ -528,6 +587,7 @@ static volatile u32 s_pointerAsked;               // when the menus asked for it
 static volatile int s_padWait;
 static f32 s_aspect = 4.0f / 3.0f;                // of the screen, as it was shown last
 static int s_onScreen;                            // it was shown last
+static struct { int kind; f32 scale, rects, text, grown; } s_shown = {-1, 1.0f, 1.0f, HUD_DISTANCE, 1.0f};   // until the next frame is made
 static volatile u32 s_pointerReads;
 
 static u8 Srgb(f32 v) { return (u8)(255.0f * (v <= 0.0031308f ? 12.92f * v : 1.055f * powf(v, 1.0f / 2.4f) - 0.055f) + 0.5f); }
@@ -995,7 +1055,8 @@ static void NextFrame(void)
         return;
     }
     s_open = 1;
-    vrpad_Update();
+    // the joystick page, too, has to be told the button that it will be in flight
+    vrpad_Update(s_padWait || (!s_onScreen && s_shown.kind < 0 && g_LoopMode == LOOPMODE_PLAY));
     if (s_forward)
         Forward();
     Laser();
@@ -1182,7 +1243,6 @@ static int s_shipCamera;
 
 // vr_Scene
 static struct { const HalView* view; HalMatrix matrix; f32 fovDeg; s32 height; } s_scene;
-static struct { int kind; f32 scale, rects, text, grown; } s_shown = {-1, 1.0f, 1.0f, HUD_DISTANCE, 1.0f};   // until the next frame is made
 
 // The camera of a film or a room may lean over: whoever stands in it does not. `flat`: nor look up or down.
 static void Level(HalMatrix* m, int flat)
