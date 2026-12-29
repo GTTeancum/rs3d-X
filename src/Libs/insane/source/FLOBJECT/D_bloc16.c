@@ -2,6 +2,7 @@
 // generic bitmap blit / pixel format conversion routines that live in the same object file.
 // Original: F:\btm\INSANE\source\FLOBJECT\D_bloc16.c. Format: decomp/docs/smush.md section 5.
 #include <stdarg.h>
+#include <stddef.h>
 #include "re/hook.h"
 #include "Libs/insane/source/ANIMATE/video.h"
 
@@ -613,8 +614,11 @@ RE_VAR(0x0070869C, const Bl16Glyph8 *, g_bl16Glyphs8);
 RE_VAR_DEF(0x0070869C, 0x4, const Bl16Glyph8 *, g_bl16Glyphs8);
 RE_VAR(0x007086A0, const u8 *, g_bl16ParamColors);  // biased by -2 * 0xf9, so that the opcode indexes it
 RE_VAR_DEF(0x007086A0, 0x4, const u8 *, g_bl16ParamColors);
-#define g_bl16PrevOffset  RE_GLOBAL(0x007086A4, s32)              // bytes from a block to the same place in the previous frame
-#define g_bl16Prev2Offset RE_GLOBAL(0x007086B4, s32)              // ... and in the frame before that
+// Distances between buffers that are allocated one by one: in a 64-bit program they can be gigabytes apart.
+RE_VAR(0x007086A4, ptrdiff_t, g_bl16PrevOffset);     // bytes from a block to the same place in the previous frame
+RE_VAR_DEF(0x007086A4, 0x4, ptrdiff_t, g_bl16PrevOffset);
+RE_VAR(0x007086B4, ptrdiff_t, g_bl16Prev2Offset);    // ... and in the frame before that
+RE_VAR_DEF(0x007086B4, 0x4, ptrdiff_t, g_bl16Prev2Offset);
 #define g_bl16RowSkip   RE_GLOBAL(0x00708694, s32)   // bytes from the end of a row of blocks to the next: 14 * width
 #define g_bl16RowsLeft  RE_GLOBAL(0x007086A8, u8)   // rows of blocks still to decode, 0 = 256
 #define g_bl16ColsLeft  RE_GLOBAL(0x007086A9, u8)   // blocks still to decode in this row, 0 = 256
@@ -632,7 +636,7 @@ static inline void Bl16_Store32(u8 *p, u32 v) { memcpy(p, &v, sizeof v); }
 
 // Copies a size x size block (8 or 4) from block + offset, two pixels at a time. The lower half is copied in step with the
 // upper half; that order shows when a motion vector makes source and destination overlap, so it is kept.
-static inline void Bl16_CopyBlock(u8 *block, s32 pitch, s32 offset, s32 size)
+static inline void Bl16_CopyBlock(u8 *block, s32 pitch, ptrdiff_t offset, s32 size)
 {
     u8 *upper = block;
     u8 *lower = block + pitch * (size / 2);
@@ -665,7 +669,7 @@ static inline void Bl16_FillList(u8 *block, const u16 *offsets, s32 count, u16 c
 }
 
 // The motion vector of the opcodes 0x00..0xf5, in bytes relative to the block; advances the stream.
-static inline s32 Bl16_ReadMotion(const u8 **src)
+static inline ptrdiff_t Bl16_ReadMotion(const u8 **src)
 {
     const u8 *s = *src;
     s32 pixels;
@@ -715,7 +719,7 @@ static const u8 *Bl16_Block2x2(const u8 *src, u8 *block, s32 pitch)
 {
     u8 op = src[0];
     if (op <= 0xF6) {
-        s32 offset;
+        ptrdiff_t offset;
         if (op == 0xF6) {
             offset = g_bl16Prev2Offset;
             src++;
@@ -752,7 +756,7 @@ static const u8 *Bl16_Block4x4(const u8 *src, u8 *block, s32 pitch)
 {
     u8 op = src[0];
     if (op <= 0xF5) {
-        s32 offset = Bl16_ReadMotion(&src);
+        ptrdiff_t offset = Bl16_ReadMotion(&src);
         Bl16_CopyBlock(block, pitch, offset, 4);
     } else if (op == 0xF6) {
         src++;
@@ -781,7 +785,7 @@ static const u8 *Bl16_Block8x8(const u8 *src, u8 *block, s32 pitch)
 {
     u8 op = src[0];
     if (op <= 0xF5) {
-        s32 offset = Bl16_ReadMotion(&src);
+        ptrdiff_t offset = Bl16_ReadMotion(&src);
         Bl16_CopyBlock(block, pitch, offset, 8);
     } else if (op == 0xF6) {
         src++;
@@ -809,7 +813,7 @@ static const u8 *Bl16_Block8x8(const u8 *src, u8 *block, s32 pitch)
 // Subcodec 2. prevOffset / prev2Offset are pixel distances from dst to delta1 / delta0.
 // Blocks are visited 8 pixels apart; after each block row the pointer advances 7 more rows
 // (14 * width bytes), as in the original (also when width is not a multiple of 8).
-void __cdecl Bl16_DecodeBlocks(u16 *dst, const u8 *src, s32 prevOffset, s32 prev2Offset, s32 width,
+void __cdecl Bl16_DecodeBlocks(u16 *dst, const u8 *src, ptrdiff_t prevOffset, ptrdiff_t prev2Offset, s32 width,
                                const s16 *mvOffsets, const u16 *paramColors, s32 height, s32 unused,
                                Bl16Glyph4 *glyph4, Bl16Glyph8 *glyph8, const u16 *colorTable)
 {
@@ -885,8 +889,8 @@ u32 __cdecl Bl16_Decode(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, u32 *
         Bl16_AllocBuffers((s32)width, (s32)((u32)(height + 7) & ~7u),
                           hdr->bitmapType == 0 ? 8 : hdr->bitmapType);
     }
-    s32 prevOffset = (s32)((u8 *)g_bl16DeltaBuf1 - (u8 *)g_bl16CurBuf);
-    s32 prev2Offset = (s32)((u8 *)g_bl16DeltaBuf0 - (u8 *)g_bl16CurBuf);
+    ptrdiff_t prevOffset = (u8 *)g_bl16DeltaBuf1 - (u8 *)g_bl16CurBuf;
+    ptrdiff_t prev2Offset = (u8 *)g_bl16DeltaBuf0 - (u8 *)g_bl16CurBuf;
 
     if (dst != 0)
         Bl16_BuildPixelLookup(dst);
