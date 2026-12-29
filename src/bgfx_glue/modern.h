@@ -68,6 +68,9 @@ enum { MODERN_FOG_ORIGINAL, MODERN_FOG_DISTANCE, MODERN_FOGS };     // original:
 // reflections: highlights and the level's sky on what the game's lights light per pixel (game_fs.sh's shine).
 typedef struct ModernOptions { u8 samples, filter, lighting, ao, fog, reflections; } ModernOptions;
 extern ModernOptions g_modernOptions;
+enum { MODERN_LIMITS = 4 };
+ModernOptions modern_Limited(int limit);                // the options with less of what costs most: 0 as chosen .. MODERN_LIMITS
+ModernOptions modern_Used(void);                        // as they are drawn with: in VR less while the headset cannot keep up
 enum { FAR_VIEW_TILES = 6000 };                         // world_load.c: the tile cache in the editor, for its Far view
                                                         // (the game's: 2048)
 void modern_LoadOptions(void);
@@ -187,6 +190,9 @@ void modern_RtSetSun(int group, const f32* toSun);
 void modern_RtSetReach(int group, f32 reach, f32 dark);   // only what is nearer shadows the group; dark: ModernRt.dark
 void modern_RtNoCast(const void* object);   // this frame the model casts no sun shadows (it takes them): the hangar's room
 int  modern_RtIsNoCast(const void* object);
+void modern_Veil(const void* object);       // VR, this frame: of this model only what the film's own frame shows (vr_Veil)
+int modern_IsVeiled(const void* object);
+void modern_VeilMatrix(const void* modelView);
 void modern_RtNoCastMatrix(const void* modelView);   // hal_DrawNodeList: a part of such a model is drawn with this matrix   // only what is nearer shadows the group (ModernRt.reach)
 // Reflections on models whose light is painted in (enemy craft, walkers, turrets): a package's memory, metal or not
 // (Model_LoadPackage), and the matrix a part of such a model is drawn with this frame (hal_DrawNodeList).
@@ -203,5 +209,8 @@ int  modern_RtBuild(ModernRt* out, int dynamic);   // dynamic: no hierarchy, mod
 void modern_RtSunMap(ModernRt* rt);           // after its toWorld and heightfield are known
 void modern_RtFree(void);
 
+u8   modern_RenderEyes(u8* dl);         // VR (vr/vr.h): instead of modern_RenderFrame
+extern u8 modern_drawingEyes;           // what modern_Submit gets is one eye's
+void modern_ShowEye(int eye);           // what was submitted is that eye's; after the second, both go to the headset
 void modern_Submit(const ModernVert* verts, u32 vertCount, ModernDraw* draws, u32 drawCount, const f32* lightRows,
                    u32 lightRowCount, u8 lightMode, const ModernRt* rt);   // into the back picture; lightMode MODERN_LIGHT_*

@@ -21,6 +21,7 @@
 #include "sdl/registry.h"
 #ifdef __ANDROID__
 #include "linux/touch.h"
+#include "vr/vr.h"
 #endif
 #ifdef RE_MODERN_RENDERER
 #include "bgfx_glue/modern.h"
@@ -357,6 +358,7 @@ s32 option_Set(s32 what, s32 value)
     }
     if (what == OPTION_TOUCH_KEY) {
         touch_Wait(value);
+        vr_PadWait(value);
         return 0;
     }
 #endif

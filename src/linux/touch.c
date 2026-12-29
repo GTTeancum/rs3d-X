@@ -17,6 +17,7 @@
 #include "main/game_flags.h"
 #include "pc/option_pages.h"
 #include "re/globals.h"
+#include "vr/vr.h"
 
 typedef struct Control {
     float x, y, r;                 // in hundredths of the screen's height; x < 0: from the right edge
@@ -57,7 +58,7 @@ static const struct { u8 action, speeder; const char* name; } s_actions[] = {
     {ACT_FIRE, 0, "FIRE"}, {ACT_SECONDARY, 0, "SECOND"}, {ACT_BOOST, 0, "BOOST"}, {ACT_AIRBRAKE_L, 1, "LEFT\nBRAKE"},
     {ACT_AIRBRAKE_R, 1, "RIGHT\nBRAKE"}, {ACT_BRAKE, 0, "BRAKE"}, {ACT_VIEW, 0, "ROLL"}, {ACT_FIRE_MODE, 0, "LINK"},
     {ACT_SPECIAL, 0, "SPECIAL"}, {ACT_NEXT_VIEW, 0, "CYCLE\nVIEW"}, {ACT_REAR_VIEW, 0, "DROP\nVIEW"}, {ACT_LOOK, 0, "ROTATE\nVIEW"},
-    {ACT_VIEW_SLOT_5, 0, "COCKPIT"}, {ACT_VIEW_SLOT_1, 0, "CLOSE"}, {ACT_VIEW_SLOT_2, 0, "BEHIND"},
+    {ACT_VIEW_TOGGLE, 0, "COCKPIT"}, {ACT_VIEW_SLOT_5, 0, "FROM\nAHEAD"}, {ACT_VIEW_SLOT_1, 0, "CLOSE"}, {ACT_VIEW_SLOT_2, 0, "BEHIND"},
     {ACT_VIEW_LEFT, 0, "LOOK\nLEFT"}, {ACT_VIEW_RIGHT, 0, "LOOK\nRIGHT"}, {ACT_VIEW_FRONT, 0, "LOOK\nFRONT"},
     {ACT_VIEW_SLOT_9, 0, "LOOK\nBACK"}, {ACT_LOOK_YAW_PLUS, 0, "PAN"}, {ACT_LOOK_YAW_MINUS, 0, "PAN"},
     {ACT_LOOK_PITCH_MINUS, 0, "PAN"}, {ACT_LOOK_PITCH_PLUS, 0, "PAN"},
@@ -94,7 +95,7 @@ static float s_width = 200;        // of the screen, in hundredths of its height
 
 void touch_Attach(void)
 {
-    if (s_id)
+    if (s_id || vr_Session())
         return;
     SDL_VirtualJoystickDesc d;
     SDL_INIT_INTERFACE(&d);
@@ -165,7 +166,7 @@ typedef enum { OFF, FLIGHT, MENU, PAGE_BUTTON, PAGE_AXIS } Mode;
 
 static Mode Now(void)
 {
-    if (!s_pad || (touch_inShell && !s_waiting) || !touch_Enabled() || RealPad())
+    if (vr_Session() || !s_pad || (touch_inShell && !s_waiting) || !touch_Enabled() || RealPad())   // nor in a headset
         return OFF;
     if (touch_inShell)
         return s_waiting == 2 ? PAGE_AXIS : PAGE_BUTTON;

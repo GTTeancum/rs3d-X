@@ -2,6 +2,7 @@
 // Hangar_Init/Run/Draw are still original.
 // Original source path D:\Scoundrel\Code\RoguePC\src\frontend\select_craft.c.
 #include "frontend/common.h"
+#include "vr/vr.h"
 #include "frontend/fonts.h"
 #include "frontend/hangar.h"
 #define g_HangarSelected    RE_GLOBAL(0x006481D8, u8)
@@ -1172,6 +1173,7 @@ u32 __cdecl Hangar_Run(u8 index)
     TexAnim_Tick(g_HangarDt);
     Hangar_SetLabel(index, (s8)g_HangarCraftLabel[g_HangarSelected], g_HangarDt);
     Hangar_Draw(index);
+    vr_Scene(&g_HangarView, VR_SCENE_HANGAR);
     g_HangarView.root = NULL;
     g_HangarView.bitmaps = NULL;
     Hangar_UpdateLights();
@@ -1201,6 +1203,7 @@ u32 __cdecl Hangar_Run(u8 index)
     }
     HANGAR_SUN();
     hal_RenderView(&g_HangarView);
+    vr_SceneEnd(&g_HangarView);
     hal_TerminateFrameDL();
     hal_EndFrame();
     if ((Input_GetMenuKeys(g_HangarMenuPlayer) & MENUKEY_CANCEL) && !Fade_IsActive()) {

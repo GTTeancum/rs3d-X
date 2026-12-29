@@ -5,6 +5,7 @@
 #include "main/extern.h"
 #include "world/tile_local.h"
 #include "main/game_flags.h"
+#include "vr/vr.h"
 #if defined(RE_MODERN_RENDERER) && defined(RE_ENHANCEMENTS)
 #include <math.h>
 int modern_FarView(void);   // bgfx_glue/modern_options.c: the editor's Far view
@@ -36,12 +37,19 @@ static f32 FarDist(const void* view)
     const double side = 4.0 * g_ViewScale * wide * tan(fov / 2) / 3.0;   // tan of the half width
     double reach = (GRID_PITCH - 8) / (2.0 * wide);          // the corners lie within reach * wide of the eye
     const double byTiles = sqrt(0.5 * g_WorldMaxTiles / (side > 0.1 ? side : 0.1));
+#ifdef RE_VR
+    if (!vr_Seeing() || modern_FarView())    // else the original's distance, whose cells world_load.c has room for
+#endif
     if (byTiles < reach)
         reach = byTiles;
     const double diag = sqrt((double)world_hmap.width * world_hmap.width + (double)world_hmap.height * world_hmap.height);
     if (diag > 0 && diag < reach)
         reach = diag;
     const f32 dist = (f32)(reach * cos(fov / 2) / (g_ViewScale > 0 ? g_ViewScale : 1.0f));
+#ifdef RE_VR
+    if (vr_Seeing() && !modern_FarView())                    // the wide view of both eyes: not more than fits
+        return dist < g_WorldViewDist ? dist : g_WorldViewDist;
+#endif
     return dist > g_WorldViewDist ? dist : g_WorldViewDist;
 }
 #endif
@@ -62,7 +70,11 @@ void __cdecl World_UpdateLod(void* view)
     if (g_CurrentLevelId == LEVEL_TALORAAN)
         g_WorldViewDist = 22.0f;
 #if defined(RE_MODERN_RENDERER) && defined(RE_ENHANCEMENTS)
+#ifdef RE_VR
+    if ((modern_FarView() || vr_Seeing()) && g_CurrentLevelId != LEVEL_TALORAAN)
+#else
     if (modern_FarView() && g_CurrentLevelId != LEVEL_TALORAAN)
+#endif
         g_WorldViewDist = FarDist(view);
 #endif
     if (g_CurrentLevelId == LEVEL_NONNAH || g_CurrentLevelId == LEVEL_TEST) {

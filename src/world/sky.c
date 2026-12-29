@@ -7,6 +7,7 @@
 #include "main/extern.h"
 #include "main/game.h"
 #include "tile_local.h"
+#include "vr/vr.h"
 
 #ifdef RE_EDITOR
 RE_FUNC(0x00587390, u8, __stdcall, sky_ResourceExists, (s32 group, char* name));   // gsys_ResourceExists
@@ -556,7 +557,11 @@ RE_HOOK(0x004CEA38, Sky_SetupSun);
 void __cdecl Sky_SunAngle(ObjFrame* cam, SkyVars* sv)
 {
     s32 first, last;
-    if (crt_fabs((double)cam->fwd.y) > 0.7) {
+    int all = crt_fabs((double)cam->fwd.y) > 0.7;
+#ifdef RE_VR
+    all |= vr_Seeing();                    // both eyes see more than those
+#endif
+    if (all) {
         first = 0;
         last = 7;
     } else {

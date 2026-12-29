@@ -4,6 +4,7 @@
 #ifdef RE_STANDALONE
 
 #include "re/hook.h"
+#include "vr/vr.h"
 #include "re/replay.h"
 #ifdef RE_ENHANCEMENTS
 #include "re/mods.h"
@@ -49,6 +50,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show)
     }
 #endif
     ReplayStart();
+#ifdef RE_VR
+    vr_FromCommandLine(cmdLine);            // -vr
+#endif
 #ifdef RE_ENHANCEMENTS
     mods_FromCommandLine(cmdLine);          // -mod <name>: mods\<name> (re/mods.c)
 #endif

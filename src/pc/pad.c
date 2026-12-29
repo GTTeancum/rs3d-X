@@ -16,7 +16,6 @@ RE_VAR(0x00603490, const u16*[6], g_OptBindingLists);
 
 static const u16 s_bindings[34] = {
     [0x00] = PAD_START,    // pause
-    [0x04] = PAD_RIGHT,    // cockpit
     [0x05] = PAD_LEFT,     // close behind
     [0x06] = PAD_UP,       // behind
     [0x07] = PAD_UP,       // up and down in the pause menu
@@ -30,6 +29,7 @@ static const u16 s_bindings[34] = {
     [0x10] = PAD_RB,       // roll
     [0x11] = PAD_Y,        // special: S-foils
     [0x1d] = PAD_RSTICK,   // look back
+    [0x21] = PAD_RIGHT,    // cockpit, and back behind the ship
 };
 // Earlier layouts, which pilots may have saved: they count as untouched too.
 static const u16 s_bindingsV1[34] = {   // b7731e7a
@@ -45,6 +45,11 @@ static const u16 s_bindingsV2[34] = {   // eff1fc44
 static const u16 s_bindingsV3[34] = {   // c3cc9e1d: fire on B, secondary on X
     [0x00] = PAD_START, [0x04] = PAD_RIGHT, [0x05] = PAD_LEFT, [0x06] = PAD_UP, [0x07] = PAD_UP, [0x08] = PAD_DOWN,
     [0x0a] = PAD_LT, [0x0b] = PAD_RT, [0x0c] = PAD_A, [0x0d] = PAD_B, [0x0e] = PAD_X, [0x0f] = PAD_LB,
+    [0x10] = PAD_RB, [0x11] = PAD_Y, [0x1d] = PAD_RSTICK,
+};
+static const u16 s_bindingsV4[34] = {   // b96df9cd: the view of the ship from ahead in place of the cockpit
+    [0x00] = PAD_START, [0x04] = PAD_RIGHT, [0x05] = PAD_LEFT, [0x06] = PAD_UP, [0x07] = PAD_UP, [0x08] = PAD_DOWN,
+    [0x0a] = PAD_LT, [0x0b] = PAD_RT, [0x0c] = PAD_A, [0x0d] = PAD_X, [0x0e] = PAD_B, [0x0f] = PAD_LB,
     [0x10] = PAD_RB, [0x11] = PAD_Y, [0x1d] = PAD_RSTICK,
 };
 // pitch, turn, thrust and brake, camera up and down, camera left and right
@@ -77,7 +82,7 @@ void pad_UpdateUntouched(ProfileSettings* s)
     if (memcmp(s->bindings[0], none, sizeof none) == 0 && memcmp(s->axes[0], none, sizeof s->axes[0]) == 0) {
         memcpy(s->deviceOptions[0], g_OptDeviceLists[0], sizeof s->deviceOptions[0]);
     } else if (!Same(s, buttons, axes) && !Same(s, s_bindingsV1, s_axes) && !Same(s, s_bindingsV2, s_axes) &&
-               !Same(s, s_bindingsV3, s_axes)) {
+               !Same(s, s_bindingsV3, s_axes) && !Same(s, s_bindingsV4, s_axes)) {
         return;
     }
     memcpy(s->bindings[0], s_bindings, sizeof s_bindings);

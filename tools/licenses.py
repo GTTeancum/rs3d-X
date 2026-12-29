@@ -25,7 +25,7 @@ PARTS = [
     ("bgfx: RenderDoc header", "bgfx/3rdparty/renderdoc/renderdoc_app.h", r"/\*{5,}\n.*?\*{5,}/"),
     ("bx", "bx/LICENSE", None),
     ("bimg", "bimg/LICENSE", None),
-    ("bimg: astc-encoder, and the Vulkan, OpenGL and EGL headers of Khronos in bgfx (Apache License 2.0)",
+    ("bimg: astc-encoder, the Vulkan, OpenGL and EGL headers of Khronos in bgfx, and its OpenXR headers (Apache License 2.0)",
      "bimg/3rdparty/astc-encoder/LICENSE.txt", None),
     ("zlib 1.0.9, changed (third_party/patches in the source)", "zlib/zlib.h", r"/\* zlib\.h.*?madler@\S+"),
     ("Independent JPEG Group's JPEG software 6b, changed (third_party/patches in the source).\n"

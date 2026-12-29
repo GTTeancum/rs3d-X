@@ -15,6 +15,7 @@
 #include <string.h>
 #include "pc/option_pages.h"     // master volume
 #include "main/game.h"
+#include "vr/vr.h"
 #endif
 
 // The two lights of the logo canopy, linked
@@ -146,7 +147,7 @@ typedef struct Hud {
     u16  secLevelTex;       // +0x012 upgrade level (sprite 6)
     u16  ammoTex[2];        // +0x014 ammo digits (sprite 4)
     u16  font[16];          // +0x018 "o_fn" digits
-    u16  wipeTex[2];        // +0x038 "ov/ov_wb" edge, "ov/ov_wp" plain
+    u16  wipeTex[2];        // +0x038 "ov/ov_wb" plain, "ov/ov_wp" with a soft left edge
     HudSprite spr[9];       // +0x03c 0 wipe, 1 lives, 2 3 craft, 4 ammo, 5 secondary, 6 level,
                             //        7 radar frame, 8 player id
     s16  ammoPos[2][2];     // +0x1ec
@@ -731,6 +732,13 @@ menu:
             s->tiles = &h->wipeTex[0];
         s->scaleX = (f32)view->width / 14.0f;
         s->scaleY = (f32)view->height / 5.0f;
+#ifdef RE_VR
+        if (vr_Running()) {                       // no edge that moves over a part of what the eyes see: all of it fades
+            s->tiles = &h->wipeTex[0];
+            s->x = (f32)(-view->width / 2);
+            s->rgba[3] = (u8)(t > 0.99f ? 255.0f : 255.0f * t);
+        }
+#endif
         Hud_PushSprite(view, s);
     }
 }

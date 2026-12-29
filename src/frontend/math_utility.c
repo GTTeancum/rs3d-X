@@ -1,6 +1,8 @@
 // frontend/math_utility.c: small helpers of the front end. Original source path
 // D:\Scoundrel\Code\RoguePC\src\frontend\math_utility.c.
 #include "frontend/common.h"
+#include "vr/vr.h"
+#include <math.h>
 
 
 // 0043d2f8: unlock cheats from the medal table (19 missions, 0 none .. 3 gold):
@@ -183,6 +185,20 @@ u8 __cdecl Frustum_TestBox(HalView* view, HalMatrix* m, f32* min, f32* max, s8 s
     HalVec3 c[8];
     f32 nearZ;
     Frustum_MtxMul(&view->matrix, m, &mtx);
+#ifdef RE_VR
+    // The lens below is always the same, about 74 degrees, and a box all around the view, whose edges are out of it, counts
+    // as not seen: walls went away as the head turned. Here only a box wholly beyond one side of the view is left out.
+    if (vr_Seeing()) {
+        const f32 high = tanf(view->fovDeg * 0.5f / 57.29578f), wide = high * g_halAspect;
+        u8 out = 0x1f;
+        for (u8 i = 0; i < 8; i++) {
+            HalVec3 p = {i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]};
+            hal_MtxTransformPoint(&mtx, &p, &p);
+            out &= (p.x < -wide * p.z) | (p.x > wide * p.z) << 1 | (p.y < -high * p.z) << 2 | (p.y > high * p.z) << 3 | (p.z < 0.0f) << 4;
+        }
+        return out == 0;
+    }
+#endif
     for (u8 i = 0; i < 8; i++) {
         c[i].x = (FRUSTUM_CORNERS[i].x < 0.0f) ? min[0] : max[0];
         c[i].y = (FRUSTUM_CORNERS[i].y < 0.0f) ? min[1] : max[1];

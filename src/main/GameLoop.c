@@ -247,6 +247,7 @@ RE_HOOK(0x0046B4E0, GameLoop_OnEvent8);
 #include "main/object.h"   // ObjFrame
 #include "main/frame_step.h"
 #include "world/world_map.h"
+#include "vr/vr.h"
 
 s32 g_FrameTicks = 1;
 
@@ -394,6 +395,9 @@ void __cdecl GameLoop_Run()
         hal_GetFrameTiming(&timing);
         f32 since = timing.f[9];
         f32 dt = (since > g_MinFrameTime) ? since : 0.033333335f;   // at least 1/30 s
+#ifdef RE_VR
+        vr_FrameTime(&dt);
+#endif
         if (dt > g_MaxFrameTime)
             dt = 0.1f;                                              // clamp long frames
         if (g_GameInfo.flags & GAMEF_DEMO)
@@ -487,6 +491,7 @@ void __cdecl GameLoop_Run()
             Viewport* vp = &g_Viewports[v];
             if (vp->active == 0)
                 continue;
+            vr_ApplyHead(1);                // VR: the camera with the head's movement, until the views are drawn
             draw.view = &vp->view.hal;
             draw.drawList[0] = &vp->drawList[0];
             draw.drawList[1] = &vp->drawList[1];
@@ -530,7 +535,12 @@ void __cdecl GameLoop_Run()
                 if (kDrawLists[i] == OBJLIST_HUD && editor_Editing())
                     continue;               // no HUD
 #endif
+                const int hud = kDrawLists[i] == OBJLIST_HUD;
+                if (hud)
+                    vr_ShipCamera(1);
                 msg_SendToList(g_ObjListIds[kDrawLists[i]], MSG_DRAW, &draw);
+                if (hud)
+                    vr_ShipCamera(0);
             }
 #ifdef RE_EDITOR
             editor_Draw(&draw);             // every actor's model where the editor has it
@@ -589,6 +599,7 @@ void __cdecl GameLoop_Run()
             Camera_RenderViews();
         }
 
+        vr_ApplyHead(0);
         g_RenderFrameCount++;
         hal_TerminateFrameDL();
         hal_EndFrame();

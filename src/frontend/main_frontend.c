@@ -2,6 +2,7 @@
 // attract demo cycling, next-state table). Frontend_Run itself (0043c230) stays original for now.
 // Original source path D:\Scoundrel\Code\RoguePC\src\frontend\main_frontend.c.
 #include "frontend/common.h"
+#include "vr/vr.h"
 #include <stdio.h>
 #include "dx_glue/menu_scale.h"   // RE_ENHANCEMENTS: menus at the chosen resolution
 
@@ -670,6 +671,9 @@ f32 __cdecl Frontend_GetFrameDelta(void)
     }
     if (t <= 0.0f)
         t = 0x1.1111122p-6f;   // 1/60
+#ifdef RE_VR
+    vr_FrameTime(&t);
+#endif
     if (t > 0x1.555556p-3f)    // 1/6
         t = 0x1.555556p-3f;
     return t;

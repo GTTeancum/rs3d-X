@@ -10,6 +10,7 @@
 #include "main/object.h"
 #ifdef RE_MODERN_RENDERER
 #include "bgfx_glue/modern.h"
+#include "vr/vr.h"
 #endif
 
 RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
@@ -176,11 +177,18 @@ u8 __fastcall hal_DrawNodeList(HalNode* node, HalMatrix* parentModelView, HalMat
     static u8 noCast;   // in the nodes of a model that casts no sun shadows (modern_RtNoCast): all its parts
     const u8 outerNoCast = noCast;
 #endif
+#ifdef RE_VR
+    static u8 veiled;   // the same for modern_Veil
+    const u8 outerVeiled = veiled;
+#endif
     do {
         HalMatrix modelView, viewToModel, tmp;
 #ifdef RE_MODERN_RENDERER
         // A model instance links its first node (select_craft.c's Hangar_UpdateVisible).
         noCast = outerNoCast || (modern_RtShadows() && modern_RtIsNoCast((const u8*)node - offsetof(ModelInst, nodes)));
+#endif
+#ifdef RE_VR
+        veiled = outerVeiled || modern_IsVeiled((const u8*)node - offsetof(ModelInst, nodes));
 #endif
         hal_MtxMul(parentModelView, &node->local, &modelView);
         if (!parentViewToModel) {
@@ -200,7 +208,11 @@ u8 __fastcall hal_DrawNodeList(HalNode* node, HalMatrix* parentModelView, HalMat
 #ifdef RE_MODERN_RENDERER
             if (noCast)
                 modern_RtNoCastMatrix(&g_halMatrixPoolCur[0]);
-            if (g_modernOptions.reflections &&
+#ifdef RE_VR
+            if (veiled)
+                modern_VeilMatrix(&g_halMatrixPoolCur[0]);
+#endif
+            if (modern_Used().reflections &&
                 modern_IsMetal(node->objects->flags & HALOBJ_INSTANCE ? node->objects->source : node->objects))
                 modern_MetalMatrix(&g_halMatrixPoolCur[0]);
 #endif
@@ -217,6 +229,9 @@ u8 __fastcall hal_DrawNodeList(HalNode* node, HalMatrix* parentModelView, HalMat
     } while (node && ok);
 #ifdef RE_MODERN_RENDERER
     noCast = outerNoCast;
+#endif
+#ifdef RE_VR
+    veiled = outerVeiled;
 #endif
     return ok;
 }

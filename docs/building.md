@@ -174,8 +174,11 @@ cmake --build build-android             # -> build-android/Rogue_Squadron_3D-arm
 adb install -r build-android/Rogue_Squadron_3D-arm64-v8a.apk
 ```
 
+`-DRE_ANDROID_GAME=FOLDER` packs the game from that folder into the app, so that nothing has to be chosen at its first start, as on a VR
+headset, where Android's own windows may not be seen. Only for one's own devices: never give that file to anyone.
+
 `-DRE_ANDROID_ABI=x86_64` builds it for the emulator, `-DRE_ANDROID_ICON=icon.png` gives it another icon. It is signed with the debug
-key of Android's tools; a release has its own (`tools/android/make_apk.py`), so it cannot replace a build with the debug key: uninstall that first. At the first start the app asks for the game: its folder, or an image of the CD (`.iso`, or the `.bin` of a
+key of Android's tools; a release has its own (`tools/android/make_apk.py`), so it cannot replace a build with the debug key: uninstall that first. At the first start the app takes the game from Steam if it is installed on the same device (SteamOS, `tests/android/steam.sh`); otherwise it asks for it: its folder, or an image of the CD (`.iso`, or the `.bin` of a
 `.bin`/`.cue` pair) with version 1.2, and copies the files into its own storage. `tests/android/disc.sh IMAGE.iso` compares the app's
 reader of such images with `bsdtar`.
 

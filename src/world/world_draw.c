@@ -7,6 +7,8 @@
 #include "main/game.h"
 #include "main/game_flags.h"
 #include "main/viewport.h"
+#include "vr/vr.h"
+#include <math.h>
 RE_VAR_DEF(0x00704030, 0x4, u8 *, g_DynColorBuf);
 #ifdef RE_ENHANCEMENTS
 #include "pc/option_pages.h"
@@ -129,8 +131,65 @@ RE_HOOK(0x004D5B20, World_ClipSpan);
 // 0x004d57dc (was World_DrawPatches): sets up the view grid around the pyramid (eye, then the
 // four far corners in order) and enters its six triangles. Quirk: no check against the grid's 64
 // columns and rows.
+#ifdef RE_VR
+// VR: the original's choice of cells is a rough one, which left out hills at the sides of the wide view of both eyes. Here
+// each cell within the fog's reach is looked at: is any of it, from its lowest to its highest point, inside the view?
+static HalVec3 s_sides[4];    // the pyramid's sides, inwards, from the eye
+static f32 s_reach;           // cells
+
+static void Vr_CullCells(const HalVec3* pts)
+{
+    HalVec3 ahead = {0, 0, 0}, edge[4];
+    for (int i = 0; i < 4; i++) {
+        edge[i] = (HalVec3){pts[i + 1].x - pts[0].x, pts[i + 1].y - pts[0].y, pts[i + 1].z - pts[0].z};
+        ahead = (HalVec3){ahead.x + edge[i].x, ahead.y + edge[i].y, ahead.z + edge[i].z};
+    }
+    for (int i = 0; i < 4; i++) {
+        HalVec3* n = &s_sides[i];
+        hal_VecCross(n, &edge[i], &edge[(i + 1) & 3]);
+        if (hal_VecDot(n, &ahead) < 0.0f)
+            *n = (HalVec3){-n->x, -n->y, -n->z};
+    }
+    s_reach = 0.75f * g_WorldViewDist + 3.0f;          // the fog is thick at 0.75 and 1 (World_UpdateLod)
+    if (vr_FilmFog())
+        s_reach = 40.0f;                               // the fog goes by the depth there: none to the sides
+    if (s_reach > (GRID_PITCH - 4) / 2)
+        s_reach = (GRID_PITCH - 4) / 2;
+    g_GridX = (s32)floorf(pts[0].x - s_reach);
+    g_GridZ = (s32)floorf(pts[0].z - s_reach);
+    g_GridCols = (s32)floorf(pts[0].x + s_reach) + 1 - g_GridX;
+    g_GridRows = (s32)floorf(pts[0].z + s_reach) + 1 - g_GridZ;
+    for (s32 z = 0; z < g_GridRows; z++)
+        for (s32 x = 0; x < g_GridCols; x++) {
+            g_GridBottom[z * GRID_PITCH + x] = -127;
+            g_GridTop[z * GRID_PITCH + x] = 127;
+        }
+}
+
+// dx, dz: from the eye to the middle of the cell.
+static int Vr_CellSeen(const TileRec* rec, const HalVec3* eye, f32 dx, f32 dz)
+{
+    if (dx * dx + dz * dz > s_reach * s_reach)
+        return 0;
+    const f32 step = world_hmap.heightScale / 512.0f;
+    const f32 y0 = (f32)(rec->minH - 1) * step - eye->y, y1 = (f32)(rec->maxH + 1) * step - eye->y;
+    for (int i = 0; i < 4; i++) {
+        const HalVec3* n = &s_sides[i];
+        if (n->x * dx + n->z * dz + 0.5f * (fabsf(n->x) + fabsf(n->z)) + fmaxf(n->y * y0, n->y * y1) < 0.0f)
+            return 0;
+    }
+    return 1;
+}
+#endif
+
 void __cdecl World_CullCells(HalVec3* pts)
 {
+#ifdef RE_VR
+    if (vr_Seeing()) {
+        Vr_CullCells(pts);
+        return;
+    }
+#endif
 #ifdef RE_FIXES
     // A very wide screen or field of view makes the pyramid wider than the grid, which was written past its end.
     // Corners more than half a grid from the eye (pts[0]) are pulled in: only the farthest edge cells are lost.
@@ -251,6 +310,9 @@ VisibleTile* __cdecl World_CollectTiles(HalVec3* eye, HalVec3* centre)
     if (g_GridZ + g_GridRows >= height)
         outside = 1;
 
+#ifdef RE_VR
+    const int vr = vr_Seeing();
+#endif
     for (s32 row = 0; row < rows; row++, dz = dz + 1.0f) {
         volatile f32 dx = ((long double)g_GridX - eye->x) + 0.5f;
         for (s32 col = 0; col < cols; col++, dx = dx + 1.0f) {
@@ -259,7 +321,12 @@ VisibleTile* __cdecl World_CollectTiles(HalVec3* eye, HalVec3* centre)
                 g_GridTiles[g] = NULL;
             } else {
                 TileRec* rec = &world_hmap.recs[*cell & TILECELL_REC];
-                if (rec->minH > g_GridTop[g] || rec->maxH < g_GridBottom[g]) {
+                int leave = rec->minH > g_GridTop[g] || rec->maxH < g_GridBottom[g];
+#ifdef RE_VR
+                if (vr)
+                    leave = !Vr_CellSeen(rec, eye, dx, dz);
+#endif
+                if (leave) {
                     g_GridBottom[g] = 0x7f;
                     g_GridTop[g] = 0x7f;
                     g_GridTiles[g] = NULL;

@@ -26,7 +26,7 @@ but the older release 1.0: see `docs/versions.md`. Nor is `RE_N64`, the Nintendo
 | The car cheat `KOELSCH` cannot be typed: the box fills with `-`, the code wants `_` (`Cheat_FindCode`) | `KOELSCH---` works | `RE_FIXES` |
 | Pausing takes the sun out of the level for good: ships lose its light (`Hud_Draw` empties the world view's lights) | the sun stays | `RE_FIXES` |
 | Typed characters can get lost (`KbdMod_TranslateKey`) | they are not | `RE_FIXES` |
-| Above 30 fps the chase camera falls behind the craft and rolls faster (`src/main/camera.c`) | same as at 30 fps at any frame rate | `RE_FIXES` |
+| Above 30 fps the chase camera falls behind the craft and rolls faster (`src/main/camera.c`) | same as at 30 fps at any frame rate, also when the frames are uneven | `RE_FIXES` |
 | The timer jumps around with `setjmp`/`longjmp`, once into a buffer that was never saved (`Timer_DispatchDeferred`) | plain code without jumps | `RE_FIXES` |
 | Closing the quit question with "No" leaves it on the screen until the mouse passes over it (Fett screens repaint only marked areas) | the area is repainted, with the border drawn around it | `RE_FIXES` |
 | Closing a yes/no box moves the mouse pointer onto another button; on the pilot screen, CREATE | the pointer stays | `RE_FIXES` |
@@ -73,6 +73,7 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 | Joysticks with `RE_SDL` on Windows | DirectInput only, misses Steam Input pads | SDL |
 | Force feedback with `RE_SDL` | Immersion's effects on a DirectInput force feedback stick (`IFORCE2.dll`) | rumble on pads and joysticks through SDL, a strength and length per effect; the joystick in use, not always the first |
 | Gyro | none | steers by tilting the pad or the phone, off by default ([Running](running.md#gyro)); `RE_SDL` only |
+| VR | none | `-vr`: missions, mission select, the hangar and the cutscenes are drawn once for each eye of an OpenXR headset, with the camera moved by the head (`src/vr`); the black wipe is an even fade there; off by default ([Running](running.md#vr)); 64-bit Windows and Linux, and the Android app on a headset |
 | Gamepad controls | set up like a flight stick | a layout for Xbox-style pads (table in [Running](running.md)); half-pulled triggers are extra buttons |
 | Gamepad in menus | stick only, up goes down in 3D menus, no Start | D-pad and Start work, up is up |
 | Quick taps in menus | taps within 350 ms are lost | every tap counts; holding repeats every 350 ms |

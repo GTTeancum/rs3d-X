@@ -23,6 +23,7 @@
 #include "bgfx_glue/modern.h"
 #include "dx_glue/menu_scale.h"
 #include "world/world_map.h"
+#include "vr/vr.h"
 
 RE_VAR(0x0072B564, f32 *, g_hmapBufB);
 RE_VAR(0x0072B56C, f32 *, g_hmapBufC);
@@ -75,6 +76,70 @@ static Vert* s_verts;
 static HalMatrix* s_modelView;            // object -> view of the vertices
 static HalMatrix44* s_projection;
 static HalMatrix44 s_clipMatrix;
+u8 modern_drawingEyes;
+#ifdef RE_VR
+static const ModernEye* s_eye;            // VR: the eye that the frame is drawn for
+static int s_viewKind;                    // VR_VIEW_*
+static u8  s_reticle;                     // the 2D picture being drawn is aimed at something far away
+static u8  s_objectVeiled;                // modern_Veil
+static const void *s_veiled[8], *s_veiledMatrices[64];
+static u32 s_veiledCount, s_veiledMatrixCount;
+static u8  s_filmFog;                     // the opening: fog by the depth from the film's camera
+static f32 s_rectDistance;                // where it stands, in metres; 0: not known yet
+#define RETICLE_DISTANCE 100.0f
+
+// The cockpit's polygons as the ship's camera sees them: x / z, y / z and 1 / z of the corners. The gauges, 2D pictures of
+// the original that lie over the panel's screens, are put onto them.
+enum { MAX_PANEL = 4096 };
+static f32 s_panel[MAX_PANEL][3][3];
+static u32 s_panelCount;
+
+static f32 PanelDistance(f32 x, f32 y)
+{
+    f32 most = 0.0f;                      // 1 / z
+    for (u32 i = 0; i < s_panelCount; i++) {
+        const f32 (*c)[3] = s_panel[i];
+        const f32 d = (c[1][0] - c[0][0]) * (c[2][1] - c[0][1]) - (c[2][0] - c[0][0]) * (c[1][1] - c[0][1]);
+        if (fabsf(d) < 1e-9f)
+            continue;
+        const f32 b = ((x - c[0][0]) * (c[2][1] - c[0][1]) - (c[2][0] - c[0][0]) * (y - c[0][1])) / d;
+        const f32 a = ((c[1][0] - c[0][0]) * (y - c[0][1]) - (x - c[0][0]) * (c[1][1] - c[0][1])) / d;
+        if (b < 0.0f || a < 0.0f || a + b > 1.0f)
+            continue;
+        most = fmaxf(most, c[0][2] + (c[1][2] - c[0][2]) * b + (c[2][2] - c[0][2]) * a);
+    }
+    if (most > 0.0f)
+        return 1.0f / most;
+    return s_panelCount ? 1.0f : vr_HudDistance();
+}
+
+// The clip matrix of an object for the eye instead of the view's own lens. The near and far distances stay.
+static void EyeMatrix(const HalMatrix* m)
+{
+    const f32 (*e)[4] = s_viewKind == VR_VIEW_COCKPIT ? s_eye->cockpit : s_eye->world;
+    const f32* p = s_projection->m;
+    f32 row[3][4];
+    for (int r = 0; r < 3; r++) {
+        f32 a[4] = {e[r][0], e[r][1], e[r][2], e[r][3]};
+        if (s_viewKind == VR_VIEW_HUD) {
+            memcpy(a, s_eye->hud[r], sizeof a);
+            a[2] += a[3] / vr_HudDistance();
+            a[3] = 0.0f;
+        }
+        if (s_viewKind == VR_VIEW_ROOM)
+            a[3] *= vr_RoomScale();
+        for (int j = 0; j < 3; j++)
+            row[r][j] = a[0] * m->m[j] + a[1] * m->m[3 + j] + a[2] * m->m[6 + j];
+        row[r][3] = a[0] * m->t.x + a[1] * m->t.y + a[2] * m->t.z + a[3];
+    }
+    for (int j = 0; j < 4; j++) {
+        s_clipMatrix.m[j] = row[0][j] * p[14];
+        s_clipMatrix.m[4 + j] = row[1][j] * p[14];
+        s_clipMatrix.m[8 + j] = row[2][j] * p[10] + (j == 3 ? p[11] : 0.0f);
+        s_clipMatrix.m[12 + j] = row[2][j] * p[14];
+    }
+}
+#endif
 
 static struct {
     u8  fixedDepth, linear, fogOn, lighting;
@@ -545,6 +610,12 @@ static void DrawFan(D3DTLVERTEX* v, u32 count)
     for (u32 i = 0; i < count; i++) {   // Direct3D 6 has the pixel centres at whole numbers, the new ones at a half
         v[i].sx += 0.5f;
         v[i].sy += 0.5f;
+#ifdef RE_VR
+        if (s_eye) {                      // cut off at the edge, half a pixel would stay free, which shines through in a headset
+            v[i].sx -= v[i].sx < 0.6f;
+            v[i].sy -= v[i].sy < 0.6f;
+        }
+#endif
     }
     Fan(&key, v, count, NULL, -1, NULL);
 }
@@ -590,6 +661,9 @@ static void Fill(s32 x0, s32 y0, s32 x1, s32 y1, u32 argb, u8 color, u8 depth, i
 // right at the corners alone.
 #define NEAR_PART 0.25f
 #define NEAR_MOST 0.5f     // views that begin nearer than this
+#define EYE_NEAR 0.08f     // the game's near distance is 3.7 m: the ground beside a head was cut away
+#define EYE_FAR 8.0f       // an eye sees past the end of the view, up to so many times as far: a head that turns sweeps it over
+                           // the hills, and the wide view's end lies within the dome of the sky
 #define FAR_LEAST 60.0f    // and end farther away than this
 
 static void SetViewDepth(void)
@@ -597,8 +671,18 @@ static void SetViewDepth(void)
     g.depthScale = g.depthNear = 0.0f;
     if (!s_projection || !(g.zNear > 0.0f) || !(g.zFar > g.zNear) || fabsf(s_projection->m[14] * g.zNear - 1.0f) > 0.001f)
         return;                           // no perspective, or not this view's
-    const f32 part = g.zNear < NEAR_MOST && g.zFar > FAR_LEAST ? NEAR_PART : 1.0f;
-    g.depthScale = g.zFar / (g.zFar - g.zNear * part);
+    f32 part = g.zNear < NEAR_MOST && g.zFar > FAR_LEAST ? NEAR_PART : 1.0f;
+    f32 end = g.zFar;
+#ifdef RE_VR
+    if (s_eye) {
+        end *= EYE_FAR;
+        if (s_viewKind == VR_VIEW_WORLD)
+            part = EYE_NEAR;
+        if (s_viewKind == VR_VIEW_ROOM)
+            part = fminf(EYE_NEAR * vr_RoomScale(), 1.0f);
+    }
+#endif
+    g.depthScale = end / (end - g.zNear * part);
     g.depthNear = part;                   // w is the distance / zNear
 }
 
@@ -614,6 +698,10 @@ static f32 FixedDepth(f32 z)
 static u8 Sides(const Vert* c)
 {
     u8 code = c->z > 1.0f ? OUT_FAR : 0;
+#ifdef RE_VR
+    if (s_eye)
+        code = 0;
+#endif
     if (c->x > c->w)
         code |= OUT_RIGHT;
     else if (-c->x > c->w)
@@ -799,10 +887,34 @@ static void RtTri(const Vert* a, const Vert* b, const Vert* c)
     modern_RtAddTri(a->view, b->view, c->view, s_terrain, front, s_object);
 }
 
+#ifdef RE_VR
+static void NotePanel(const u16* idx, u32 count)
+{
+    f32 p[4][3];
+    for (u32 i = 0; i < count; i++) {
+        vr_InShip(s_verts[idx[i] & (MAX_VERTS - 1)].view, p[i]);
+        if (p[i][2] < 0.1f)
+            return;
+        p[i][2] = 1.0f / p[i][2];
+        p[i][0] *= p[i][2];
+        p[i][1] *= p[i][2];
+    }
+    for (u32 i = 2; i < count && s_panelCount < MAX_PANEL; i++, s_panelCount++) {
+        memcpy(s_panel[s_panelCount][0], p[0], sizeof p[0]);
+        memcpy(s_panel[s_panelCount][1], p[i - 1], sizeof p[0]);
+        memcpy(s_panel[s_panelCount][2], p[i], sizeof p[0]);
+    }
+}
+#endif
+
 static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
 {
     // A shadow caster counts off screen too.
     const int solid = g.blend == BLEND_OFF;
+#ifdef RE_VR
+    if (s_eye && solid && s_viewKind == VR_VIEW_COCKPIT)
+        NotePanel(idx, count);
+#endif
     if (s_shine) {
         s_skyOpen = 0;
         if (s_terrain)
@@ -831,10 +943,15 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
     key.pixel[1] = g.screenX * sx + 0.5f;
     key.pixel[2] = g.halfH * sy;
     key.pixel[3] = g.screenY * sy + 0.5f;
+    int filmFog = 0;
+    u32 hidden = 0;
     if (g.fogOn) {
         key.fogZ[0] = g.fogStartZ;
         key.fogZ[1] = g.fogScale;
-        if (s_frameFog == MODERN_FOG_DISTANCE && g.fogEnd > g.fogStart && s_modelView) {
+#ifdef RE_VR
+        filmFog = s_filmFog && s_modelView && g.depthScale > 0.0f;
+#endif
+        if (!filmFog && s_frameFog == MODERN_FOG_DISTANCE && g.fogEnd > g.fogStart && s_modelView) {
             key.fogZ[2] = g.fogStart;
             key.fogZ[3] = 1.0f / (g.fogEnd - g.fogStart);
         }
@@ -849,6 +966,14 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
         s_lens[1] = key.pixel[1];
         s_lens[2] = s_projection->m[14] / (s_projection->m[5] * key.pixel[2]);
         s_lens[3] = key.pixel[3];
+#ifdef RE_VR
+        if (s_eye) {
+            s_lens[0] = 1.0f / (s_eye->world[0][0] * key.pixel[0]);
+            s_lens[1] = key.pixel[1] + s_eye->world[0][2] * key.pixel[0];
+            s_lens[2] = 1.0f / (s_eye->world[1][1] * key.pixel[2]);
+            s_lens[3] = key.pixel[3] + s_eye->world[1][2] * key.pixel[2];
+        }
+#endif
     }
     key.shiny = !s_shine || !solid ? 0 : s_polyRow >= 0 ? 1 : s_objectMetal && !g.alphaTest && !s_terrain ? 2 : 0;
     if (key.shiny)
@@ -863,6 +988,17 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
         t[i].sx = c->x;
         t[i].sy = c->y;
         t[i].sz = c->z;
+#ifdef RE_VR
+        if (filmFog) {                          // the depth itself comes from w then
+            const f32* p = vr_InScene(c->view);
+            t[i].sz = (p[2] - g.zNear) / (g.zFar - g.zNear);
+            if (s_objectVeiled || s_terrain) {
+                const f32 veil = s_terrain ? vr_GroundVeil() : vr_Veiled(p);
+                hidden += veil >= 1.0f;
+                t[i].sz = fmaxf(t[i].sz, g.fogStartZ + veil * (g.fogEndZ - g.fogStartZ));
+            }
+        }
+#endif
         t[i].rhw = c->w;
         if (textured) {
             t[i].tu = (g.uv.uBias + c->u) * g.uv.uScale;
@@ -872,6 +1008,8 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
             t[i].color = g.flatColor;
         memcpy(view[i], c->view, sizeof view[i]);
     }
+    if (hidden == count)                        // else it would hide what is behind it
+        return;
     // Terrain under ray-traced shadows is lit by the sun here (game_fs.sh): its smooth normals go with it, unlit (row -1).
     LitCorner ground[4];
     if (GROUND_SHADOWS && s_terrain && group >= 0 && s_polyRow < 0) {
@@ -980,6 +1118,51 @@ static void SetUV(const u16* v, const f32* uv, int count)
 
 // ---- 2D rectangles (d3d_DrawRect2D, including its wrong u0/v0 for rectangles past the left or top edge) ----
 
+#ifdef RE_VR
+// A rectangle of the HUD: as large and in the same direction as on the screen, but some metres ahead of the ship.
+static void EyeRect(const D3DTLVERTEX q[4])
+{
+    const f32 lens = s_projection->m[14] * (s_viewKind == VR_VIEW_WORLD || s_viewKind == VR_VIEW_ROOM ? vr_RectScale() : 1.0f);
+    const f32 toX = lens / s_projection->m[0] / g.halfW, toY = lens / s_projection->m[5] / g.halfH;
+    if (s_rectDistance == 0.0f)           // all of a text at the distance of its first letter
+        s_rectDistance = s_reticle ? RETICLE_DISTANCE :
+            PanelDistance(((q[0].sx + q[2].sx) * 0.5f - g.screenX) * toX, ((q[0].sy + q[2].sy) * 0.5f - g.screenY) * toY);
+    typedef struct { f32 p[3], u, v; } Corner;
+    Corner c[4], out[8];
+    for (int i = 0; i < 4; i++) {
+        const f32 x = (q[i].sx - g.screenX) * toX, y = (q[i].sy - g.screenY) * toY;
+        for (int r = 0; r < 3; r++)
+            c[i].p[r] = s_eye->hud[r][0] * x + s_eye->hud[r][1] * y + s_eye->hud[r][2] + s_eye->hud[r][3] / s_rectDistance;
+        c[i].u = q[i].tu;
+        c[i].v = q[i].tv;
+    }
+    const f32 least = 0.05f;              // not what is behind the head
+    u32 n = 0;
+    for (int i = 0; i < 4; i++) {
+        const Corner *a = &c[i], *b = &c[(i + 1) & 3];
+        if (a->p[2] >= least)
+            out[n++] = *a;
+        if ((a->p[2] >= least) != (b->p[2] >= least)) {
+            const f32 t = (least - a->p[2]) / (b->p[2] - a->p[2]);
+            for (int r = 0; r < 3; r++)
+                out[n].p[r] = a->p[r] + (b->p[r] - a->p[r]) * t;
+            out[n].u = a->u + (b->u - a->u) * t;
+            out[n++].v = a->v + (b->v - a->v) * t;
+        }
+    }
+    D3DTLVERTEX t[8];
+    for (u32 i = 0; i < n; i++) {
+        t[i] = q[0];
+        t[i].rhw = 1.0f / out[i].p[2];
+        t[i].sx = out[i].p[0] * t[i].rhw * g.halfW + g.screenX;
+        t[i].sy = out[i].p[1] * t[i].rhw * g.halfH + g.screenY;
+        t[i].tu = out[i].u;
+        t[i].tv = out[i].v;
+    }
+    DrawFan(t, n);
+}
+#endif
+
 static void DrawRect(const u8* rgba, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32 u1, f32 v1)
 {
     const f32 w = g_halWidth, h = g_halHeight, top = g_halBorderTop;
@@ -1017,6 +1200,16 @@ static void DrawRect(const u8* rgba, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32
         q[i].tu = (g.uv.uBias + (right ? u1 : u0)) * g.uv.uScale;
         q[i].tv = (g.uv.vBias + (low ? v1 : v0)) * g.uv.vScale;
     }
+#ifdef RE_VR
+    if (s_eye && s_projection) {
+        if (!(x0 < 2.0f && y0 < 2.0f && x1 > w - 2.0f && y1 > h - 2.0f)) {
+            EyeRect(q);
+            return;
+        }
+        for (int i = 0; i < 4; i++)       // but fades cover all, where there were black bars too
+            q[i].sy = i >= 2 ? (f32)g_halModeHeight : 0.0f;
+    }
+#endif
     DrawFan(q, 4);
 }
 
@@ -1267,6 +1460,13 @@ static void SetViewport(HalDLViewport* cmd)
     g.viewport[1] = (u16)y;
     g.viewport[2] = (u16)(menuScale_X(cmd->x1 + 1) - x);
     g.viewport[3] = (u16)(menuScale_Y(cmd->y1 + 1) - y);
+#ifdef RE_VR
+    if (s_eye) {                          // the eye sees more than the view, and another part of it
+        g.viewport[0] = g.viewport[1] = 0;
+        g.viewport[2] = (u16)menuScale_Width();
+        g.viewport[3] = (u16)menuScale_Height();
+    }
+#endif
     g.fogStartZ = (g.fogStart - g.zNear) / (g.zFar - g.zNear);
     g.fogEndZ = (g.fogEnd - g.zNear) / (g.zFar - g.zNear);
     g.fogScale = 255.0f / (g.fogEndZ - g.fogStartZ);
@@ -1300,9 +1500,17 @@ static void BeginView(void)
             s_viewDark = s_cameraDark[s_viewOrdinal];
         }
     }
+#ifdef RE_VR
+    s_viewKind = vr_ViewKind(s_viewOrdinal);
+    s_needView = s_needView || s_eye;
+#endif
     s_viewOrdinal++;
     g.lighting = 0;
-    const s32 top = g_halBorderTop, bottom = g_halModeHeight - g_halHeight - top;
+    s32 top = g_halBorderTop, bottom = g_halModeHeight - g_halHeight - top;
+#ifdef RE_VR
+    if (s_eye)
+        top = bottom = 0;
+#endif
     if (top)
         Fill(0, 0, menuScale_X(g_halWidth), menuScale_Y(top + 1), 0, 1, 0, 1);
     if (bottom)
@@ -1360,6 +1568,9 @@ void modern_RtNoteCamera(const HalMatrix* camera)
     if (!camera) {   // the frame list is done with, drawn or not
         s_cameraCount = 0;
         s_noCastObjectCount = s_noCastMatrixCount = 0;
+#ifdef RE_VR
+        s_veiledCount = s_veiledMatrixCount = 0;
+#endif
         if (s_anyMetal)
             memset(s_metalMatrices, 0, sizeof s_metalMatrices);
         s_anyMetal = 0;
@@ -1422,6 +1633,26 @@ int modern_RtIsNoCast(const void* object)
     return 0;
 }
 
+#ifdef RE_VR
+void modern_Veil(const void* object)
+{
+    if (s_veiledCount < sizeof s_veiled / sizeof *s_veiled)
+        s_veiled[s_veiledCount++] = object;
+}
+int modern_IsVeiled(const void* object)
+{
+    for (u32 i = 0; i < s_veiledCount; i++)
+        if (s_veiled[i] == object)
+            return 1;
+    return 0;
+}
+void modern_VeilMatrix(const void* modelView)
+{
+    if (s_veiledMatrixCount < sizeof s_veiledMatrices / sizeof *s_veiledMatrices)
+        s_veiledMatrices[s_veiledMatrixCount++] = modelView;
+}
+#endif
+
 void modern_RtNoCastMatrix(const void* modelView)
 {
     if (s_noCastMatrixCount < RT_NO_CAST_MATRICES)
@@ -1441,7 +1672,7 @@ int modern_RtShadows(void)
 #ifdef RE_S30
     return g_modernOptions.lighting == MODERN_LIGHT_DYNAMIC;
 #endif
-    return s_verts && g_modernOptions.lighting >= MODERN_LIGHT_RAYTRACED;   // s_verts: the modern renderer is in use
+    return s_verts && modern_Used().lighting >= MODERN_LIGHT_RAYTRACED;   // s_verts: the modern renderer is in use
 }
 
 void modern_FreeVerts(void)
@@ -1563,12 +1794,13 @@ u8 modern_RenderFrame(u8* dl)
 
     hal_TimerStartRender();
     s_outCount = s_drawCount = 0;
-    s_lightMode = g_modernOptions.lighting;
+    const ModernOptions used = modern_Used();
+    s_lightMode = used.lighting;
     s_lightRowCount = 0;
     s_rowVersion = s_lightVersion - 1;
     s_polyRow = -1;
     s_rtView = 0;
-    s_frameAo = g_modernOptions.ao < MODERN_AOS ? g_modernOptions.ao : 0;
+    s_frameAo = used.ao < MODERN_AOS ? used.ao : 0;
     // Distance fog leaves the opening logos alone: they fade into the fog on purpose, by the depth.
     s_frameFog = g_InFrontend && g_CurrentLevelId == 0x13 ? MODERN_FOG_ORIGINAL : g_modernOptions.fog;
 #ifdef RE_S30
@@ -1577,9 +1809,15 @@ u8 modern_RenderFrame(u8* dl)
     s_frameAo = 0;
     s_frameFog = MODERN_FOG_ORIGINAL;
 #endif
-    s_shine = g_modernOptions.reflections && s_lightMode >= MODERN_LIGHT_PIXEL;
+    s_shine = used.reflections && s_lightMode >= MODERN_LIGHT_PIXEL;
     s_skyOpen = 1;
     memset(s_skySum, 0, sizeof s_skySum);
+#ifdef RE_VR
+    // By the depth it would come and go as the head turns. The opening has it by the depth from the film's camera.
+    s_filmFog = s_eye && g_InFrontend && g_CurrentLevelId == 0x13;
+    if (s_eye && s_frameFog == MODERN_FOG_ORIGINAL)
+        s_frameFog = MODERN_FOG_DISTANCE;
+#endif
     s_needView = s_frameAo || s_frameFog || s_shine;
     s_lensArea = 0;
     memset(s_lens, 0, sizeof s_lens);
@@ -1637,6 +1875,15 @@ u8 modern_RenderFrame(u8* dl)
             for (u32 i = 0; i < s_noCastMatrixCount; i++)
                 if (s_noCastMatrices[i] == s_modelView)
                     s_objectNoCast = 1;
+#ifdef RE_VR
+            s_objectVeiled = 0;
+            for (u32 i = 0; i < s_veiledMatrixCount; i++)
+                if (s_veiledMatrices[i] == s_modelView)
+                    s_objectVeiled = 1;
+            if (s_eye)
+                EyeMatrix(((HalDLPointer*)p)->matrix);
+            else
+#endif
             hal_Mtx44MulMtx(s_projection, ((HalDLPointer*)p)->matrix, &s_clipMatrix);
             p += sizeof(HalDLPointer);
             break;
@@ -1651,6 +1898,10 @@ u8 modern_RenderFrame(u8* dl)
             p += 0x14;
             break;
         case DLOP_SORT_PASS:   // only sets a flag nothing reads
+#ifdef RE_VR
+            s_reticle = p[2];
+            s_rectDistance = 0.0f;
+#endif
             p += 4;
             break;
         case DLOP_DEPTH:       // the first argument of d3d_SetDepthState (the test) is b2, the second (the write) b1
@@ -1886,4 +2137,22 @@ done:;
     hal_TimerStopRender();
     return 1;
 }
+
+#ifdef RE_VR
+// VR: the frame once for each eye, straight to the headset.
+u8 modern_RenderEyes(u8* dl)
+{
+    u8 ok = 1;
+    modern_drawingEyes = 1;
+    for (int e = 0; e < 2 && ok; e++) {
+        s_eye = vr_Eye(e);
+        s_panelCount = 0;
+        ok = modern_RenderFrame(dl);
+        modern_ShowEye(e);
+    }
+    s_eye = NULL;
+    modern_drawingEyes = 0;
+    return ok;
+}
+#endif
 #endif

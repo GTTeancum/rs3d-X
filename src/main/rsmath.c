@@ -14,6 +14,7 @@
 #include "main/sfx.h"
 #include "main/renderfx.h"   // Shadow
 #include "world/world_map.h"
+#include "vr/vr.h"
 
 RE_FUNC(0x0059E3D0, double, __cdecl, crt_fmod, (double x, double y));
 
@@ -803,7 +804,10 @@ s32 __cdecl PlayerAtst_Handler(GameObj* obj, s16 msg, void* data)
             if (!(cv->statusFlags & CRAFTST_NO_SHADOW))
                 Shadow_Draw(args->drawList[VPLIST_SECOND], args->view, &cv->body.frame, cv->shadow);
         }
+        vr_ShipCamera(1);                  // the reticle is placed for the ship's own camera
         Craft_DrawHud(0, args, &cv->body.frame);
+        vr_ShipCamera(0);
+        vr_NoteReticle();
         break;
     }
     case MSG_HIT: {

@@ -1,0 +1,23 @@
+--- a/renderer_vk.cpp
++++ b/renderer_vk.cpp
+@@ -6312,7 +6312,10 @@
+ 			VkDescriptorPoolCreateInfo dpci;
+ 			dpci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+ 			dpci.pNext = NULL;
+-			dpci.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
++			// The Steam Frame's driver (Mesa 27.0.0-devel, turnip) puts the sets of a pool with
++			// VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT where the card cannot read them, the first beyond the pool's end.
++			// Not needed: each frame resets its pools (resetDescriptorPools).
++			dpci.flags = 0;
+ 			dpci.maxSets       = kDescriptorPoolChunkSize;
+ 			dpci.poolSizeCount = BX_COUNTOF(dps);
+ 			dpci.pPoolSizes    = dps;
+@@ -6599,8 +6602,6 @@
+ 
+ 			vkUpdateDescriptorSets(m_device, wdsCount, wds, 0, NULL);
+ 
+-			VkDescriptorSet temp = descriptorSet;
+-			release(temp);
+ 
+ 			return descriptorSet;
+ 		}

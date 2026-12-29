@@ -14,7 +14,7 @@ else()
     set(game_options "-mms-bitfields;-malign-double")
 endif()
 foreach(source ${RE_SOURCES})
-    if(source MATCHES "/src/(linux|sdl|bgfx_glue)/")
+    if(source MATCHES "/src/(linux|sdl|bgfx_glue|vr)/")
         set_source_files_properties(${source} PROPERTIES COMPILE_OPTIONS "${host_options}"
             COMPILE_DEFINITIONS "_GNU_SOURCE;_FILE_OFFSET_BITS=64;_TIME_BITS=64")
     else()
@@ -68,10 +68,11 @@ endif()
 file(GLOB RE_PACK_TOOLS CONFIGURE_DEPENDS tools/exe_icon.py tools/own_icon.py tools/licenses.py tools/icon/* tools/licenses/*)
 if(ANDROID)
     set(RE_ANDROID_ICON "" CACHE FILEPATH "a .png for the app's icon; empty: the project's own")
+    set(RE_ANDROID_GAME "" CACHE PATH "a folder with the game, packed into the app: for one's own devices only")
     set(RE_APK ${CMAKE_BINARY_DIR}/Rogue_Squadron_3D-${RE_ANDROID_ABI}.apk)
     file(GLOB_RECURSE RE_APK_FILES CONFIGURE_DEPENDS tools/android/*)
     add_custom_command(OUTPUT ${RE_APK}
-        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/android/make_apk.py ${RE_ANDROID_SDK} ${RE_ANDROID_ABI}
+        COMMAND ${CMAKE_COMMAND} -E env "RE_ANDROID_GAME=${RE_ANDROID_GAME}" $<TARGET_FILE:Python3::Interpreter> ${CMAKE_CURRENT_SOURCE_DIR}/tools/android/make_apk.py ${RE_ANDROID_SDK} ${RE_ANDROID_ABI}
             $<TARGET_FILE:rogue_re> ${CMAKE_STRIP} ${RE_APK} ${RE_ANDROID_ICON}
         DEPENDS rogue_re ${RE_APK_FILES} ${RE_PACK_TOOLS} VERBATIM)
     add_custom_target(apk ALL DEPENDS ${RE_APK})

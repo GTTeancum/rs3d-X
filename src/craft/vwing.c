@@ -5,6 +5,7 @@
 #include "craft/craft_tuning.h"
 #include "main/sim.h"
 #include "main/game.h"
+#include "vr/vr.h"
 
 typedef struct VwingVars VwingVars;
 struct VwingVars {
@@ -185,7 +186,10 @@ s32 __cdecl Vwing_Handler(GameObj* obj, s16 msg, f32* data)
         if (!(cv->statusFlags & CRAFTST_NO_SHADOW))
             Shadow_Draw(args->drawList[VPLIST_SECOND], args->view, &cv->body.frame, cv->shadow);
     }
+    vr_ShipCamera(1);
     Craft_DrawHud(0, args, &cv->body.frame);
+    vr_ShipCamera(0);
+    vr_NoteReticle();
     return 1;
 }
 RE_HOOK(0x00420D83, Vwing_Handler);

@@ -14,6 +14,7 @@
 #include <math.h>
 #include "re/hook.h"
 #include "hal/hal.h"
+#include "vr/vr.h"
 
 typedef long double x87;
 
@@ -519,7 +520,11 @@ u32 __fastcall hal_SphereInView(void* camera, HalMatrix* m, HalVec3* center, f32
 {
     HalView* cam = (HalView*)camera;
     const f32 zNear = cam->zNear;
+#ifdef RE_VR
+    const f32 zFar = cam->zFar * (vr_FilmFog() ? 2.5f : 1.0f);   // what is beside the film's camera is farther away and not in the fog
+#else
     const f32 zFar = cam->zFar;
+#endif
     const f32 fov = cam->fovDeg;
     const s32 viewW = cam->width;
     const s32 viewH = cam->height;

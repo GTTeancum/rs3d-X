@@ -4,6 +4,7 @@
 // The subtitle text lives in one text layer (font 0xb, layer 0). Subtitles_Update lays the line out
 // in pages of up to three display lines, and advances page by page in step with the speech playback.
 #include "re/hook.h"
+#include "vr/vr.h"
 #include "hal/hal.h"
 #include "main/gsys_decl.h"
 #include "frontend/fonts.h"
@@ -127,7 +128,7 @@ void __cdecl Subtitles_Draw(HalView* view)
     layer->prev = NULL;
     view->bitmaps = layer;
     int32_t width = view->width;
-    int32_t height = view->height;
+    int32_t height = vr_ViewHeight(view);
 #ifdef RE_ENHANCEMENTS
     const f32 scaleX = (f32)(uint16_t)App_GetScreenWidth() / (f32)Subtitles_LayoutWidth();
     const f32 scaleY = (f32)(uint16_t)App_GetScreenHeight() / (f32)Subtitles_LayoutHeight();

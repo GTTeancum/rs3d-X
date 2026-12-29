@@ -5,6 +5,8 @@
 #include <string.h>
 
 #include "pc/option_pages.h"
+#include "vr/vr.h"
+#include "vr/vr_keys.h"
 
 static int s_result;
 
@@ -12,6 +14,12 @@ static int s_result;
 void keyboard_AskField(char* text, int max, int passcode)
 {
     s_result = 0;
+    if (vr_Session()) {                    // Android's keyboard and windows are not seen in a headset
+        s_result = vr_AskText(text, max, passcode);
+        if (!s_result)
+            s_result = 2;
+        return;
+    }
     JNIEnv* env = SDL_GetAndroidJNIEnv();
     if (!env || (*env)->PushLocalFrame(env, 8) != 0)
         return;

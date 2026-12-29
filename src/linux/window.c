@@ -74,6 +74,8 @@ LRESULT WINAPI SendMessageA(HWND w, UINT msg, WPARAM wParam, LPARAM lParam)
     return sent.result;
 }
 
+int window_Quitting(void) { return s_quit; }
+
 void WINAPI PostQuitMessage(int code)
 {
     pthread_mutex_lock(&s_lock);

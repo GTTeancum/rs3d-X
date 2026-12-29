@@ -15,6 +15,7 @@
 #include "dx_glue/menu_scale.h"
 #include "dx_glue/windowed.h"
 #include "re/replay.h"
+#include "vr/vr.h"
 
 #include <stdarg.h>
 
@@ -363,8 +364,38 @@ static void FollowSystemCursor(s32* nx, s32* ny, GsysMouseState* src)
         src->buttons = 0;
 }
 
+#ifdef RE_VR
+// The controller's laser pointer, in place of the mouse's movement. After the stick has put the cursor on a button it stays
+// there until the hand moves.
+static f32 s_laserX, s_laserY;
+static int s_laserRests;
+
+static int FollowLaser(GsysMouseState* src)
+{
+    f32 x, y;
+    const int laser = re_ReplayActive() ? 0 : vr_Pointer(&x, &y);
+    if (!laser)
+        return 0;
+    if (laser & 2)
+        src->buttons |= 1;
+    if (s_laserRests && src->buttons == 0 && x - s_laserX < 0.01f && s_laserX - x < 0.01f && y - s_laserY < 0.01f && s_laserY - y < 0.01f) {
+        src->dx = src->dy = 0;
+        return 1;
+    }
+    s_laserRests = 0;
+    s_laserX = x;
+    s_laserY = y;
+    src->dx = (s32)(x * (f32)(g_MouseClampW - 1) + 0.5f) - g_MouseX;
+    src->dy = (s32)(y * (f32)(g_MouseClampH - 1) + 0.5f) - g_MouseY;
+    return 1;
+}
+#endif
+
 static void MoveSystemCursor(void)
 {
+#ifdef RE_VR
+    s_laserRests = 1;
+#endif
     s32 cx, cy, cw, ch, x, y, w, h;
     int inside;
     if (!windowed_Enabled() || re_ReplayActive() || !windowed_CursorPos(&cx, &cy, &cw, &ch, &inside) || !inside)
@@ -390,6 +421,11 @@ s32 __cdecl MouseMod_Update(void)
         GsysMouseState* src = g_MouseModSource;
         if (src->valid == 1) {
             src->valid = 0;
+#ifdef RE_VR
+            const int laser = FollowLaser(src);
+#else
+            enum { laser = 0 };
+#endif
             if (src->dx != 0 || src->dy != 0 || src->dz != 0) {
                 nx += src->dx;
                 ny += src->dy;
@@ -400,7 +436,8 @@ s32 __cdecl MouseMod_Update(void)
                 g_MouseMoved = 0;
             }
 #ifdef RE_ENHANCEMENTS
-            FollowSystemCursor(&nx, &ny, src);
+            if (!laser)
+                FollowSystemCursor(&nx, &ny, src);
 #endif
             if (nx < 0)
                 nx = 0;

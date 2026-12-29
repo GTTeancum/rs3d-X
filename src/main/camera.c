@@ -82,7 +82,15 @@ static f32 Camera_ChaseStep(Camera* cam, f32* dtInOut)
         cam->view.t = target;   // close enough: snap
         cam->pos = cam->view.t;
     } else {
+#ifndef RE_FIXES
         double errAbs = crt_fabs((double)(dist - cam->restDist));
+#else
+        // FIX (not original): the craft has already moved in this frame and the camera has not, so the distance
+        // holds the way of one frame. After a long frame a short one looks nearer: the speed drops at once and
+        // takes a second to come back, the camera pulses when the frames are uneven. Judged as if every frame
+        // were 1/30 s; the same as the original at a steady 30 Hz.
+        double errAbs = crt_fabs((double)(dist - cam->speed * (dt - 0.033333335f) - cam->restDist));
+#endif
         f32 err = (f32)errAbs;
         if (errAbs > 1.0)
             err = 1.0f;

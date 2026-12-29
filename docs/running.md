@@ -26,7 +26,7 @@ The default controls on the Steam Deck and other pads, after Luke's layout of th
 | B | secondary weapon (tow cable) | Y | special (S-foils) |
 | RB | hold to roll | LB | link weapons |
 | D-pad up | behind | D-pad left | close behind |
-| D-pad right | cockpit | Start (Menu) | pause |
+| D-pad right | cockpit, and back | Start (Menu) | pause |
 
 In the snowspeeder a trigger pulled half way opens that air brake for a tight turn; A gives it speed. In the menus: stick or D-pad, A and Start select, B goes back. A pilot's name needs a keyboard (on the Deck Steam + X). A pad may be plugged in at any time.
 
@@ -45,7 +45,30 @@ Steam puts a pad of its own without a gyro in front of the real one, and tells S
 the buttons still come from Steam's pad and only the gyro from the real one. After turning Gyro on for the first time under Steam the
 game has to be started again.
 
+## VR
+
+`-vr` (or `RE_VR=1`, or `VR = 4 01 00 00 00` in `rogue_re.ini`) shows the game in a headset through OpenXR. For 64-bit Windows and
+Linux, drawn with Vulkan whatever the video page says. The headset's software has to run and be the computer's OpenXR runtime
+(SteamVR: Settings, OpenXR). Without one the game starts as always, and `rogue_re.log` says why.
+
+In a mission the head looks around from the game's camera, also from inside the cockpit; the ship is flown with the headset's
+controllers, a pad or the keyboard. The gauges lie on the cockpit's screens, or stand ahead of the ship, and the sight is as far away
+as what it aims at. Mission select, the hangar and the cutscenes are around the player as well; the opening starts on the screen and
+grows out of it. The menus and videos are on a screen in the room. The window shows what one eye sees. `VRScale` = 200 (percent, 10 to
+1000) makes the world twice as large.
+
+The headset's controllers are a gamepad to the game, with the layout above. Where they have no bumpers, the grips are LB and RB. In the
+menus a controller is also a laser pointer, its trigger clicks, and a keyboard comes up where a name is typed.
+
+Everything is drawn twice. When the graphics card cannot keep up with the headset, antialiasing, ambient occlusion and lighting are
+turned down until the game ends or a picture option is changed; what is saved stays as chosen (`vr: ... limit` in `rogue_re.log`).
+
+The Android app does the same on a headset that runs it itself: VR is on by itself there, without the controls on the screen. Played on
+a Steam Frame; on a PC it has only run with a stand-in for a headset. `VR = 4 00 00 00 00` turns it off.
+
 ## On Android
+
+At its first start the app takes the game from Steam if it is installed on the same device, as on a Steam Frame. Otherwise it asks for it.
 
 Without a gamepad connected, the missions show one on the screen: a stick on the left (it starts where the thumb goes down), the
 buttons on the right, the views at the top left and pause at the top right. A finger that moves in the middle of the screen looks

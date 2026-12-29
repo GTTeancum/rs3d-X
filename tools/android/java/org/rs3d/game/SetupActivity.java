@@ -31,13 +31,14 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The first screen. The app holds nothing of the original: the player chooses the folder with the game or an image of its CD, and
- * the files that are needed are copied into the app's own storage. When they are there it goes straight to the game.
+ * The first screen. The app holds nothing of the original: the game is taken from Steam on the same device, or the player
+ * chooses the folder with it or an image of its CD. The files that are needed are copied into the app's own storage. When they are there it goes straight to the game.
  */
 public class SetupActivity extends Activity {
     private static final String[] NEEDED = {"BUNDLE.000", "BUNDLE.001", "BUNDLE.002", "BUNDLE.003", "DATA/BUNDLE.000",
         "DATA/BUNDLE.001", "DATA/OUT/DATA.HDR", "DATA/OUT/DATA.DAT"};
-    private static final int FOLDER = 1, DISC = 2;
+    private static final int FOLDER = 1, DISC = 2, STEAM = 3;
+    private static final File HOMES = new File("/home");   // of SteamOS, around the Android in it
     private static final int EXE_TIME = 0x3777F753;     // every version 1.2: CD with the update, GOG, Steam
 
     private TextView text;
@@ -75,7 +76,16 @@ public class SetupActivity extends Activity {
         page.addView(buttons, new LinearLayout.LayoutParams(-2, -2));
         setContentView(page);
         folder.requestFocus();
+        if (packed()) {                                  // make_apk.py, RE_ANDROID_GAME
+            copyFrom(null, 0);
+            return;
+        }
+        if (SteamCopy.find(HOMES) != null) {
+            copyFrom(null, STEAM);
+            return;
+        }
         text.setText("This is an unofficial fan project. It needs the original PC game (GOG, Steam, or CD with update 1.2).\n\n"
+            + (SteamCopy.steams(HOMES).isEmpty() ? "" : "If you own it on Steam, install it on this device and start this app again.\n\n")
             + "Copy the game's folder from your PC to this device and choose it here: the one with ROGUE SQUADRON.EXE, BUNDLE.000 "
             + "and DATA. Or choose an image of the CD (.iso or .bin).\n\nA controller is needed to play.");
     }
@@ -106,14 +116,25 @@ public class SetupActivity extends Activity {
     protected void onActivityResult(int request, int result, Intent data) {
         if (result != RESULT_OK || data == null || data.getData() == null)
             return;
-        final Uri uri = data.getData();
+        copyFrom(data.getData(), request);
+    }
+
+    private boolean packed() {
+        try {
+            return getAssets().list("game").length > 0;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private void copyFrom(Uri uri, int request) {
         buttons.setVisibility(View.GONE);
         text.setText("Looking for the game…");
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         new Thread(() -> {
             String error;
             try {
-                error = request == DISC ? copyDisc(uri) : copy(new Folder(uri));
+                error = request == STEAM ? copySteam() : uri == null ? copy(new Packed()) : request == DISC ? copyDisc(uri) : copy(new Folder(uri));
             } catch (Exception e) {
                 error = "The files could not be copied: " + e.getMessage();
             }
@@ -165,6 +186,33 @@ public class SetupActivity extends Activity {
         }
     }
 
+    /** The app's own copy of the game. */
+    private class Packed implements Source {
+        @Override
+        public List<Source.Entry> list(Source.Entry folder) throws IOException {
+            String top = folder == null ? "game" : folder.id;
+            List<Source.Entry> out = new ArrayList<>();
+            for (String name : getAssets().list(top)) {
+                Source.Entry e = new Source.Entry();
+                e.id = top + "/" + name;
+                e.name = name;
+                e.folder = getAssets().list(e.id).length > 0;
+                out.add(e);
+            }
+            return out;
+        }
+
+        @Override
+        public InputStream open(Source.Entry file) throws IOException {
+            return getAssets().open(file.id);
+        }
+    }
+
+    private String copySteam() throws IOException {
+        Source steam = SteamCopy.find(HOMES);
+        return steam == null ? "The game is no longer in Steam's folder." : copy(steam);
+    }
+
     private String copyDisc(Uri uri) throws IOException {
         try (ParcelFileDescriptor file = getContentResolver().openFileDescriptor(uri, "r");
              FileInputStream in = new FileInputStream(file.getFileDescriptor())) {
@@ -189,9 +237,13 @@ public class SetupActivity extends Activity {
         if (find(files, "BUNDLE.000", false) == null || data == null)
             return "The game is not there. It needs the folder with ROGUE SQUADRON.EXE, BUNDLE.000 and DATA, or an image of the CD.";
 
-        delete(game);
         ready.delete();
-        if (!game.mkdirs())
+        File[] old = game.listFiles();
+        if (old != null)
+            for (File f : old)
+                if (!f.getName().equals("PlayerProfiles") && !f.getName().equals("rogue_re.ini"))   // the player's own
+                    delete(f);
+        if (!game.mkdirs() && !game.isDirectory())
             return "The app's own folder cannot be written.";
         boolean exe = false;
         for (Source.Entry e : files) {

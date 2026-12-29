@@ -3,6 +3,10 @@
 // scene builders are still original.
 // Original source path D:\Scoundrel\Code\RoguePC\src\frontend\cutscene.c.
 #include "frontend/common.h"
+#include "vr/vr.h"
+#include <math.h>
+#include "bgfx_glue/modern.h"
+#include "dx_glue/menu_scale.h"
 #include "main/viewport.h"
 #include "frontend/cutscene.h"
 #include <string.h>
@@ -554,6 +558,9 @@ __attribute__((noipa)) f32 __cdecl Cutscene_GetFrameTime(void)
     }
     if (t <= 0.0f)
         t = 0x1.1111122p-6f;
+#ifdef RE_VR
+    vr_FrameTime(&t);
+#endif
     return t;
 }
 RE_HOOK(0x00431C20, Cutscene_GetFrameTime);
@@ -801,6 +808,10 @@ __attribute__((noipa)) void __cdecl Cutscene_InitDisplay(HalView* view, s8 type)
     app->sound.enabled = 0x12;
     app->sound.voices = 0x10;
     app->sound.channels = 6;
+#ifdef RE_VR
+    if (vr_Session())
+        menuScale_Wide(1);                // in the size of an eye's picture
+#endif
     gsys_ChangeMode(&app->video, &app->hal, &app->sound);
     g_LevelResGroup = gsys_RegisterResource("data");
 #ifndef RE_V10
@@ -3019,6 +3030,25 @@ void __cdecl Cutscene_Play(u16 level, s8 type, u8 flag)
         hal_IsRenderReady();
         cam = (s8)Cutscene_ProcessEvent(g_CsScript, g_CsFrame, (u8)cam, *(u32*)&t, 0);
         g_CsLastInst = Cutscene_CreateInstance(&view, g_CsScript, (u8)cam, g_CsMatrix, t);
+#ifdef RE_VR
+        // The opening is on the screen until the game's logo is gone (Cutscene_SetFovA), then it grows around the player.
+        static f32 grown;
+        if (level == LEVEL_TEST && (u8)type == 2) {
+            grown = g_CsFrame < 0x5f ? 0.0f : grown + dt / 4.0f;
+            vr_Grow(grown);
+            // The Factor 5 logo and the guns on it wait below the LucasArts logo until the camera turns to them.
+            vr_Veil(g_CsFrame < 0x2d8 ? 0.0f : (g_CsFrame - 0x2d8) * 0.1f,
+                    fminf(fmaxf((g_CsFrame - 0x2e9) / 30.0f, 0.0f), 1.0f));   // the ground goes with the white (Cutscene_SetFovA)
+            for (u32 i = 0; g_CsFrame < 0x307 && i < g_CsScript->numObjects; i++)
+                if ((g_CsScript->objects[i].flags & CSOBJ_MODEL) &&
+                    (!crt_strcmp(g_CsScript->objects[i].model, "factor") || !Cutscene_BytesDiffer(g_CsScript->objects[i].model, "i_gtu_hi", 8)))
+                    modern_Veil(cut_objs[i].Instance);
+        }
+        if (level != LEVEL_TEST || (u8)type != 2 || g_CsFrame >= 0x5f)
+            vr_Scene(&view, g_CsShowYWing ? VR_SCENE_COCKPIT : VR_SCENE_FILM);
+        if (vr_Seeing())
+            hal_MtxInverse(g_CsMatrix, &view.matrix);
+#endif
         Cutscene_InitNodeMatrices(&view, g_CsMatrix);
         Cutscene_UpdateTracks(&view, g_CsScript, t, dt);
         Cutscene_UpdateWingRot(t);
@@ -3044,6 +3074,7 @@ void __cdecl Cutscene_Play(u16 level, s8 type, u8 flag)
         Cutscene_UpdateSound3D(g_CsScript, (HalMatrix*)g_CsMatrix, dt);
         hal_BeginFrame();
         Cutscene_RenderView(&view, (s8)(u8)level);
+        vr_SceneEnd(&view);
         hal_TerminateFrameDL();
         hal_EndFrame();
         Debug_ScreenshotKey();

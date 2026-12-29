@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "bgfx_glue/modern.h"
+#include "vr/vr.h"
 #include "pc/option_pages.h"
 #include "dx_glue/windowed.h"
 #include "main/game.h"
@@ -27,6 +28,31 @@ static char s_text[6][0x60];
 // What the scripts read and set. 6 and 7 belong to option_pages.c.
 enum { OPT_RENDERER, OPT_ANTIALIASING, OPT_FILTER, OPT_DISPLAY, OPT_IS_MODERN, OPT_RESTART, OPT_LIGHTING = OPTION_LIGHTING,
        OPT_AO = OPTION_AO, OPT_FOG = OPTION_FOG, OPT_REFLECTIONS = OPTION_REFLECTIONS };
+
+ModernOptions modern_Limited(int limit)
+{
+    ModernOptions o = g_modernOptions;
+    if (limit >= 1 && o.samples > 2)
+        o.samples = 2;
+    if (limit >= 2)
+        o.ao = MODERN_AO_OFF;
+    if (limit >= 3)
+        o.samples = 0;
+    if (limit >= 4) {
+        o.lighting = MODERN_LIGHT_ORIGINAL;
+        o.reflections = 0;
+    }
+    return o;
+}
+
+ModernOptions modern_Used(void)
+{
+#ifdef RE_VR
+    return modern_Limited(vr_Limit());
+#else
+    return g_modernOptions;
+#endif
+}
 
 // ---- what is saved ----
 

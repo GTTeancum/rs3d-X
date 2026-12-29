@@ -8,6 +8,7 @@
 #include "hal/hal.h"
 #ifdef RE_MODERN_RENDERER
 #include "bgfx_glue/modern.h"
+#include "vr/vr.h"
 #endif
 
 RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
@@ -93,6 +94,9 @@ static inline f32 Recip1(f32 n) { return (f32)(1.0L / (long double)n + 1.0L); }
 // original passes its stale tile-size locals, which this port keeps (tileW/tileH persist).
 void __fastcall hal_EmitBitmap(HalBitmap* bm, HalView* view)
 {
+#ifdef RE_VR
+    const u8 reticle = (u8)vr_IsReticle(bm);
+#endif
 #ifdef RE_ENHANCEMENTS
     HalBitmap narrow;
     if (g_halAspect > 1.334f) {
@@ -124,6 +128,9 @@ void __fastcall hal_EmitBitmap(HalBitmap* bm, HalView* view)
     dl = Reserve(dl, 4);
     dl[0] = DLOP_SORT_PASS;
     dl[1] = 0;
+#ifdef RE_VR
+    dl[2] = reticle;                      // only modern_exec.c looks, for an eye
+#endif
     dl += 4;
 
     const int originX = (int)((f32)view->centerX + bm->x);
@@ -340,6 +347,7 @@ u8 __fastcall hal_RenderView(HalView* view)
 
 #ifdef RE_MODERN_RENDERER
     modern_RtNoteCamera(&view->matrix);   // which views see through one camera (sun shadows)
+    vr_NoteView();
 #endif
     if (view->root)
         ok = hal_DrawNodeList(view->root, &view->matrix, NULL, view);

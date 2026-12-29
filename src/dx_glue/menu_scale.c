@@ -26,6 +26,7 @@
 #include "pc/option_pages.h"
 #ifdef RE_MODERN_RENDERER
 #include "bgfx_glue/modern.h"
+#include "vr/vr.h"
 #endif
 
 #define g_d3d           g_menuScaleD3D
@@ -128,7 +129,15 @@ static int RealSize(s32 width, s32 height, s32* realW, s32* realH)
     s32 w = window ? (s32)windowW : s_wantW, h = window ? (s32)windowH : s_wantH;
     *realW = width;
     *realH = height;
+#ifdef RE_VR
+    if (s_wide && vr_EyeSize(realW, realH))   // the rooms and cutscenes are around the player
+        return 1;
+#endif
     if (s_wantW == 0) {                  // a mission
+#ifdef RE_VR
+        if (vr_EyeSize(realW, realH))
+            return 1;
+#endif
 #ifdef RE_MODERN_RENDERER
         if (!window) {
             w = s_chosenW;

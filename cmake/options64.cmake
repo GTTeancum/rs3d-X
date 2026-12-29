@@ -14,10 +14,12 @@ if(RE_HAS_WRAPV_POINTER)
     target_compile_options(rogue_re PRIVATE -fwrapv-pointer)
 endif()
 set_source_files_properties(src/re/libs64.c PROPERTIES INCLUDE_DIRECTORIES ${RE_JPEG_DIR})
+set_source_files_properties(src/vr/vr.c src/vr/vr_pad.c PROPERTIES INCLUDE_DIRECTORIES     # the headers of OpenXR and Vulkan
+    "${CMAKE_SOURCE_DIR}/third_party;${CMAKE_SOURCE_DIR}/third_party/bgfx/3rdparty/khronos")
 target_compile_definitions(re_third_party PRIVATE RE_64)
 if(WIN32)   # linux.cmake does this for its own
     foreach(source ${RE_SOURCES})
-        if(NOT source MATCHES "/src/(sdl|bgfx_glue)/")
+        if(NOT source MATCHES "/src/(sdl|bgfx_glue|vr)/")
             set_property(SOURCE ${source} APPEND PROPERTY COMPILE_OPTIONS -mms-bitfields -DRE_GAME_CODE)
         endif()
     endforeach()

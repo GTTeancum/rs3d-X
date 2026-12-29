@@ -24,6 +24,7 @@
 #ifdef __ANDROID__
 #include "bgfx_glue/shaders/shaders_es.h"
 #endif
+#include "vr/vr.h"
 #include "dx_glue/menu_scale.h"
 #include "dx_glue/windowed.h"
 #include "gsys/gsys.h"
@@ -75,7 +76,7 @@ enum { API_COUNT = sizeof s_apis / sizeof *s_apis };
 // VIEW_MASK, VIEW_BLUR_H, VIEW_BLUR_V and VIEW_SHADE put the sun shadows on the 3D picture (fs_scene.sc).
 // VIEW_SUN and the ones after it draw the shadow map's squares.
 enum { VIEW_CLEAR0, VIEW_CLEAR1, VIEW_SUN, VIEW_SCENE = VIEW_SUN + MODERN_SUN_TILES, VIEW_MASK, VIEW_BLUR_H, VIEW_BLUR_V, VIEW_SHADE, VIEW_SOFT, VIEW_SHRINK, VIEW_READ,
-       VIEW_WINDOW };
+       VIEW_VR, VIEW_WINDOW };
 
 static struct { s16 width, height, top, bottom; u32 bpp, vsync; } s_mode;   // as the game asked
 static s32 s_w, s_h;                      // real size of the pictures
@@ -153,6 +154,9 @@ static volatile int s_paused;             // Android: there is no window at the 
 static int s_busy;                        // a job is under way; guarded by s_mutex
 
 static u32 Frame(int show);
+#ifdef RE_VR
+static int s_lastWasScene;                // the headset shows a frame of a mission, not the screen
+#endif
 
 static DWORD WINAPI RenderThread(LPVOID unused)
 {
@@ -160,7 +164,23 @@ static DWORD WINAPI RenderThread(LPVOID unused)
     for (;;) {
         // The menus only draw when something changes, and a picture can get lost on its way to the screen (seen when the last
         // ones of a burst never arrived: half a menu until the mouse moved). So the newest one is shown again and again.
-        if (WaitForSingleObject(s_go, s_owed ? 5 : 100) == WAIT_TIMEOUT) {
+#ifdef RE_VR
+        static DWORD full;                        // when all was drawn last: the laser pointer moves in between
+        const int pointing = vr_Session() && vr_Pointing();
+        const DWORD wait = pointing ? 3 : s_owed ? 5 : 100;
+#else
+        const DWORD wait = s_owed ? 5 : 100;
+#endif
+        if (WaitForSingleObject(s_go, wait) == WAIT_TIMEOUT) {
+#ifdef RE_VR
+            if (pointing && !s_owed && GetTickCount() - full < 100) {
+                vr_Again();
+                continue;
+            }
+            full = GetTickCount();
+            if (vr_Session() && s_lastWasScene)   // the headset itself keeps the last picture of a mission in its place
+                continue;
+#endif
             if (s_haveTargets && !s_paused)
                 Frame(1);
             continue;
@@ -386,6 +406,10 @@ static void Shade(bgfx_frame_buffer_handle_t target)
 // textures that ask for it.
 static u32 ResetFlags(void)
 {
+#ifdef RE_VR
+    if (vr_Running())                     // the headset sets the pace
+        return BGFX_RESET_MAXANISOTROPY;
+#endif
     return BGFX_RESET_MAXANISOTROPY | (s_mode.vsync ? BGFX_RESET_VSYNC : 0);
 }
 
@@ -443,12 +467,79 @@ static void DrawTouch(void)
 }
 #endif
 
+// A finished picture, with the gamma.
+static void Present(u16 view, u32 viewW, u32 viewH, s32 x, s32 y, s32 w, s32 h, bgfx_texture_handle_t tex)
+{
+    const f32 power = s_gammaPower;
+    if (power > 0.999f && power < 1.001f) {
+        DrawPicture(view, viewW, viewH, x, y, w, h, tex, 1);
+        return;
+    }
+    const f32 post[4] = {7, power, 0, 0}; // fs_post.sc: the picture ^ power
+    bgfx_set_uniform(s_uPost, post, 1);
+    DrawQuad(view, viewW, viewH, x, y, w, h, tex, 1, s_programPost,
+             BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_ALWAYS, 0);
+}
+
+#ifdef RE_VR
+static int s_eyesShown;                   // the headset has the last frame already
+
+// In a mission the pictures have the size of an eye's (menu_scale.c). What is not drawn for the eyes is stretched back.
+static void PictureShape(s32* w, s32* h)
+{
+    s32 eyeW, eyeH;
+    if (vr_EyeSize(&eyeW, &eyeH) && s_w == eyeW && s_h == eyeH) {
+        *w = s_mode.width;
+        *h = s_mode.height + s_mode.top + s_mode.bottom;
+    }
+}
+
+static void ToHeadset(int picture, bgfx_texture_handle_t tex)
+{
+    u16 w, h;
+    const bgfx_frame_buffer_handle_t target = {vr_Target(picture, &w, &h)};
+    SetView(VIEW_VR, target, w, h);
+    Present(VIEW_VR, w, h, 0, 0, w, h, tex);
+}
+
+static void ResizeJob(void* arg);
+static void ShowEyeJob(void* arg)
+{
+    const int eye = *(const int*)arg;
+    if (s_haveTargets)
+        ToHeadset(eye, s_color[s_front ^ 1]);
+    bgfx_frame(0);
+    const bgfx_stats_t* st = bgfx_get_stats();
+    if (st && st->gpuTimerFreq > 0)
+        vr_NoteGpu((f32)((double)(st->gpuTimeEnd - st->gpuTimeBegin) * 1000.0 / (double)st->gpuTimerFreq));
+    if (eye == VR_RIGHT) {
+        vr_Submit(1, 1.0f);
+        s_eyesShown = s_lastWasScene = 1;
+        if (s_haveTargets && modern_OptionsPending()) {     // the headset cannot keep up: less antialiasing from now on
+            s_samples = modern_Used().samples;
+            ResizeJob(NULL);
+        }
+    }
+}
+void modern_ShowEye(int eye)
+{
+    Call(ShowEyeJob, &eye);
+}
+#endif
+
 // Everything submitted since the last time, then, if show, the front picture to the window.
 static u32 Frame(int show)
 {
     if (!show)
         return bgfx_frame(0);
     s_owed = 0;
+#ifdef RE_VR
+    if (s_eyesShown && vr_Alone()) {      // there is no window that wants it too
+        s_eyesShown = 0;
+        s_shown = GetTickCount();
+        return 0;
+    }
+#endif
     static const bgfx_frame_buffer_handle_t window = {UINT16_MAX};
     RECT client = {0, 0, 0, 0};
     GetClientRect(g_hMainWnd, &client);
@@ -485,26 +576,40 @@ static u32 Frame(int show)
                 bgfx_set_scissor((u16)rx, (u16)ry, (u16)rw, (u16)rh);
             } else
 #endif
-            windowed_FitPicture((s32)s_windowW, (s32)s_windowH, s_w, s_h, &x, &y, &w, &h);
-            const f32 power = s_gammaPower;
-            if (power > 0.999f && power < 1.001f) {
-                DrawPicture(VIEW_WINDOW, s_windowW, s_windowH, x, y, w, h, s_color[s_front], 1);
-            } else {                      // fs_post.sc: the picture ^ power
-                const f32 post[4] = {7, power, 0, 0};
-                bgfx_set_uniform(s_uPost, post, 1);
-                DrawQuad(VIEW_WINDOW, s_windowW, s_windowH, x, y, w, h, s_color[s_front], 1, s_programPost,
-                         BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_ALWAYS, 0);
+            {
+                s32 shownW = s_w, shownH = s_h;
+#ifdef RE_VR
+                if (vr_Session() && !s_eyesShown)
+                    PictureShape(&shownW, &shownH);
+#endif
+                windowed_FitPicture((s32)s_windowW, (s32)s_windowH, shownW, shownH, &x, &y, &w, &h);
             }
+            Present(VIEW_WINDOW, s_windowW, s_windowH, x, y, w, h, s_color[s_front]);
         }
 #ifdef __ANDROID__
-        DrawTouch();
+        if (!vr_Session())
+            DrawTouch();
 #endif
 #ifdef RE_EDITOR
         if (editor_Enabled())
             edui_Render(VIEW_WINDOW + 1, s_windowW, s_windowH);
 #endif
     }
+#ifdef RE_VR
+    const int screen = vr_Session() && !s_eyesShown && s_haveTargets;
+    s_eyesShown = 0;
+    if (screen)
+        ToHeadset(VR_SCREEN, s_color[s_front]);
+#endif
     const u32 n = bgfx_frame(0);
+#ifdef RE_VR
+    if (screen) {
+        s32 w = s_w, h = s_h;
+        PictureShape(&w, &h);
+        vr_Submit(0, (f32)w / (f32)h);
+        s_lastWasScene = 0;
+    }
+#endif
     s_shown = GetTickCount();
     {   // for RE_RT_STATS (modern_exec.c): the GPU's and this thread's time of the frame bgfx last finished
         extern volatile f32 modern_gpuMs, modern_frameMs;
@@ -566,13 +671,17 @@ static int StartApi(const struct Api* api)
     init.reset = s_reset = ResetFlags();
 #ifndef _WIN32
 #ifdef __ANDROID__   // none while the phone is locked: until it is not
-    for (void* display; linux_NativeWindow(&display, &init.swapChain.nwh), !init.swapChain.nwh;)
+    for (void* display; !vr_Alone() && (linux_NativeWindow(&display, &init.swapChain.nwh), !init.swapChain.nwh);)
         Sleep(50);
 #endif
     init.platformData.type = linux_NativeWindow(&init.swapChain.ndt, &init.swapChain.nwh) ?
         BGFX_NATIVE_WINDOW_HANDLE_TYPE_WAYLAND : BGFX_NATIVE_WINDOW_HANDLE_TYPE_DEFAULT;
 #else
     init.swapChain.nwh = g_hMainWnd;
+#endif
+#ifdef RE_VR
+    if (vr_Alone())
+        init.swapChain.nwh = init.swapChain.ndt = NULL;
 #endif
     init.swapChain.width = client.right > 0 ? (u32)client.right : 640;
     init.swapChain.height = client.bottom > 0 ? (u32)client.bottom : 480;
@@ -670,7 +779,22 @@ static void InitJobFn(void* arg)
     if (j->ok)
         bgfx_render_frame(-1);            // before the first init: no second render thread
     j->used = j->api;
-    j->ok = StartApi(&s_apis[j->api]);
+    j->ok = 0;
+#ifdef RE_VR
+    if (vr_Prepare()) {                   // a headset: with Vulkan, but the video page keeps what was chosen
+        u32 vulkan = 0;
+        while (s_apis[vulkan].type != BGFX_RENDERER_TYPE_VULKAN)
+            vulkan++;
+        j->ok = StartApi(&s_apis[vulkan]);
+        const int alone = vr_Alone();
+        if (!vr_Begin() && alone && j->ok) {      // back to the window
+            bgfx_shutdown();
+            j->ok = 0;
+        }
+    }
+#endif
+    if (!j->ok)
+        j->ok = StartApi(&s_apis[j->api]);
     for (int i = API_COUNT - 1; i >= 0 && !j->ok; i--)
         if ((u32)i != j->api && (j->ok = StartApi(&s_apis[i])))
             j->used = (u32)i;
@@ -758,6 +882,9 @@ static void ShutdownJob(void* arg)
     if (s_exclusive)                      // Direct3D does not allow its end in this state
         SetExclusive(0, s_windowW, s_windowH);
 #endif
+#ifdef RE_VR
+    vr_End();
+#endif
     bgfx_shutdown();                      // frees what is left
 #ifdef RE_EDITOR
     edui_DeviceLost();
@@ -784,6 +911,7 @@ typedef struct SubmitJob {
     u32 lightRowCount;
     u8 lightMode;
     const ModernRt* rt;
+    u8 eyes;                              // VR: one eye's
 } SubmitJob;
 
 // The depth pre-pass (SubmitJobFn): solid, writing and testing the depth as usual.
@@ -831,14 +959,22 @@ static void SubmitJobFn(void* arg)        // into the back picture; bgfx runs it
 #ifdef RE_EDITOR
     // Editing, the camera goes where the game's never does (high, looking down): beyond the world's reach no sky covers
     // the picture, which is not cleared, and the frames before stay there, a trail. The fog's colour under all.
-    if (editor_Editing()) {
+    int cover = editor_Editing();
+#elif defined(RE_VR)
+    int cover = 0;
+#endif
+#ifdef RE_VR
+    cover |= j->eyes;                     // and in VR the head looks where it wants
+#endif
+#if defined(RE_EDITOR) || defined(RE_VR)
+    if (cover) {
         u32 fog = 0;
         for (u32 i = 0; i < j->drawCount; i++)
             if (j->draws[i].fog) {
                 fog = j->draws[i].fogColor;
                 break;
             }
-        bgfx_set_view_clear(VIEW_SCENE, BGFX_CLEAR_COLOR,
+        bgfx_set_view_clear(VIEW_SCENE, BGFX_CLEAR_COLOR | (j->eyes ? BGFX_CLEAR_DEPTH : 0),
                             (fog & 0xff) << 24 | (fog >> 8 & 0xff) << 16 | (fog >> 16 & 0xff) << 8 | 0xff, 1.0f, 0);
     }
 #endif
@@ -1116,7 +1252,7 @@ u8 modern_SetMode(s16 width, s16 height, u32 bpp, s16 borderTop, s16 borderBotto
     const s32 oldW = s_w, oldH = s_h;
     s_w = w;
     s_h = h;
-    s_samples = g_modernOptions.samples;
+    s_samples = modern_Used().samples;
     windowed_Resize((u32)w, (u32)h);
     if (sameMode)                         // perhaps in the middle of a mission, which goes on with its states
         modern_ScaleView(oldW, oldH);
@@ -1177,7 +1313,7 @@ void modern_Flip(void)
 void modern_Submit(const ModernVert* verts, u32 vertCount, ModernDraw* draws, u32 drawCount, const f32* lightRows,
                    u32 lightRowCount, u8 lightMode, const ModernRt* rt)
 {
-    SubmitJob job = {verts, vertCount, draws, drawCount, lightRows, lightRowCount, lightMode, rt};
+    SubmitJob job = {verts, vertCount, draws, drawCount, lightRows, lightRowCount, lightMode, rt, modern_drawingEyes};
     Call(SubmitJobFn, &job);
 }
 
@@ -1243,7 +1379,7 @@ u8 modern_UnlockFrameBuffer(void)
 
 int modern_OptionsPending(void)
 {
-    return s_samples != g_modernOptions.samples;
+    return s_samples != modern_Used().samples;
 }
 
 int modern_SizePending(void)

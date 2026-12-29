@@ -1,6 +1,7 @@
 // frontend/select_level.c: briefing bridge (level select). Only small helpers are ported so far.
 // Original source path D:\Scoundrel\Code\RoguePC\src\frontend\select_level.c.
 #include "frontend/common.h"
+#include "vr/vr.h"
 #include "frontend/bridge.h"
 #include "frontend/fonts.h"
 #include <stdio.h>
@@ -519,6 +520,7 @@ s32 __cdecl Bridge_Run(void)
     Font_SetLayerAlpha(2, 0, (s8)(s32)(g_BridgeFadeScale * 255.0f));
     Bridge_UpdateModels(g_BridgeDt);
     g_BridgeView.root = NULL;
+    vr_Scene(&g_BridgeView, VR_SCENE_BRIDGE);
     Bridge_UpdateCamera();
     Bridge_QueueNode((HalNode*)level_objs[3].Inst->nodes);
     Bridge_QueueNode((HalNode*)level_objs[1].Inst->nodes);
@@ -527,6 +529,7 @@ s32 __cdecl Bridge_Run(void)
     hal_BeginFrame();
     g_BridgeView.bitmaps = LayerPool_BuildDrawList(g_BridgePool);
     hal_RenderView(&g_BridgeView);
+    vr_SceneEnd(&g_BridgeView);
     hal_TerminateFrameDL();
     hal_EndFrame();
     Bridge_CheckExit();

@@ -6,6 +6,7 @@
 #include "craft/craft_ctrl.h"
 #include "main/viewport.h"
 #include "main/sim.h"
+#include "vr/vr.h"
 #include "craft/glow.h"   // EngineSound_Handler, Glow_Handler (craft_fx.c)
 
 
@@ -129,7 +130,10 @@ static inline void Craft_HandleDraw(CraftVars* cv, DrawMsgArgs* args)
         if (!(cv->statusFlags & CRAFTST_NO_SHADOW))
             Shadow_Draw(args->drawList[VPLIST_SECOND], args->view, &cv->body.frame, cv->shadow);
     }
+    vr_ShipCamera(1);                      // the reticle is placed for the ship's own camera
     Craft_DrawHud(0, args, &cv->body.frame);
+    vr_ShipCamera(0);
+    vr_NoteReticle();
 }
 
 static inline void Craft_HandleHit(CraftVars* cv, ObjHitMsg* hit)

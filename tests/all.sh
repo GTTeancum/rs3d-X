@@ -22,4 +22,6 @@ export -f one
     echo "audio/t_hwd|tests/audio/run_hwd.sh"
     echo "pad|tests/pad/run.sh"
     echo "scripts|tests/scripts/run.sh"
+    echo "vr|tests/vr/run.sh"
+    echo "android/steam|tests/android/steam.sh"
 } | grep -- "${1:-.}" | xargs -P"${JOBS:-4}" -d'\n' -I{} bash -c 'IFS="|" read -r n c <<< "{}"; one "$n" "$c"'

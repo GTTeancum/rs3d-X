@@ -1,0 +1,119 @@
+--- a/renderer_vk.cpp
++++ b/renderer_vk.cpp
+@@ -6,6 +6,43 @@
+ #include "bgfx_p.h"
+ 
+ #if BGFX_CONFIG_RENDERER_VULKAN
++
++// What a VR runtime has to say about the instance and the device, and what it needs of them. The program sets them before
++// bgfx::init (its src/vr/vk_hooks.h). All NULL: nothing changes.
++extern "C"
++{
++	struct re_VkHooks
++	{
++		uint32_t (*instanceExtensions)(const char** _out, uint32_t _max);
++		void*    (*physicalDevice)(void* _getInstanceProcAddr, void* _instance);
++		uint32_t (*deviceExtensions)(const char** _out, uint32_t _max);
++		void     (*ready)(void* _instance, void* _physicalDevice, void* _device, uint32_t _queueFamily, void* _queue);
++	};
++
++	re_VkHooks re_vkHooks;
++}
++
++static uint32_t addExtensions(uint32_t (*_get)(const char**, uint32_t), const char** _names, uint32_t _num)
++{
++	const char* more[32];
++	const uint32_t num = NULL != _get ? _get(more, BX_COUNTOF(more) ) : 0;
++
++	for (uint32_t ii = 0; ii < num; ++ii)
++	{
++		bool have = false;
++		for (uint32_t jj = 0; jj < _num && !have; ++jj)
++		{
++			have = 0 == bx::strCmp(_names[jj], more[ii]);
++		}
++
++		if (!have)
++		{
++			_names[_num++] = more[ii];
++		}
++	}
++
++	return _num;
++}
+ #	include <bx/pixelformat.h>
+ #	include "renderer_vk.h"
+ #	include "video_vk.h"
+@@ -1636,7 +1673,7 @@
+ 				}
+ 
+ 				uint32_t numEnabledExtensions = 0;
+-				const char* enabledExtension[Extension::Count + 1];
++				const char* enabledExtension[Extension::Count + 1 + 32];
+ 
+ 				if (!headless
+ 				||  wsiSurfaceSupported() )
+@@ -1662,6 +1699,8 @@
+ 					}
+ 				}
+ 
++				numEnabledExtensions = addExtensions(re_vkHooks.instanceExtensions, enabledExtension, numEnabledExtensions);
++
+ 				BX_TRACE("Enabled instance extensions:");
+ 
+ 				for (uint32_t ii = 0; ii < numEnabledExtensions; ++ii)
+@@ -1873,6 +1912,10 @@
+ 
+ 				uint32_t physicalDeviceIdx = UINT32_MAX;
+ 				bool matchedPhysicalDevice = false;
++				const void* wantedPhysicalDevice = NULL != re_vkHooks.physicalDevice
++					? re_vkHooks.physicalDevice( (void*)vkGetInstanceProcAddr, (void*)m_instance)
++					: NULL
++					;
+ 
+ 				VkSurfaceKHR surface = VK_NULL_HANDLE;
+ 
+@@ -1967,6 +2010,12 @@
+ 					{
+ 						BX_TRACE("\tSkipped: Can't present to the window.");
+ 					}
++					else if (NULL != wantedPhysicalDevice
++					&&       wantedPhysicalDevice == (void*)physicalDevices[ii])
++					{
++						physicalDeviceIdx     = ii;
++						matchedPhysicalDevice = true;
++					}
+ 					else if (!matchedPhysicalDevice
+ 					&&   (BGFX_PCI_ID_NONE != g_caps.vendorId ||            0 != g_caps.deviceId)
+ 					&&   (BGFX_PCI_ID_NONE == g_caps.vendorId || pdp.vendorID == g_caps.vendorId)
+@@ -2667,7 +2716,7 @@
+ 			else
+ 			{
+ 				uint32_t numEnabledExtensions = 0;
+-				const char* enabledExtension[Extension::Count + 3];
++				const char* enabledExtension[Extension::Count + 3 + 32];
+ 
+ 				enabledExtension[numEnabledExtensions++] = VK_KHR_MAINTENANCE1_EXTENSION_NAME;
+ 
+@@ -2699,6 +2748,8 @@
+ 					}
+ 				}
+ 
++				numEnabledExtensions = addExtensions(re_vkHooks.deviceExtensions, enabledExtension, numEnabledExtensions);
++
+ 				BX_TRACE("Enabled device extensions:");
+ 
+ 				for (uint32_t ii = 0; ii < numEnabledExtensions; ++ii)
+@@ -2769,6 +2820,12 @@
+ 			}
+ 
+ 			vkGetDeviceQueue(m_device, m_globalQueueFamily, 0, &m_globalQueue);
++
++			if (NULL != re_vkHooks.ready)
++			{
++				re_vkHooks.ready( (void*)m_instance, (void*)m_physicalDevice, (void*)m_device, m_globalQueueFamily, (void*)m_globalQueue);
++			}
++
+ 			vkGetDeviceQueue(m_device, m_videoDecodeQueueFamily, 0, &m_videoDecodeQueue);
+ 
+ 			m_depthResolveSupported = true

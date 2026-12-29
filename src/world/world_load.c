@@ -2,6 +2,7 @@
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly.
 #include "tile_local.h"
 #include "main/game_flags.h"
+#include "vr/vr.h"
 #if defined(RE_MODERN_RENDERER) && defined(RE_ENHANCEMENTS)
 #include "bgfx_glue/modern.h"
 #endif
@@ -360,6 +361,10 @@ void __cdecl World_Init(s32 maxTiles)
 #if defined(RE_MODERN_RENDERER) && defined(RE_ENHANCEMENTS) && defined(RE_EDITOR)
     if (maxTiles < FAR_VIEW_TILES && editor_Enabled())
         maxTiles = FAR_VIEW_TILES;          // the editor's Far view (world_pc.c); as many as the cache's u16 numbers allow
+#endif
+#ifdef RE_VR
+    if (maxTiles < FAR_VIEW_TILES && vr_Session())
+        maxTiles = FAR_VIEW_TILES;          // both eyes see far more to the sides: the original's view distance needs them
 #endif
     g_WorldMaxTiles = (u16)maxTiles;
     s32 levelChar = (s32)g_CurrentLevelId < 10 ? (s32)g_CurrentLevelId + '0' : (s32)g_CurrentLevelId + ('a' - 10);

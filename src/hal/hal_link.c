@@ -10,6 +10,7 @@
 #include "hal/hal.h"
 #ifdef RE_MODERN_RENDERER
 #include "bgfx_glue/modern.h"
+#include "vr/vr.h"
 #endif
 
 RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
@@ -237,6 +238,11 @@ u8 hal_EndFrame(void)
             hal_TimerStartFrame();
             hal_FreeUncached();
             g_halFrameParity ^= 1;
+#ifdef RE_VR
+            if (vr_World())
+                result = modern_RenderEyes(g_halFrameDL);
+            else
+#endif
             result = modern_RenderFrame(g_halFrameDL);
         }
         modern_RtNoteCamera(NULL);

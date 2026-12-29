@@ -10,6 +10,7 @@
 #include "world/level_actors.h"
 #include "main/actions.h"
 #include "musyx/types.h"
+#include "vr/vr.h"
 
 static const char k_cameraFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\camera.c";
 
@@ -1738,6 +1739,7 @@ void __cdecl Camera_RenderViews(void)
             f32 zNear = view->zNear;
             f32 zFar = view->zFar;
             Cockpit_GetClipRange(&view->zNear, &view->zFar);
+            vr_SetView(VR_VIEW_COCKPIT);
             hal_SetBorderFlagA(1);
             hal_SetBorderFlagC(0);
             hal_SetBorderFlagB(1);
@@ -1752,11 +1754,13 @@ void __cdecl Camera_RenderViews(void)
         view->bitmaps = bitmaps;
         view->backBitmaps = backBitmaps;
         view->root = lists[3];
+        vr_SetView(VR_VIEW_HUD);
         HalMatrix* m = &v->view.matrix;
         HalMatrix saved = *m;
         hal_MtxIdentity(m);
         hal_RenderView(view);
         *m = saved;
+        vr_SetView(VR_VIEW_WORLD);
     }
 }
 RE_HOOK(0x00464604, Camera_RenderViews);
