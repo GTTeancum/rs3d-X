@@ -321,7 +321,7 @@ static s32 __stdcall EnumDevices(Input* di, u32 type, s32(__stdcall* callback)(u
             continue;
 #ifdef RE_GYRO
         if (!SDL_IsJoystickVirtual(id) &&                    // the headset's controllers are on none of Steam's lists
-            gyro_HiddenBySteam(SDL_GetJoystickVendorForID(id), SDL_GetJoystickProductForID(id)))
+            gyro_HiddenBySteam(id))
             continue;
 #endif
         DiDeviceInstance instance = {0};  // SDL's number stands in for the GUID

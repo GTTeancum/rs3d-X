@@ -92,8 +92,12 @@ void gyro_Start(void)
     re_Log("gyro: Steam's list of hidden pads is taken back, for their gyro\n");
 }
 
-int gyro_HiddenBySteam(unsigned short vendor, unsigned short product)
+// `id`: an SDL_JoystickID. Its own numbers are in the GUID: for Steam's pad SDL_GetJoystickVendorForID gives those of the real
+// one behind it, which is on the list.
+int gyro_HiddenBySteam(unsigned id)
 {
+    Uint16 vendor = 0, product = 0;
+    SDL_GetJoystickGUIDInfo(SDL_GetJoystickGUIDForID(id), &vendor, &product, NULL, NULL);
     if (vendor == 0x28de && product == 0x11ff)     // Steam's own
         return 0;
     return s_except ? !Listed(s_except, vendor, product) : Listed(s_ignored, vendor, product);
@@ -133,7 +137,7 @@ static void FindPad(SDL_Gamepad* played)
 {
     const SDL_JoystickID id = SDL_GetGamepadID(played);
     if (s_pad && SDL_GamepadConnected(s_pad) &&
-        (SDL_GetGamepadID(s_pad) == id || gyro_HiddenBySteam(SDL_GetGamepadVendor(s_pad), SDL_GetGamepadProduct(s_pad))))
+        (SDL_GetGamepadID(s_pad) == id || gyro_HiddenBySteam(SDL_GetGamepadID(s_pad))))
         return;
     if (s_looked && SDL_GetTicks() - s_looked < 2000)
         return;
@@ -145,7 +149,7 @@ static void FindPad(SDL_Gamepad* played)
     int n = 0;
     SDL_JoystickID* ids = SDL_GetGamepads(&n);
     for (int i = 0; i < n && !s_pad; i++)
-        if (gyro_HiddenBySteam(SDL_GetGamepadVendorForID(ids[i]), SDL_GetGamepadProductForID(ids[i])))
+        if (gyro_HiddenBySteam(ids[i]))
             s_pad = OpenWithGyro(ids[i]);
     SDL_free(ids);
 }
