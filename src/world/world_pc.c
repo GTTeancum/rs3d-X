@@ -32,24 +32,25 @@ u32 __cdecl World_GetTexAnim(s32 i, u16** frames);     // world_water.c
 // cos(fov / 2), the sides widened by the aspect ratio. Never more than the map's diagonal.
 static f32 FarDist(const void* view)
 {
+    f32 scale = g_ViewScale > 0 ? g_ViewScale : 1.0f;
+#ifdef RE_VR
+    if (vr_Seeing()) {
+        if (!modern_FarView())
+            return g_WorldViewDist;    // the original's distance: Vr_CullCells looks at the cells around the eye, which fit
+        scale = 1.0f;                  // the cutscenes' longer lens: the headset has its own view
+    }
+#endif
     const double fov = (((const HalView*)view)->fovDeg + 4.0) * 3.14159265 / 180.0;
     const double wide = g_halAspect * 0.75 > 1.0 ? g_halAspect * 0.75 : 1.0;   // g_halAspect
-    const double side = 4.0 * g_ViewScale * wide * tan(fov / 2) / 3.0;   // tan of the half width
+    const double side = 4.0 * scale * wide * tan(fov / 2) / 3.0;   // tan of the half width
     double reach = (GRID_PITCH - 8) / (2.0 * wide);          // the corners lie within reach * wide of the eye
     const double byTiles = sqrt(0.5 * g_WorldMaxTiles / (side > 0.1 ? side : 0.1));
-#ifdef RE_VR
-    if (!vr_Seeing() || modern_FarView())    // else the original's distance, whose cells world_load.c has room for
-#endif
     if (byTiles < reach)
         reach = byTiles;
     const double diag = sqrt((double)world_hmap.width * world_hmap.width + (double)world_hmap.height * world_hmap.height);
     if (diag > 0 && diag < reach)
         reach = diag;
-    const f32 dist = (f32)(reach * cos(fov / 2) / (g_ViewScale > 0 ? g_ViewScale : 1.0f));
-#ifdef RE_VR
-    if (vr_Seeing() && !modern_FarView())                    // the wide view of both eyes: not more than fits
-        return dist < g_WorldViewDist ? dist : g_WorldViewDist;
-#endif
+    const f32 dist = (f32)(reach * cos(fov / 2) / scale);
     return dist > g_WorldViewDist ? dist : g_WorldViewDist;
 }
 #endif

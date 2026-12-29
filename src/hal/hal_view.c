@@ -320,6 +320,11 @@ u8 __fastcall hal_RenderView(HalView* view)
         dl = hal_EmitClearRects(dl, g_halClearColour, g_halClearDepth);
     if (g_halClearPending) {
         g_halClearPending = 0;
+#ifdef RE_VR
+        // A cutscene's black bars. In a headset there are none: a clear fills the whole eye (SetViewport, modern_exec.c),
+        // so all that neither the sky nor the terrain covers would be black instead of the fog's colour.
+        if (!vr_Seeing())
+#endif
         dl = hal_EmitBorders(dl);
     }
 
