@@ -927,3 +927,27 @@ HighScores_Insert still immediately publishes its original result.
 This Xbox-console-only storage boundary is deliberately not a change
 to the original mission, rank or medal rules. The original live
 mission-win/tally/persistence sequence remains to be checked.
+
+R75/R76 located the continuous PCM limitation without title media:
+the real analogue CIV reached the last queued buffer and its PICB
+reached zero by 100 ms; digital CIV/PICB never changed through ten
+guest seconds. The actual IRQ trace saw two real analogue IOC events,
+two queued descriptors, zero DPCs, and no digital completion.
+This is consistent with the tested Xemu 0.8.141 AC97 implementation,
+whose S/PDIF voice is not advanced by the analogue output callback.
+The stock pinned SDK's two-output waiter waits for both, so only
+one (or zero) real application callbacks appeared in the earlier
+generic pattern trials.
+
+R79 ran an explicit analogue-only native diagnostic using the
+same synthetic, non-musical 6,000-byte ring. It accepted three actual
+callbacks (12,288 bytes, more than two complete wraps), real cursor
+288, exact rolling/expected checksum 0xdf6a5aad, and passed Stop,
+Release and device shutdown, then quit normally. It did not pretend
+that a digital descriptor completed. This test-only option can be
+reproduced using RS3D_XEMU_ANALOG_PCM=1 with
+`tests/xbox/build-pcm-pattern-fixture.sh`; the source generator
+checks the exact pinned MIT HAL hash, preserves notices and writes
+an isolated copy. It does not change normal title builds or claim
+physical-hardware S/PDIF/audio parity. Title-media playback has not
+been exercised.

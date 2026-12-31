@@ -22,6 +22,13 @@ typedef struct Buffer {
 } Buffer;
 static bool audio_initialized;
 static unsigned devices;
+#if defined(RS3D_PCM_PATTERN_FIXTURE)
+// Generic non-musical PCM diagnostic. Record byte count and rolling
+// checksum only, not the samples, from the actual SDL callback.
+volatile uint32_t xbox_pcm_pattern_bytes;
+volatile uint32_t xbox_pcm_pattern_hash;
+volatile uint32_t xbox_pcm_pattern_callbacks;
+#endif
 
 static bool open_audio(void)
 {
@@ -43,9 +50,18 @@ static void SDLCALL feed(void *ctx,Uint8 *out,int bytes)
     memset(out,silence,bytes);
     if(!b->playing||!b->data||!b->size)return;
     unsigned left=(unsigned)bytes-(unsigned)bytes%b->format.nBlockAlign;
+#if defined(RS3D_PCM_PATTERN_FIXTURE)
+    ++xbox_pcm_pattern_callbacks;
+#endif
     while(left){
         unsigned n=b->size-b->cursor;if(n>left)n=left;
         memcpy(out,b->data+b->cursor,n);
+#if defined(RS3D_PCM_PATTERN_FIXTURE)
+        uint32_t h=xbox_pcm_pattern_hash;
+        for(unsigned i=0;i<n;++i)h=(h^out[i])*16777619u;
+        xbox_pcm_pattern_hash=h;
+        xbox_pcm_pattern_bytes+=n;
+#endif
         out+=n;left-=n;b->cursor=(b->cursor+n)%b->size;
     }
 }
@@ -94,7 +110,12 @@ static s32 WINAPI unlock(Buffer *b,void *p1,u32 n1,void *p2,u32 n2)
 static s32 WINAPI play(Buffer *b,u32 reserved,u32 priority,u32 flags)
 {
     if(!b||!b->id||b->locked||reserved||priority||flags!=1)return FAIL;
-    SDL_LockAudioDevice(b->id);b->playing=true;SDL_UnlockAudioDevice(b->id);
+    SDL_LockAudioDevice(b->id);
+#if defined(RS3D_PCM_PATTERN_FIXTURE)
+    xbox_pcm_pattern_bytes=xbox_pcm_pattern_callbacks=0;
+    xbox_pcm_pattern_hash=2166136261u;
+#endif
+    b->playing=true;SDL_UnlockAudioDevice(b->id);
     SDL_PauseAudioDevice(b->id,0);return OK;
 }
 static s32 WINAPI stop(Buffer *b)
