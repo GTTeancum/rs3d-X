@@ -3,6 +3,9 @@
 #include <hal/debug.h>
 #include <stdlib.h>
 #include "xbox/nv2a_draw.h"
+#include "xbox/modern_state.h"
+#include <bgfx/c99/bgfx.h>
+#include <string.h>
 
 volatile uint32_t xbox_nv_receipt[24];
 
@@ -43,9 +46,48 @@ static bool close_color(uint32_t a, uint32_t expected, unsigned tolerance)
     return true;
 }
 
+static void verify_draw_key(void)
+{
+    const uint64_t depths[]={BGFX_STATE_DEPTH_TEST_ALWAYS, BGFX_STATE_DEPTH_TEST_LESS,
+        BGFX_STATE_DEPTH_TEST_LEQUAL};
+    const uint64_t blends[]={0,
+        BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA,BGFX_STATE_BLEND_INV_SRC_ALPHA),
+        BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ONE,BGFX_STATE_BLEND_ONE)};
+    const uint64_t culls[]={0,BGFX_STATE_CULL_CW,BGFX_STATE_CULL_CCW};
+    for (unsigned d=0;d<3;++d)
+      for (unsigned b=0;b<3;++b)
+        for (unsigned c=0;c<3;++c)
+          for (unsigned mask=0;mask<16;++mask)
+            for (unsigned depthwrite=0;depthwrite<2;++depthwrite) {
+                ModernDraw k={0};
+                k.state=depths[d]|blends[b]|culls[c]|mask|
+                    (depthwrite?BGFX_STATE_WRITE_Z:0);
+                k.texture=UINT16_MAX;
+                k.scissor[0]=4;k.scissor[1]=3;k.scissor[2]=600;k.scissor[3]=460;
+                XboxNvState state={0};
+                if (!xbox_ModernState(&k,&state) || state.depth!=d ||
+                    state.blend!=b || state.cull!=c || state.rgba_write_mask!=mask ||
+                    state.depth_write!=depthwrite || memcmp(state.scissor,k.scissor,sizeof k.scissor))
+                    fail("executor draw-key mapping");
+            }
+    ModernDraw key={.state=BGFX_STATE_DEPTH_TEST_ALWAYS,.texture=7,
+        .sampler=BGFX_SAMPLER_POINT|BGFX_SAMPLER_U_CLAMP,
+        .colorSource=2,.alphaSource=1,.dropAlpha0=1,.scissor={0,0,640,480}};
+    XboxNvState state={0};
+    if (!xbox_ModernState(&key,&state) || state.color!=XBOX_NV_MODULATE ||
+        state.alpha!=XBOX_NV_TEXTURE || !state.clamp_u || state.clamp_v ||
+        state.linear_filter || !state.alpha_test)
+        fail("executor texture-key mapping");
+    XboxNvState old=state;
+    key.sampler=BGFX_SAMPLER_U_MIRROR;
+    if (xbox_ModernState(&key,&state) || memcmp(&state,&old,sizeof state))
+        fail("unsupported state must fail without mutation");
+}
+
 int main(void)
 {
     xbox_nv_receipt[0] = 0x52534e56; // RSNV, real guest entry
+    verify_draw_key();
     if (!xbox_NvInit() || !xbox_NvBegin(0xff000000))
         fail("real NV2A begin");
     D3DTLVERTEX v[3];

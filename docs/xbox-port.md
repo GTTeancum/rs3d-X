@@ -123,3 +123,10 @@ blit and executor source units compile as native Xbox i386 objects.
 The title's texture conversion, render-state adapter, fog, clipping and
 full submission route remain to be integrated and verified. A full
 title link, normal launch and mission are not yet established.
+
+The Xbox draw-key decoder uses the existing executor's exact BGFX state
+fields, with explicit refusal of unsupported sampler, depth, blend or
+enhanced-rendering states. The revised stock-memory Xemu fixture passed
+864 combinations of depth, blend, cull, color mask and depth write, plus
+texture-key and refusal checks, followed by the same native pixel receipt.
+Fog and clip-space conversion are not yet integrated.
