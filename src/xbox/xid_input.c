@@ -177,6 +177,28 @@ bool xbox_XidState(unsigned i,GsysJoystickState *out)
     memset(out,0,sizeof *out);for(unsigned k=0;k<4;++k)out->pov[k]=-1;
     Slot *s=indexed(i);if(!s)return false;
     uint8_t b[20];
+#if !defined(RS3D_XID_NO_WAIT)
+    // A slow frame may exceed the previous packet's lease. Poll has
+    // submitted an actual USB transfer; allow its interrupt completion,
+    // but never return stale bytes or change devices under this read.
+    const uint32_t lease=s->id.uid;
+    const DWORD start=GetTickCount();
+    for(unsigned retry=0;retry<9;++retry){
+        if(!running||indexed(i)!=s||s->id.uid!=lease)return false;
+        for(unsigned n=0;n<3;++n){
+            LONG before=InterlockedCompareExchange(&s->seq,0,0);
+            if(before&1)continue;
+            bool valid=s->valid;DWORD tick=s->received;memcpy(b,s->bytes,20);
+            LONG after=InterlockedCompareExchange(&s->seq,0,0);
+            if(before!=after||(after&1))continue;
+            if(valid&&(DWORD)(GetTickCount()-tick)<=250)
+                return xbox_XidDecode(b,20,out);
+            break;
+        }
+        if(retry==8||(DWORD)(GetTickCount()-start)>=8)break;
+        Sleep(1);
+    }
+#else
     for(unsigned n=0;n<3;++n){
         LONG before=InterlockedCompareExchange(&s->seq,0,0);
         if(before&1)continue;
@@ -184,6 +206,7 @@ bool xbox_XidState(unsigned i,GsysJoystickState *out)
         LONG after=InterlockedCompareExchange(&s->seq,0,0);
         if(before==after&&!(after&1))return valid&&(DWORD)(GetTickCount()-tick)<=250&&xbox_XidDecode(b,20,out);
     }
+#endif
     return false;
 }
 #endif

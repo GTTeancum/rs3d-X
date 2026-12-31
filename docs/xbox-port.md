@@ -511,3 +511,18 @@ The Xemu guest clock between frames 120 and 510 advanced 37.321 seconds
 (approximately 10.45 loop frames/guest second); performance remains
 an active optimization target rather than a release-ready claim.
 
+
+### Fresh native controller report after a slow frame
+
+The emulated Controller S was independently tested with eight real
+350 ms frame gaps, beyond the existing 250 ms receipt lease. The
+baseline correctly refused all eight immediate reads, but the actual
+pending USB completions arrived in 2 guest ms each. The corrected
+native read permits at most eight 1 ms waits for a genuine completed
+packet from the same device generation, with no stale bytes or
+synthetic fallback. The corresponding guest fixture accepted all eight
+on the first call (longest call 4 guest ms, aggregate 25 ms); every
+receipt was neutral, and shutdown still refused reads.
+Build the fixture with `RS3D_XID_NO_WAIT=1` for the original immediate
+read baseline. The next full title build will exercise this correction
+alongside the original input and flight control.
