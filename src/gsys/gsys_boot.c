@@ -10,6 +10,11 @@
 #include <windows.h>
 #ifdef NXDK
 #include "xbox/win32_compat.h"
+#include "xbox/app_platform.h"
+#include <xboxkrnl/xboxkrnl.h>
+#include <stdlib.h>
+// The desktop descriptor has no native use; retain its original moved span.
+typedef struct { u8 unused[0x28]; } WNDCLASSA;
 #endif
 
 RE_VAR(0x00796620, HINSTANCE, g_hInstance);
@@ -67,6 +72,9 @@ RE_FUNC(0x00576880, void,  __fastcall, glide_EnumerateDevices, (VideoDeviceList*
 RE_FUNC(0x0057B8C0, void,  __fastcall, d3d_EnumerateDevices, (VideoDeviceList* list));
 RE_FUNC(0x005887D0, u32,   __stdcall, gsys_CreateThread, (u16 slots, u32 stack, u8 priority, void* proc));
 RE_FUNC(0x005889E0, u8,    __stdcall, gsys_StartThread, (u32 id));
+#ifdef NXDK
+RE_FUNC(0x00588A70, u8,    __stdcall, gsys_DeleteThread, (u32 id));
+#endif
 RE_FUNC(0x00593D7B, void,  __cdecl, sndQuitEx, ());
 RE_FUNC(0x0056EED0, void,  __cdecl, hal_FreeAll, ());
 RE_FUNC(0x005846C0, u8,    __cdecl, gsys_FreeTempMemory, ());
@@ -88,6 +96,12 @@ typedef UINT (__stdcall *TimeKillEventFn)(UINT);
 // 00587880: register "HALClass" and create the full-screen popup window.
 u8 __fastcall gsys_CreateMainWindow(const char* title)
 {
+#ifdef NXDK
+    re_Log("Opening Xbox fullscreen application context: %s", title);
+    g_hMainWnd = xbox_AppOpen();
+    if (!g_hMainWnd)
+        return 0;
+#else
     WNDCLASSA* wc = &g_MainWndClass;
     wc->style = 0;
     wc->lpfnWndProc = ((WNDPROC)(RE_CODE(0x00587670)));
@@ -122,6 +136,7 @@ u8 __fastcall gsys_CreateMainWindow(const char* title)
                                  g_hInstance, NULL);
     if (g_hMainWnd == NULL)
         return 0;
+#endif
     gsys_Nop();
     return 1;
 }
@@ -155,10 +170,14 @@ RE_HOOK(0x005879D0, gsys_LogFileWrite);
 // 00587a10: text + newline to the log window and file.
 void __fastcall gsys_LogLine(const char* text)
 {
+#ifdef NXDK
+    re_Log("%s", text);
+#else
     if (g_LogWindowEnabled != 0) {
         LogWin_Print(g_LogWindowId, text);
         LogWin_Print(g_LogWindowId, STR(RE_ADDR(0x0063E33C)));
     }
+#endif
     gsys_LogFileWrite(text);
     gsys_LogFileWrite(STR(RE_ADDR(0x0063E33C)));
 }
@@ -171,8 +190,12 @@ void __cdecl gsys_LogPrintf(const char* fmt, ...)
     va_start(ap, fmt);
     CRT_vsprintf(g_LogPrintfBuf, fmt, ap);
     va_end(ap);
+#ifdef NXDK
+    re_Log("%s", g_LogPrintfBuf);
+#else
     if (g_LogWindowEnabled != 0)
         LogWin_Print(g_LogWindowId, g_LogPrintfBuf);
+#endif
     gsys_LogFileWrite(g_LogPrintfBuf);
 }
 RE_HOOK(0x00587A50, gsys_LogPrintf);
@@ -205,6 +228,14 @@ RE_HOOK(0x00587AC0, gsys_CalibrateTimerCb);
 // 00587b10: 20 x 50 ms RDTSC samples -> MHz (rounded by 5).
 u32 __cdecl gsys_MeasureCpuMHz()
 {
+#ifdef NXDK
+    // Native provider performs the same twenty samples against the real
+    // kernel clock instead of assuming a desktop timer fired exactly on time.
+    double mhz = 0.0;
+    u32 rounded = xbox_CalibrateCpuMHz(&mhz);
+    g_CpuCycleAccum = (f32)(mhz * 50000.0);
+    return rounded;
+#else
     if (IAT_timeBeginPeriod(1) != 0)
         CRT_assertfail("timeBeginPeriod(1)==TIMERR_NOERROR", "boot.c", 0x148);
     ev_handle = CreateEventA(NULL, 0, 0, NULL);
@@ -223,12 +254,30 @@ u32 __cdecl gsys_MeasureCpuMHz()
     IAT_timeEndPeriod(1);
     g_CpuCycleAccum = g_CpuCycleAccum * 4.9999999e-05f;
     return (u32)((s32)(g_CpuCycleAccum * 0.2f) * 5);
+#endif
 }
 RE_HOOK(0x00587B10, gsys_MeasureCpuMHz);
 
 // 00587c20: OS version and CPU type. Returns 0 on a platform id 0 (Win32s).
 u8 __cdecl gsys_DetectSystem()
 {
+#ifdef NXDK
+    // Use the title's NT-compatible service category, but the actual Xbox
+    // kernel version and system description, not a fabricated Windows version.
+    g_OsType = 2;
+    g_OsMajorVersion = XboxKrnlVersion.Major;
+    g_OsMinorVersion = XboxKrnlVersion.Minor;
+    g_OsBuild = XboxKrnlVersion.Build;
+    SYSTEM_INFO si = {0};
+    GetSystemInfo(&si);
+    g_AllocGranularity = si.dwAllocationGranularity;
+    g_PageSize = si.dwPageSize;
+    g_ProcessorMask = (u32)si.dwActiveProcessorMask;
+    g_NumProcessors = si.dwNumberOfProcessors;
+    g_CpuType = 2; // Original Xbox Intel Pentium III-class processor.
+    g_CpuMHz = (u16)gsys_MeasureCpuMHz();
+    return g_CpuMHz != 0;
+#else
     OSVERSIONINFOA os;
     memset(&os, 0, sizeof(os));
     os.dwOSVersionInfoSize = 0x94;
@@ -261,6 +310,7 @@ u8 __cdecl gsys_DetectSystem()
         g_CpuMHz = (u16)gsys_MeasureCpuMHz();
     }
     return 1;
+#endif
 }
 RE_HOOK(0x00587C20, gsys_DetectSystem);
 
@@ -282,8 +332,17 @@ u32 __stdcall gsys_AppThreadProc(GsysThread* self)
     gsys_SetFpuControl();
     hal_DebugFontInit(self->id);
     gsys_SetErrorToLog(1);
+#ifdef NXDK
+    // The original title procedure is void. If it returns instead of taking
+    // gsys_QuitApp, signal the real lifecycle events before exiting normally.
+    g_AppDesc->appMain(self);
+    if (!xbox_AppRequestQuit(g_hMainWnd) || !SetEvent(hal_done_event))
+        abort();
+    return 0;
+#else
     typedef u32 (__stdcall *AppMainRet)(GsysThread*);
     return ((AppMainRet)(g_AppDesc->appMain))(self);   // returns the app's result
+#endif
 }
 RE_HOOK(0x00587D80, gsys_AppThreadProc);
 
@@ -291,6 +350,11 @@ RE_HOOK(0x00587D80, gsys_AppThreadProc);
 void __stdcall gsys_AppTimerCb(u32 id, u32 msg, u32 user, u32 dw1, u32 dw2)
 {
     (void)id; (void)msg; (void)user; (void)dw1; (void)dw2;
+#ifdef NXDK
+    // The shipping title's optional app timer is unset. Do not spoof it.
+    re_Log("Unsupported optional GSYS application timer callback");
+    abort();
+#else
     if (WaitForSingleObject(hal_quit_event, 0) == 0) {
         CloseHandle(g_hAppTimerSem);
         IAT_timeKillEvent(g_AppTimerId);
@@ -301,6 +365,7 @@ void __stdcall gsys_AppTimerCb(u32 id, u32 msg, u32 user, u32 dw1, u32 dw2)
     WaitForSingleObject(g_hAppTimerSem, 0xffffffff);
     g_AppDesc->timerFn();
     ReleaseSemaphore(g_hAppTimerSem, 1, NULL);
+#endif
 }
 RE_HOOK(0x00587EC0, gsys_AppTimerCb);
 
@@ -309,12 +374,17 @@ void __cdecl gsys_StartAppThreads()
 {
     g_AppActive = 1;
     if (g_AppDesc->timerFn != NULL) {
+#ifdef NXDK
+        re_Log("Unsupported optional GSYS application timer");
+        abort();
+#else
         hal_timerdone_event = CreateEventA(NULL, 1, 0, NULL);
         if (hal_timerdone_event == NULL)
             CRT_assertfail("hal_timerdone_event!=NULL", "boot.c", 0x1fe);
         g_hAppTimerSem = CreateSemaphoreA(NULL, 1, 1, NULL);
         IAT_timeBeginPeriod(g_AppDesc->timerPeriodMs);
         g_AppTimerId = IAT_timeSetEvent(g_AppDesc->timerPeriodMs, 0, ((void*)(RE_CODE(0x00587EC0))), 0, 1);
+#endif
     }
     if (g_AppDesc->appMain != NULL) {
         hal_quit_event = CreateEventA(NULL, 1, 0, NULL);
@@ -324,7 +394,12 @@ void __cdecl gsys_StartAppThreads()
         if (hal_done_event == NULL)
             CRT_assertfail("hal_done_event!=NULL", "boot.c", 0x20b);
         g_AppThreadId = gsys_CreateThread(8, 0x2000, 0xa, ((void*)(RE_CODE(0x00587D80))));
+#ifdef NXDK
+        if (!g_AppThreadId || !gsys_StartThread(g_AppThreadId))
+            abort();
+#else
         gsys_StartThread(g_AppThreadId);
+#endif
     }
 }
 RE_HOOK(0x00587DB0, gsys_StartAppThreads);
@@ -343,7 +418,15 @@ void __cdecl gsys_StopAppThreads()
     }
     if (!SetEvent(hal_quit_event))
         CRT_assertfail("SetEvent(hal_quit_event)", "boot.c", 0x221);
+#ifdef NXDK
+    if (WaitForMultipleObjects(count & 0xffff, handles, TRUE, 0xffffffff) != WAIT_OBJECT_0 ||
+        !gsys_DeleteThread(g_AppThreadId)) {
+        re_Log("Xbox GSYS application thread did not join");
+        abort();
+    }
+#else
     WaitForMultipleObjects(count & 0xffff, handles, TRUE, 0xffffffff);
+#endif
     CloseHandle(hal_done_event);
     CloseHandle(hal_quit_event);
     if (g_AppDesc->timerFn != NULL)

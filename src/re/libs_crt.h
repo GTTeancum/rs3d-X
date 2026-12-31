@@ -4,7 +4,17 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#ifdef __i386__
+#if defined(NXDK) && defined(__i386__)
+// The native clang/COFF ABI uses 64-bit C long double and rejects GCC's
+// x87 scratch-stack constraints. The Xbox assembly provider returns the
+// original full x87 register value directly, keeping the CRT FPU behavior.
+extern double __cdecl re_cos(double);
+extern double __cdecl re_sin(double);
+extern double __cdecl re_sqrt(double);
+extern double __cdecl re_fmod(double, double);
+extern double __cdecl re_fabs(double);
+extern double __cdecl re_ceil(double);
+#elif defined(__i386__)
 // 0059e094, 0059e334 (cos, sin): the x87 instruction on the double argument, result left in st(0) with 64 bits of
 // mantissa; 0x27f is the control word they run under. Arguments of 2^63 and more are reduced by pi * 2^62 first.
 static inline uint16_t re_SetCw(uint16_t cw)
@@ -238,7 +248,12 @@ KEEP void* __cdecl re_bsearch(const void* key, const void* base, uint32_t num, u
 // of 0xfd behind every block. The game reads uninitialised memory in places, so the patterns are kept. The guard bytes
 // are not checked on free (the original reports a damaged block in a message box).
 #define RE_GUARD 4
-#ifdef __APPLE__
+#if defined(NXDK)
+// The pinned PDCLib allocator exposes Doug Lea's usable-size function.
+// Its rounded allocation size has the same guard/padding issue as Linux.
+extern size_t dlmalloc_usable_size(void*);
+#define _msize dlmalloc_usable_size
+#elif defined(__APPLE__)
 #include <malloc/malloc.h>
 #define _msize malloc_size
 #elif !defined(_WIN32)
@@ -252,7 +267,7 @@ KEEP void* __cdecl re_malloc(uint32_t size)
     uint8_t* p = malloc(size + RE_GUARD);
     if (p) {
         memset(p, 0xcd, size);
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(NXDK)
         memset(p + size, 0xcd, _msize(p) - size);
 #endif
         memset(p + size, 0xfd, RE_GUARD);
@@ -279,7 +294,7 @@ KEEP void* __cdecl re_realloc(void* p, uint32_t size)
     if (size > 0xffffffe0u - 0x24)
         return NULL;
     uint32_t old = (uint32_t)_msize(p);
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(NXDK)
     while (old > RE_GUARD && ((uint8_t*)p)[old - 1] != 0xfd)
         old--;                      // what re_malloc left behind the guard bytes
 #endif
@@ -288,7 +303,7 @@ KEEP void* __cdecl re_realloc(void* p, uint32_t size)
     if (q) {
         if (size > old)
             memset(q + old, 0xcd, size - old);
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(NXDK)
         memset(q + size, 0xcd, _msize(q) - size);
 #endif
         memset(q + size, 0xfd, RE_GUARD);

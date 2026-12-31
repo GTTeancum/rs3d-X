@@ -5,6 +5,7 @@
 // counted in PIT ticks (1193180 Hz), 0x4dae per 16 ms tick. See decomp/docs/insane_core.md section 3.
 
 #include <setjmp.h>
+#include <stdarg.h>
 #include <windows.h>
 
 #include "re/hook.h"

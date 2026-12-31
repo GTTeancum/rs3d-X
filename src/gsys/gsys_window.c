@@ -8,6 +8,10 @@
 #endif
 
 #include <windows.h>
+#ifdef NXDK
+#include "xbox/app_platform.h"
+#include <stdlib.h>
+#endif
 
 RE_VAR(0x00796620, HINSTANCE, g_hInstance);
 RE_VAR(0x00796624, char *, g_CmdLine);
@@ -71,6 +75,19 @@ void __fastcall gsys_QueueKeyChar(u32 ch, u16 scan, u8 released);   // gsys/gsys
 // 00587670: window procedure of the main window ("HALClass").
 // Everything except key messages, (de)activation and a few system commands goes
 // to DefWindowProc. Messages are ignored until WinMain's message loop is running.
+#ifdef NXDK
+// Console messages are delivered by the native input/lifecycle provider,
+// not a desktop window manager. Preserve the address for the supported
+// destroy event; any unexpected desktop message remains an explicit stop.
+intptr_t __stdcall gsys_MainWndProc(HWND hwnd, u32 msg, uintptr_t wParam, intptr_t lParam)
+{
+    (void)wParam; (void)lParam;
+    if (msg == 2 && xbox_AppRequestQuit(hwnd))
+        return 0;
+    re_Log("Unsupported Xbox desktop window message %#x", msg);
+    abort();
+}
+#else
 LRESULT __stdcall gsys_MainWndProc(HWND hwnd, u32 msg, WPARAM wParam, LPARAM lParam)
 {
     switch (msg) {
@@ -145,6 +162,7 @@ LRESULT __stdcall gsys_MainWndProc(HWND hwnd, u32 msg, WPARAM wParam, LPARAM lPa
     }
     return DefWindowProcA(hwnd, msg, wParam, lParam);
 }
+#endif
 RE_HOOK(0x00587670, gsys_MainWndProc);
 
 // 00588200: entry point called by the CRT startup. Brings up GSYS (memory, threads,
@@ -154,10 +172,15 @@ RE_HOOK(0x00587670, gsys_MainWndProc);
 // DirectDraw failure does not call sndQuit).
 s32 __stdcall App_WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* cmdLine, s32 nShowCmd)
 {
+#ifndef NXDK
     MSG msg;
+    msg.wParam = 0;
+#else
+    (void)hPrevInstance;
+    (void)nShowCmd;
+#endif
     char appName[512];
     char buf[640];
-    msg.wParam = 0;
 
     g_hInstance = hInstance;
     g_CmdLine = cmdLine;
@@ -166,9 +189,11 @@ s32 __stdcall App_WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* cm
     g_halDriverType = 0xff;
     g_MessageLoopRunning = 0;
     g_LogWindowEnabled = 0;
+#ifndef NXDK
     CRT_sprintf(buf, "%s_ENABLE_LOG", appName);
     if (CRT_getenv(buf) != NULL && LogWin_RegisterClass())
         g_LogWindowEnabled = 1;
+#endif
 
     if (!gsys_CreateMainWindow(appName))
         return 0;
@@ -180,8 +205,10 @@ s32 __stdcall App_WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* cm
         g_LogFileEnabled = 1;
         CRT_sprintf(buf, "%s.LOG", appName);
         gsys_OpenLogFile(buf);
+#ifndef NXDK
         if (g_LogWindowEnabled)
             g_LogWindowId = LogWin_Create("Main log", 0, 0, 0x50, 0x1e, 0x78, 200, 1);
+#endif
     }
 
     gsys_LogLine("HAL/GSYS - Windows95/98 0.342 - Fri Nov 13 12:19:41 1998\n");
@@ -199,8 +226,20 @@ s32 __stdcall App_WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* cm
         os = "95";
     else
         os = (g_OsType == 1) ? "98" : "NT";
+#ifdef NXDK
+    (void)os;
+    gsys_LogPrintf("System information:\nXbox kernel %d.%d Build %d\n%d processor(s) (%s,%dMhz)\n\n",
+                   g_OsMajorVersion, g_OsMinorVersion, g_OsBuild, g_NumProcessors, cpu, (u32)g_CpuMHz);
+    if (!g_CpuMHz) {
+        gsys_FatalError("Could not calibrate Xbox CPU clock.");
+        xbox_AppClose(g_hMainWnd);
+        g_hMainWnd = NULL;
+        return 1;
+    }
+#else
     gsys_LogPrintf("System information:\nWindows %s Version %d.%d Build %d\n%d processor(s) (%s,%dMhz)\n\n",
                    os, g_OsMajorVersion, g_OsMinorVersion, g_OsBuild, g_NumProcessors, cpu, (u32)g_CpuMHz);
+#endif
 
     g_AppDesc = ParseCommandLine_GetAppDescriptor(g_CmdLine);
     if (g_AppDesc->preInit != NULL) {
@@ -295,10 +334,21 @@ s32 __stdcall App_WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* cm
                                     gsys_LogLine("HAL initialized.");
                                     gsys_StartAppThreads();
                                     g_MessageLoopRunning = 1;
+#ifdef NXDK
+                                    if (!xbox_AppWaitForQuit(g_hMainWnd))
+                                        gsys_FatalError("Xbox application wait failed.");
+                                    // Same deactivation work as the original WM_DESTROY.
+                                    gsys_Nop();
+                                    hal_RenderLock();
+                                    g_AppWasDeactivated = 1;
+                                    g_AppActive = 0;
+                                    hal_RenderUnlock();
+#else
                                     while (GetMessageA(&msg, NULL, 0, 0)) {
                                         TranslateMessage(&msg);
                                         DispatchMessageA(&msg);
                                     }
+#endif
                                     gsys_StopAppThreads();
                                     hal_Shutdown();
                                     ddraw_Shutdown();
@@ -317,8 +367,15 @@ s32 __stdcall App_WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* cm
         }
     }
 
+#ifdef NXDK
+    if (!xbox_AppClose(g_hMainWnd))
+        return 1;
+    g_hMainWnd = NULL;
+    return 0;
+#else
     if (g_LogWindowEnabled)
         LogWin_DestroyAll();
     return (s32)msg.wParam;
+#endif
 }
 RE_HOOK(0x00588200, App_WinMain);

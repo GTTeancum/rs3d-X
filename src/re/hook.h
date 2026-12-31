@@ -177,7 +177,12 @@ extern unsigned char re_image[] __asm__("re_image");
 
 // The function that the original calls through its import slot at `addr`. `type` is its function pointer type, `bytes` the size of
 // its parameters (__stdcall). The name of its own keeps out of the way of windows.h.
-#if defined(_WIN32) && !defined(_WIN64)
+#if defined(NXDK)
+// The original IAT expects stdcall. NXDK also provides cdecl APIs.
+// Route each used import through an explicit, convention-correct binding;
+// a missing target binding is a link error, not a guessed ABI/success.
+#define RE_IMPORT_SYMBOL(symbol, bytes) "_rs3d_xbox_import_" #symbol "@" #bytes
+#elif defined(_WIN32) && !defined(_WIN64)
 #define RE_IMPORT_SYMBOL(symbol, bytes) "_" #symbol "@" #bytes
 #elif defined(__APPLE__)
 #define RE_IMPORT_SYMBOL(symbol, bytes) "_" #symbol

@@ -40,9 +40,29 @@ interfaces needed on the target.
   verified deletion of a suspended record without entering its procedure,
   actual running worker entry and semaphore wake, successful join, and
   exact recovery of the 64 KiB synthetic allocation budget.
-- Current compile inventory: 24 of 29 GSYS/HAL C units compile to i386 COFF
-  with 298 address aliases (standalone, no SDL3). Remaining failures are in
-  desktop command-line, system/window initialization and log UI boundaries.
+- Native fullscreen application lifetime now owns a real Xbox display and
+  quit event; the original startup consumes the actual XBE path and actual
+  kernel/system information. NXDK CRT main calls the standalone WinMain
+  rather than manually entering a later game function. The desktop GDI
+  debug window is excluded only on Xbox (no image-layout pointer references);
+  native logging uses the debug channel and writable E: log.
+- The native application diagnostic confirmed real XBE path, 730 MHz
+  rounded from twenty clock samples, 640×480×32-bit guest video, two display
+  ownership/quit/release cycles, and 32 ms elapsed via the original
+  stdcall timeGetTime import after a 30 ms wait. No desktop DLL or fabricated
+  HWND is needed for this native lifecycle.
+- The CRT source now compiles using the pinned allocator's actual usable-size
+  API and a native x87 assembly binding preserving ST(0) and the control word.
+  A separate native Xemu fixture passed 903 math comparisons, special cases
+  and a byte-exact ten-byte extended-register return. Other original CRT
+  imports are still unresolved at full title link.
+- Current standalone compile inventory: all 28 non-log-window GSYS/HAL units
+  compile, and the optional desktop GDI log window is deliberately excluded
+  on Xbox. A wider donor-free compile of 210 selected non-audio C units
+  accepted 202, with eight failures (including one include-path mismatch
+  for the already native-linked clock adapter). This is compile coverage,
+  not a title link, renderer or gameplay result. The no-original image
+  relocation assembly also builds as i386 COFF.
 
 With the verified NXDK and LLVM command-line tools on PATH:
 
@@ -51,9 +71,11 @@ bash tests/xbox/check-aliases.sh
 bash tests/xbox/check-global-memory.sh
 bash tests/xbox/build-hal-timer-fixture.sh /path/to/new-timer-output
 bash tests/xbox/build-gsys-thread-fixture.sh /path/to/new-thread-output
+bash tests/xbox/build-app-platform-fixture.sh /path/to/new-app-output
+bash tests/xbox/build-x87-fixture.sh /path/to/new-x87-output
 ```
 
-The two fixture builders only produce private diagnostics. They do not
+The fixture builders only produce private diagnostics. They do not
 run Xemu or include original EXE data. In a normal fresh Xemu launch, the
 diagnostic receipt symbols in their linker maps record the worker results
 from the guest itself. These are component results, not game boot evidence.

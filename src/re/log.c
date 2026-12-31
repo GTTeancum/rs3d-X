@@ -22,8 +22,15 @@ void re_Log(const char* fmt, ...)
     strcat(buf, "\n");
 
     OutputDebugStringA(buf);
-    if (!g_logFile)
+    if (!g_logFile) {
+#ifdef NXDK
+        // The title may be running from read-only D:. Keep a diagnostic
+        // log on the console's writable E: volume.
+        g_logFile = fopen("E:\\rogue_re.log", "a");
+#else
         g_logFile = fopen("rogue_re.log", "a");
+#endif
+    }
     if (g_logFile) {
         fputs(buf, g_logFile);
         fflush(g_logFile);

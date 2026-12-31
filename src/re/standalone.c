@@ -14,6 +14,9 @@
 #endif
 
 #include <windows.h>
+#ifdef NXDK
+#include "xbox/app_platform.h"
+#endif
 
 RE_FUNC(0x00588200, int, __stdcall, App_WinMain, (HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show));
 #if defined(RE_NO_ORIGINAL) && defined(_WIN32)
@@ -35,7 +38,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show)
     if (!re_FindGame())
         return 1;
 #endif
+#ifdef NXDK
+    const char *path = xbox_AppImagePath();
+    re_Log("rogue: native Xbox XBE (%s)", path ? path : "image path unavailable");
+#else
     re_Log("rogue: standalone EXE (pid %lu)", GetCurrentProcessId());
+#endif
 #ifdef RE_ENHANCEMENTS
     // Windows' display scaling: real pixels, so that the resolutions and the full screen are the monitor's own.
     BOOL(WINAPI* setDpiAware)(void) = (void*)GetProcAddress(GetModuleHandleA("user32.dll"), "SetProcessDPIAware");

@@ -1,3 +1,6 @@
+// The original Xbox has no desktop GDI log window. Native call sites use
+// re_Log; the original desktop function addresses remain annotated here.
+#ifndef NXDK
 // gsys/logwin.c: leaf functions of the debug log window (only used when <APP>_ENABLE_LOG
 // is set). Up to 8 windows, each a 256 x 128 character buffer plus view state.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
@@ -345,3 +348,5 @@ LRESULT __stdcall LogWin_WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
     }
 }
 RE_HOOK(0x00589E90, LogWin_WndProc);
+
+#endif

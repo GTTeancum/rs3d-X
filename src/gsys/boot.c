@@ -5,6 +5,9 @@
 
 #include <windows.h>
 #include <string.h>
+#ifdef NXDK
+#include "xbox/app_platform.h"
+#endif
 
 // Scratch copy of the command line; GetAppName returns a pointer into it.
 // Size not yet known (next referenced global is at 0x006DF620).
@@ -24,7 +27,11 @@
 // starts at the buffer start, not at the file name.
 char* __cdecl HAL_GetAppName()
 {
+#ifdef NXDK
+    const char* cmdLine = xbox_AppImagePath();
+#else
     const char* cmdLine = GetCommandLineA();
+#endif
     if (cmdLine == NULL)
         return kDefaultAppName;
 

@@ -6,6 +6,10 @@
 #include "gsys/gsys.h"
 
 #include <windows.h>
+#ifdef NXDK
+#include "xbox/app_platform.h"
+#include <stdlib.h>
+#endif
 
 #define g_ArenaSize          RE_GLOBAL(0x006E03D4, u32)
 #define g_ArenaFree          RE_GLOBAL(0x006E03D8, u32)
@@ -150,7 +154,12 @@ RE_HOOK(0x00587FF0, gsys_IsQuitRequested);
 // 00587640: "Fatal Error" message box owned by the main window.
 void __fastcall gsys_FatalError(const char* msg)
 {
+#ifdef NXDK
+    // Console has no desktop modal window; retain the error and normal unwind.
+    re_Log("Fatal Error: %s", msg);
+#else
     MessageBoxA(g_hMainWnd, msg, "Fatal Error", 0x1010 /* MB_ICONHAND | MB_SYSTEMMODAL */);
+#endif
 }
 RE_HOOK(0x00587640, gsys_FatalError);
 
@@ -161,14 +170,23 @@ void __cdecl gsys_AppThreadDone()
         gsys_AssertFail("SetEvent(hal_done_event)",
                         "boot.c",
                         0x238);
+#ifdef NXDK
+    ExitThread(0);
+#else
     Sleep(INFINITE);
+#endif
 }
 RE_HOOK(0x00588010, gsys_AppThreadDone);
 
 // 00588040: destroys the main window (WM_DESTROY) and waits for quit.
 void __cdecl gsys_QuitApp()
 {
+#ifdef NXDK
+    if (!xbox_AppRequestQuit(g_hMainWnd))
+        abort();
+#else
     SendMessageA(g_hMainWnd, WM_DESTROY, 0, 0);
+#endif
     WaitForSingleObject(hal_quit_event, INFINITE);
     gsys_AppThreadDone();
 }
@@ -251,7 +269,12 @@ RE_HOOK(0x00587A90, gsys_SetFpuControl);
 // 00587950
 void __cdecl gsys_ShowMainWindow()
 {
+#ifdef NXDK
+    if (!xbox_AppShow(g_hMainWnd))
+        abort();
+#else
     ShowWindow(g_hMainWnd, SW_SHOWNORMAL);
     UpdateWindow(g_hMainWnd);
+#endif
 }
 RE_HOOK(0x00587950, gsys_ShowMainWindow);
