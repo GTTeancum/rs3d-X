@@ -18,7 +18,8 @@ interfaces needed on the target.
   opening and reached live Mos Eisley; over 1,440 mission frames and
   successful yaw/pitch steering in both directions were observed. The actual
   pause/Continue menu freezes and resumes the original player simulation.
-  A separate original menu/bridge path entered live Barkhesh (level 1).
+  Separate original menu/bridge paths entered live Barkhesh (level 1)
+  and Kessel (level 8).
   Frame captures are the actual 640x480 Xbox guest framebuffer, not
   host previews.
 - **Rendering:** native NV2A screen-space depth, fog, blend, texture and
@@ -789,3 +790,15 @@ untouched output sentinels. The guest synthetic clip fixture measured
 1,843 ms (reference) versus 793 ms (candidate, about 57% lower interval).
 The original-title flight test is queued; the option is not yet
 enabled by default or claimed as a measured game FPS increase.
+
+R62 independently repeated the original passcode and saved-pilot
+route on a disposable test disk. Eight ordinary right-direction
+bridge inputs produced all eight observed highlights from level 1
+through level 8, without changing memory or forcing selection.
+The original briefing, hangar and intro then reached the active
+Kessel train mission (level index 8). Its player and camera
+advanced through real frame 30 and the actual guest framebuffer
+showed the distinct orange sky and terrain. The guest was shut down
+normally through QMP. Three distinct original missions now have
+verified live player entry; completing a full mission and the
+remaining level set are separate goals.
