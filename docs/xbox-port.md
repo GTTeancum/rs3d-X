@@ -327,3 +327,30 @@ manually entered test routines. Later polling found the original
 frontend title resource load and active Fett_Begin; an interactive
 menu, controller-driven flight and sustained performance are not yet
 verified. Sound remains disabled through the title's original config.
+
+### Actual frontend / player roster reached
+
+The first title-view load originally returned with zero objects because
+the pinned NXDK PDCLib `%s` scanner treats leading whitespace as a
+matching failure. The authentic owner title view has an indented class
+line, and the guest successfully read its header and object count before
+the class conversion returned zero. The native build now compiles a
+narrow, public-domain SDK scanner source-copy correction into the title.
+It leaves the user's SDK checkout unchanged, restores standard leading
+whitespace and suppressed assignment behavior, and does not rewrite
+the authored view. The independent scanf fixture covers those exact
+conversion contracts and existing integer/character conversions.
+
+The ordinary native owner XBE now successfully loaded all three title
+view objects, followed the original scripts into the 122-object
+`rogueLogin_P.slb` player roster, and produced the authentic player
+roster with rendered buttons and text in the stock 640x480 guest.
+No manual entry or host rendering was used. The guest remained in the
+normal application loop. Controller-driven profile creation, menu
+navigation and a playable mission remain unverified.
+
+The front-buffer lock implementation also now mirrors upstream
+`modern_dev.c`: the software front mirror remains authoritative across
+shell locks/uploads and is refreshed only after a GPU flip; back locks
+still read the real back picture. The expanded device fixture checks
+mirror ownership and refresh across a flip.

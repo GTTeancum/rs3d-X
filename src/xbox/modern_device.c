@@ -15,7 +15,7 @@
 enum { W=640,H=480,N=W*H };
 static struct { s16 width,height,top,bottom; u32 bpp; } mode;
 static unsigned front;
-static bool up,locked,locked_back;
+static bool up,locked,locked_back,front_stale;
 static uint8_t *soft,*back_copy,*rgba;
 static XboxNvTexture shell;
 u32 hmap_Init(void);
@@ -67,7 +67,7 @@ u8 modern_SetMode(s16 w,s16 h,u32 bpp,s16 top,s16 bottom,u32 vsync)
         free(soft);free(back_copy);soft=a;back_copy=b;
         for(unsigned i=0;i<2;++i)
             if(!xbox_NvBeginPicture(i,true,0xff000000)||!xbox_NvEndExtra())fatal("mode clear");
-        front=0;
+        front=0;front_stale=false;
     }
     mode.width=w;mode.height=h;mode.top=top;mode.bottom=bottom;mode.bpp=bpp&255;
     g_menuScaleD3D.width=w;g_menuScaleD3D.modeHeight=H;
@@ -107,6 +107,7 @@ void modern_Flip(void)
     if(!up||locked)fatal("flip without available pictures");
     front^=1;
     if(!show(front))fatal("flip");
+    front_stale=true;
 }
 static const XboxNvTexture *resolve(u16 tex,void *context)
 {
@@ -144,7 +145,15 @@ u8 modern_LockFrameBuffer(u8 back,HalFrameBufferInfo *info)
 {
     if(!up||locked||!info)return 0;
     uint8_t *p=back?back_copy:soft;
-    if(!read_picture(back?front^1:front,p))return 0;
+    // Match upstream modern_dev.c: the CPU front mirror stays authoritative
+    // across shell locks/uploads, and is stale only after the GPU flips a
+    // different picture into front. Back locks always read the real back.
+    if (back) {
+        if (!read_picture(front^1,p)) return 0;
+    } else if (front_stale) {
+        if (!read_picture(front,p)) return 0;
+        front_stale=false;
+    }
     locked=true;locked_back=back!=0;
     memset(info,0,sizeof *info);
     info->pixels=p;info->width=mode.width;info->height=mode.height;

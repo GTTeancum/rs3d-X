@@ -47,6 +47,11 @@ make -C "$out/shaders" -j2 "${shaders[@]}"
     { printf '.def @feat.00;\n.scl 3;\n.type 0;\n.endef\n.set @feat.00, 1\n'; cat "$out/re_image.S"; } > "$out/re_image_nxdk.S"
     nxdk-cc -c -x assembler "$out/re_image_nxdk.S" -o "$out/objects/re_image.obj"
     nxdk-cc -c -x assembler-with-cpp src/xbox/legacy_x87.S -o "$out/objects/legacy_x87.obj"
+    # The stock PDCLib %s scanner rejects leading whitespace, contrary to
+    # MSVC/C scanf. Compile a narrowly corrected public-domain source copy
+    # into the title, with the original SDK checkout left untouched.
+    bash tools/xbox/prepare-nxdk-scanf.sh "$out/pdclib_scan.c"
+    nxdk-cc -c -std=gnu17 -O2 "$out/pdclib_scan.c" -o "$out/objects/pdclib_scan.obj"
 )
 # Explicit exclusions are the non-Xbox implementations of the same native
 # interfaces. Keep the original game, software mixer, and legacy source

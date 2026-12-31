@@ -102,8 +102,12 @@ int main(void)
     submit(0xffff0000);
     xbox_device_receipt[2]=lock_color(true,0xf800);
     shell_color(0x07e0);displayed(3,0xff00ff00);
+    require(lock_color(false,0x07e0)==0x07e0,"authoritative CPU mirror");
+    xbox_device_receipt[13]++;
     xbox_device_receipt[4]=lock_color(true,0xf800);
     modern_Flip();displayed(5,0xffff0000);
+    require(lock_color(false,0xf800)==0xf800,"refresh front mirror after flip");
+    xbox_device_receipt[13]++;
     xbox_device_receipt[6]=lock_color(true,0x07e0);
     submit(0xff0000ff);modern_Flip();displayed(7,0xff0000ff);
     xbox_device_receipt[8]=lock_color(true,0xf800);

@@ -145,6 +145,16 @@ s32 __cdecl Fett_RunFrame(u32 flags)
     }
     g_fettLastPit = now;
     FettObject_DrawAll(g_fettScreenBitmap, 0, g_fettFrameTicks, g_fettEditor);
+#ifdef RS3D_BOOT_SILENT
+    // Read-only diagnostic of the original shell's own state, sparse enough
+    // not to change the steady-state frame path.
+    if (g_fettFrameCounter <= 3 || (g_fettFrameCounter % 8192)==0) {
+        InsaneBitmap *bm=g_fettScreenBitmap;
+        re_Log("Fett frame %d ticks %d objects %d dirty %d editor %d bmp %p %d x %d pitch %d",
+               g_fettFrameCounter,g_fettFrameTicks,FettObject_Count(),FettDirty_GetCount(),
+               g_fettEditor,bm,bm?bm->width:0,bm?bm->height:0,bm?bm->pitch:0);
+    }
+#endif
     Fett_DebugOverlay();
     return g_fettQuit;
 }

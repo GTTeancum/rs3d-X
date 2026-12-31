@@ -113,8 +113,20 @@ s32 __cdecl FettView_Load(const char *dir, const char *file, s32 isSubView, s32 
     if (isSubView == 0)
         FettGui_EraseView();
     // header line (not used), then the base view line
-    ((GetsFn)g_fettFile_slots[8])(f, g_lineBuf, 199);
-    ((GetsFn)g_fettFile_slots[8])(f, g_lineBuf, 199);
+    s32 gotHeader=((GetsFn)g_fettFile_slots[8])(f, g_lineBuf, 199);
+#ifdef RS3D_BOOT_SILENT
+    re_Log("View %s header result %d first bytes %02x %02x %02x %02x",file,gotHeader!=0,
+          (u8)g_lineBuf[0],(u8)g_lineBuf[1],(u8)g_lineBuf[2],(u8)g_lineBuf[3]);
+#else
+    (void)gotHeader;
+#endif
+    s32 gotBase=((GetsFn)g_fettFile_slots[8])(f, g_lineBuf, 199);
+#ifdef RS3D_BOOT_SILENT
+    re_Log("View base result %d first bytes %02x %02x %02x %02x",gotBase!=0,
+          (u8)g_lineBuf[0],(u8)g_lineBuf[1],(u8)g_lineBuf[2],(u8)g_lineBuf[3]);
+#else
+    (void)gotBase;
+#endif
     subDir[0] = 0;
     subName[0] = 0;
     Crt_Sscanf(g_lineBuf, "%s %s", subDir, subName);

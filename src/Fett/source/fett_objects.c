@@ -425,17 +425,31 @@ FettObject *__cdecl FettObject_ReadObjList(void *file, void *parseCtx, s32 isSub
     char line[0x100];
     char refName[0x58];
     char className[0x58];
-    s32 count, classIndex = 0;
+    s32 count=0, classIndex = 0;
     FettScrObjVtbl *classVtbl = 0;
     FettObject *obj = 0;
     g_fettReadingObjects = 1;
-    g_fettFile->Gets(file, line, 0x4f);
-    Crt_Sscanf(FettSkipTokens(line, 1), "%d", &count);
+    line[0]=0;
+    void *got=g_fettFile->Gets(file, line, 0x4f);
+    s32 scanned=Crt_Sscanf(FettSkipTokens(line, 1), "%d", &count);
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Fett object list read %d scan %d count %d line [%.30s]",got!=0,scanned,count,line);
+#endif
+    if (!got || scanned!=1 || count<0) {
+        Insane_ErrorPrintf("Invalid object list header.");
+        g_fettReadingObjects=0;
+        return 0;
+    }
     for (s32 i = 0; i < count; i++) {
         g_fettFile->Gets(file, line, 0x4f);
         FettDb_ReadRecordRef(refName, FettSkipTokens(line, 1));
         g_fettFile->Gets(file, line, 0x4f);
-        Crt_Sscanf(line, "%s %d", className, &classIndex);
+        s32 classParsed=Crt_Sscanf(line, "%s %d", className, &classIndex);
+#ifdef RS3D_BOOT_SILENT
+        if(i<4) re_Log("Fett object %d class parse %d index %d first bytes %02x %02x",i,classParsed,classIndex,(u8)line[0],(u8)line[1]);
+#else
+        (void)classParsed;
+#endif
         if (strcmp(className, g_fettClasses[classIndex].menuText) == 0) {
             classVtbl = g_fettClasses[classIndex].vtbl;
         } else {
