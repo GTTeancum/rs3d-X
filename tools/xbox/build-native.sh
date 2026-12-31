@@ -83,6 +83,7 @@ export RS_STATE_CACHE=${RS3D_NV2A_STATE_CACHE:-1}
 export RS_PACKET_BATCH=${RS3D_NV2A_PACKET_BATCH:-1}
 export RS_SHELL_SCRATCH=${RS3D_NV2A_SHARED_SHELL_SCRATCH:-0}
 export RS_FAST_FINITE=${RS3D_FAST_FINITE:-1}
+export RS_INLINE_FINITE_BITS=${RS3D_NV2A_INLINE_FINITE_BITS:-0}
 export RS_DIRECT_STAGE=${RS3D_SUBMIT_DIRECT_STAGE:-1}
 export RS_DETAIL_PROFILE=${RS3D_NV2A_DETAIL_PROFILE:-0}
 export RS_MORTON_UPLOAD=${RS3D_NV2A_MORTON_UPLOAD:-1}
@@ -125,6 +126,7 @@ fi
         if [[ "$RS_PACKET_BATCH" == 1 ]]; then flags+=(-DRS3D_NV2A_PACKET_BATCH=1); fi
         if [[ "$RS_SHELL_SCRATCH" == 1 ]]; then flags+=(-DRS3D_NV2A_SHARED_SHELL_SCRATCH=1); fi
         if [[ "$RS_FAST_FINITE" == 1 ]]; then flags+=(-DRS3D_FAST_FINITE=1); fi
+        if [[ "$RS_INLINE_FINITE_BITS" == 1 ]]; then flags+=(-DRS3D_NV2A_INLINE_FINITE_BITS=1); fi
         if [[ "$RS_DIRECT_STAGE" == 1 ]]; then flags+=(-DRS3D_SUBMIT_DIRECT_STAGE=1); fi
         if [[ "$RS_DETAIL_PROFILE" == 1 ]]; then flags+=(-DRS3D_NV2A_DETAIL_PROFILE=1); fi
         if [[ "$RS_MORTON_UPLOAD" == 1 ]]; then flags+=(-DRS3D_NV2A_MORTON_UPLOAD=1); fi

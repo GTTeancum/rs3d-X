@@ -1092,3 +1092,28 @@ separate cold persistence. The sparse tracing and HUD-only replay
 are test-only, under silent progress/replay flags; ordinary source
 and game controls are unchanged. A dedicated ordinary primary-fire
 exercise is next, separate from any more aggressive steering.
+
+R86 ran the combined native original display-list fixture with
+all four enabled optimizations and the five additional independent
+shell/palette/common-plane/fixed-depth/preflight options explicitly
+enabled. Its entire native pixel/texture/state receipt matched the
+previous full and compact fixtures, and QMP quit normally. A real
+whole-title timing comparison with these additional options is
+separate from that exact combined component proof.
+
+R87 verified the optional alias-safe inline finite-bit classifier
+on the pinned native i386 target: 135,680 classifications and
+50,000 full clip vectors, including 2,390 refusals and 1,920 empty
+outputs, with the exact original output digest. The synthetic
+same-input component intervals were 1,685 and 885 guest ms, not a
+whole-title FPS result. R88 then passed the actual native NV2A
+pixel/depth/scissor/texture/blend/fog fixture with the same expected
+samples and normal QMP exit. The independent host suite compared
+35,655,680 exact binary32 patterns plus full clip output and
+sanitizer controls. Direct COFF analysis explains the candidate:
+the compiler emits actual libc calls for tiny standard bit copies;
+the alias-safe builtin removes 28 of 29 such call sites in the
+native clip unit and six of twelve in NV2A draw, without changing
+the floating-point classification rules. The option
+RS3D_NV2A_INLINE_FINITE_BITS=1 remains default-off until the
+separate matched full-title trial; no physical FPS claim.

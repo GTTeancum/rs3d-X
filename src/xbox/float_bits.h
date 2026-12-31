@@ -13,7 +13,14 @@ static inline bool xbox_Finite32(float f)
 {
 #if defined(RS3D_FAST_FINITE)
     uint32_t bits;
+    // NXDK builds freestanding: the ordinary libc name can emit an actual
+    // call for each four-byte test. Express exactly the same alias-safe bit
+    // copy explicitly; do not substitute a float comparison or type pun.
+#if defined(RS3D_NV2A_INLINE_FINITE_BITS)
+    __builtin_memcpy(&bits,&f,sizeof bits);
+#else
     memcpy(&bits,&f,sizeof bits);
+#endif
     return (bits&0x7f800000u)!=0x7f800000u;
 #else
     return isfinite(f);

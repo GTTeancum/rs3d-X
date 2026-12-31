@@ -18,6 +18,7 @@ batch=""
 if [[ "${RS3D_NV2A_PACKET_BATCH:-0}" == 1 ]]; then batch="-DRS3D_NV2A_PACKET_BATCH=1"; fi
 finite=""
 if [[ "${RS3D_FAST_FINITE:-0}" == 1 ]]; then finite="-DRS3D_FAST_FINITE=1"; fi
+if [[ "${RS3D_NV2A_INLINE_FINITE_BITS:-0}" == 1 ]];then finite+=" -DRS3D_NV2A_INLINE_FINITE_BITS=1";fi
 packed=""
 if [[ "${RS3D_NV2A_PACKED_VERTEX:-0}" == 1 ]]; then packed="-DRS3D_NV2A_PACKED_VERTEX=1"; fi
 cat > "$out/Makefile" <<MAKEFILE
