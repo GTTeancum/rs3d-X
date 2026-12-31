@@ -81,6 +81,7 @@ export RS_STATE_CACHE=${RS3D_NV2A_STATE_CACHE:-1}
 export RS_PACKET_BATCH=${RS3D_NV2A_PACKET_BATCH:-1}
 export RS_FAST_FINITE=${RS3D_FAST_FINITE:-1}
 export RS_DIRECT_STAGE=${RS3D_SUBMIT_DIRECT_STAGE:-0}
+export RS_MORTON_UPLOAD=${RS3D_NV2A_MORTON_UPLOAD:-0}
 export RS_COMPACT_QUEUE=${RS3D_NV2A_COMPACT_QUEUE:-0}
 export RS_FAST_CLAMP=${RS3D_FAST_CLAMP:-1}
 export RS_PACKED_VERTEX=${RS3D_NV2A_PACKED_VERTEX:-1}
@@ -111,6 +112,7 @@ fi
         if [[ "$RS_PACKET_BATCH" == 1 ]]; then flags+=(-DRS3D_NV2A_PACKET_BATCH=1); fi
         if [[ "$RS_FAST_FINITE" == 1 ]]; then flags+=(-DRS3D_FAST_FINITE=1); fi
         if [[ "$RS_DIRECT_STAGE" == 1 ]]; then flags+=(-DRS3D_SUBMIT_DIRECT_STAGE=1); fi
+        if [[ "$RS_MORTON_UPLOAD" == 1 ]]; then flags+=(-DRS3D_NV2A_MORTON_UPLOAD=1); fi
         if [[ "$RS_COMPACT_QUEUE" == 1 ]]; then flags+=(-DRS3D_NV2A_COMPACT_QUEUE=1); fi
         if [[ "$RS_FAST_CLAMP" == 1 ]]; then flags+=(-DRS3D_FAST_CLAMP=1); fi
         if [[ "$RS_PACKED_VERTEX" == 1 ]]; then flags+=(-DRS3D_NV2A_PACKED_VERTEX=1); fi

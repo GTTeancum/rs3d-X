@@ -5,6 +5,9 @@
 #include <xboxkrnl/xboxkrnl.h>
 #include <math.h>
 #include "xbox/float_bits.h"
+#if defined(RS3D_NV2A_MORTON_UPLOAD)
+#include "xbox/morton_upload.h"
+#endif
 #if defined(RS3D_NV2A_ARENA_DMA)
 #include "xbox/vertex_arena_dma.h"
 _Static_assert(PAGE_SIZE==XBOX_ARENA_PAGE,"Xbox DMA page size");
@@ -324,6 +327,10 @@ bool xbox_NvTextureUpdate(XboxNvTexture *t, uint32_t x, uint32_t y,
         source_pitch > UINT32_MAX / height)
         return false;
     finish_gpu();
+#if defined(RS3D_NV2A_MORTON_UPLOAD)
+    // Linear textures and any unqualified descriptor retain their exact path.
+    if(!t->swizzled || !xbox_MortonUpload(t->memory,t->width,t->height,x,y,width,height,rgba,source_pitch))
+#endif
     for (uint32_t row = 0; row < height; ++row) {
         const uint8_t *src = rgba + row * source_pitch;
         for (uint32_t col = 0; col < width; ++col) {

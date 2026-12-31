@@ -884,3 +884,15 @@ from 4,980,736 to 2,359,296 bytes. The removed fields are PC-only
 shader inputs, not original transforms or lighting admission.
 RS3D_NV2A_COMPACT_QUEUE=1 is still default-off pending actual
 whole-title performance/regression evidence.
+
+R74 ran the real native texture lifecycle fixture with optional
+Morton upload cursor and actual guest samples, all passed and
+QMP quit normally. The independent dual update host oracle covered
+2,479 calls (1,994 accepted, 485 refused), 7,665,619 written synthetic
+texels and 304,574,188 destination/guard bytes, including linear and
+unqualified-swizzle fallback and in-place alias cases. Exact output,
+write order and retirement fence counts matched. The option replaces
+repeated bit-by-bit Morton address construction inside actual dirty
+power-of-two texture uploads, not texture ownership or lifetime.
+RS3D_NV2A_MORTON_UPLOAD=1 remains default-off pending the matched
+whole-title run; dirty-upload frequency has not yet been measured.
