@@ -788,8 +788,9 @@ actual pinned library: every result matched exactly. The extended
 with the candidate, including input refusals, exceptional values and
 untouched output sentinels. The guest synthetic clip fixture measured
 1,843 ms (reference) versus 793 ms (candidate, about 57% lower interval).
-The original-title flight test is queued; the option is not yet
-enabled by default or claimed as a measured game FPS increase.
+The original-title regression was subsequently completed (R65, below),
+and the exact-parity path is enabled by default. The component interval
+is not a measured game FPS increase.
 
 R62 independently repeated the original passcode and saved-pilot
 route on a disposable test disk. Eight ordinary right-direction
@@ -802,3 +803,20 @@ showed the distinct orange sky and terrain. The guest was shut down
 normally through QMP. Three distinct original missions now have
 verified live player entry; completing a full mission and the
 remaining level set are separate goals.
+
+
+R65 exercised the fast clamp on the ordinary cold N64 route to Mos
+Eisley: the original briefing and hangar, both directions on each
+flight axis, original Pause, Continue, and further steering after
+resume. The actual stock-64 MiB Xbox guest reported mission frame 342
+with the original camera and player advancing. The exact selected-pilot
+menu workload remained 6,450 draw packets and 13,860 triangles across
+30 flips, without clipping. A nearby dense flight window processed
+80,392 input triangles and 16,313 packets in 3,015 guest ms, submission
+1,728 ms; earlier R45 dense windows had similar but not identical
+workloads. These are emulator timings, not a controlled hardware FPS
+benchmark. The final offscreen framebuffer read stalled in QMP, so
+R65 supplies an actual game-state log but no new image or clean-exit
+receipt. The exact binary32 fixture and successful original-title
+flight control/pause/resume justify enabling the fast clamp default;
+it can still be disabled with RS3D_FAST_CLAMP=0.
