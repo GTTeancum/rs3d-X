@@ -109,6 +109,9 @@ typedef struct ModernDraw {
                               // 0x80: it is terrain, which other terrain does not shadow
     u8  shiny;                // highlights and reflections (ModernOptions.reflections): 1 lit per pixel, 2 metal with its
                               // light painted in
+#if defined(NXDK) && defined(RS3D_NV2A_ORIGINAL_DITHER)
+    u8  original_dither;      // real DLOP_RENDER_MODE switch; occupies an existing key padding byte
+#endif
     f32 up[3];                // shiny: the world's up in view space
     f32 pixel[4];             // clip space: pixel x = x / w * [0] + [1], pixel y = y / w * [2] + [3]
     f32 depth[2];             // clip space: the depth is [0] * (1 - [1] / w); [0] 0: it is z

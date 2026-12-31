@@ -1233,3 +1233,19 @@ flight window at tick 81,286 processed 2,340 screen, 56,058
 inside and 5,667 fallback triangles, not 64,065 fallback tests.
 Its 357 empty triangles are successful clipping, not unsupported
 effects. It does not record coordinates or alter the renderer.
+
+Optional RS3D_NV2A_ORIGINAL_DITHER=1 restores the original D3D6
+render-mode byte dispatch: 0 disables dither, 1–3 enable it,
+4–255 retain the previous state. It carries that bit in the native
+cache key and emits NV097_SET_DITHER_ENABLE. R92's isolated
+native donor-free fixture passed on stock-64-MiB Xemu: eight
+fenced PGRAPH CONTROL_0 readbacks matched the expected bit 22
+with no other bit changes; the five encoded state writes were
+0,1,0,1,0. Before and after presentation, 8,192 endpoint samples,
+4,096 matching paired endpoints and 128 guard samples passed.
+318/2,048 aligned middle-gradient pairs differed across adjacent
+strips (not a same-coordinate crossover or proof of exclusive
+dither causality). This is real device-state and synthetic-pixel
+evidence, not a claim of ordinary title demand or visual parity.
+The option remains off by default. Reproducible fixture source:
+`tests/xbox/original-dither/`.

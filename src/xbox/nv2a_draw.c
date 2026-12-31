@@ -62,6 +62,9 @@ static bool same_pixel_program(const XboxNvState *a,const XboxNvState *b)
 }
 static bool same_raster_state(const XboxNvState *a,const XboxNvState *b)
 {
+#if defined(NXDK) && defined(RS3D_NV2A_ORIGINAL_DITHER)
+    if(a->original_dither!=b->original_dither)return false;
+#endif
     return a->cull==b->cull && a->alpha_test==b->alpha_test &&
            a->depth==b->depth && a->depth_write==b->depth_write &&
            a->rgba_write_mask==b->rgba_write_mask && a->blend==b->blend &&
@@ -436,6 +439,9 @@ static void set_texture(const XboxNvTexture *t, const XboxNvState *s)
 static void set_state(const XboxNvState *s)
 {
     uint32_t *p = pb_begin();
+#if defined(NXDK) && defined(RS3D_NV2A_ORIGINAL_DITHER)
+    p=pb_push1(p,NV097_SET_DITHER_ENABLE,s->original_dither?1u:0u);
+#endif
     p = pb_push1(p, NV097_SET_CULL_FACE_ENABLE, s->cull != XBOX_NV_CULL_OFF);
     p = pb_push1(p, NV097_SET_FRONT_FACE, NV097_SET_FRONT_FACE_V_CCW);
     p = pb_push1(p, NV097_SET_CULL_FACE,

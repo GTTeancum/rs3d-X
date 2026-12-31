@@ -20,6 +20,10 @@ static inline __attribute__((always_inline)) bool decodeState(const ModernDraw *
         return false;
 
     XboxNvState s = {0};
+#if defined(NXDK) && defined(RS3D_NV2A_ORIGINAL_DITHER)
+    if(d->original_dither>1)return false;
+    s.original_dither=d->original_dither!=0;
+#endif
     s.color = (XboxNvColorSource)d->colorSource;
     s.alpha = (XboxNvColorSource)d->alphaSource;
     if (d->texture == UINT16_MAX &&

@@ -30,6 +30,9 @@ typedef struct XboxNvState {
     XboxNvCull cull;
     uint8_t rgba_write_mask; // R=1,G=2,B=4,A=8
     bool depth_write, linear_filter, clamp_u, clamp_v, alpha_test, fog;
+#if defined(NXDK) && defined(RS3D_NV2A_ORIGINAL_DITHER)
+    bool original_dither; // occupies existing pre-fog_argb padding on the Xbox ABI
+#endif
     uint32_t fog_argb;
     uint16_t scissor[4]; // pixel x, y, width, height (nonempty)
 } XboxNvState;

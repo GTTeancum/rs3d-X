@@ -152,6 +152,10 @@ static void EyeMatrix(const HalMatrix* m)
 }
 #endif
 
+#if defined(NXDK) && defined(RS3D_NV2A_ORIGINAL_DITHER)
+// Device-state value, not a per-view enhancement. Unrecognized D3D6 quality bytes leave it alone.
+static u8 s_original_dither;
+#endif
 static struct {
     u8  fixedDepth, linear, fogOn, lighting;
     u8  zTest, zWrite, blend, cull;
@@ -233,6 +237,9 @@ static void MakeKey(ModernDraw* out)
         key.alphaSource = g.alphaSource;
     }
     key.dropAlpha0 = g.alphaTest;
+#if defined(NXDK) && defined(RS3D_NV2A_ORIGINAL_DITHER)
+    key.original_dither=s_original_dither;
+#endif
     key.fog = g.fogOn;
     key.fogColor = g.fogOn ? g.fogColor : 0;
     memcpy(key.scissor, g.viewport, sizeof key.scissor);
@@ -1457,6 +1464,10 @@ static void SetRenderMode(const HalDLRenderMode* cmd)
     }
     g.linear = !(flags & 1);
     g.fogOn = (flags & 4) != 0;
+#if defined(NXDK) && defined(RS3D_NV2A_ORIGINAL_DITHER)
+    // Mirror d3d_exec.c ExecRenderMode: 0 disable, 1..3 enable, >3 no write.
+    if(cmd->dither<=3)s_original_dither=(u8)(cmd->dither!=0);
+#endif
 }
 
 static void SetMaterial(u16 idx)
@@ -1576,6 +1587,9 @@ void modern_SetFogRange(f32 start, f32 density)
 
 void modern_ResetState(void)
 {
+#if defined(NXDK) && defined(RS3D_NV2A_ORIGINAL_DITHER)
+    s_original_dither=0; // new/reset device default; no per-frame or BeginView reset
+#endif
     const u32 color = g.fogColor;
     const f32 start = g.fogStart, end = g.fogEnd;
     memset(&g, 0, sizeof g);
