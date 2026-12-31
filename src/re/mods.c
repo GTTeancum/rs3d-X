@@ -1,6 +1,7 @@
 // RE_ENHANCEMENTS (standalone): data files replaced by mods (see mods.h).
 #if defined(RE_STANDALONE) && defined(RE_ENHANCEMENTS)
 #include <windows.h>
+#include "xbox/path.h"
 #include <stdio.h>
 #include <string.h>
 #include "re/hook.h"

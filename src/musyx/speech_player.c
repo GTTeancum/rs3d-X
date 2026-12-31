@@ -2,6 +2,7 @@
 // that fills a MusyX stream buffer from the 'speech' bank. A 10 ms HAL timer hook (SpeechPlayer_TimerTick)
 // decodes ahead, starts the stream when the decoder has pre-filled it and retires finished slots.
 #include <windows.h>
+#include "xbox/win32_compat.h"
 #include "musyx/lib.h"
 
 #define g_speechNextId      RE_GLOBAL(0x006E1BA0, u32)

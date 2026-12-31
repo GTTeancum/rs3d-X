@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Native 32-bit Xbox standalone build. No game asset or executable is bundled
+# by this script. "none" makes a donor-free link audit, NEVER a playable XBE.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+donor=${1:?usage: build-native.sh ORIGINAL_GOG_EXE_or_none NEW_OUTPUT [RAW_THIRD_PARTY]}
+out=${2:?missing output directory}
+third=${3:-"$root/third_party"}
+: "${NXDK_DIR:?Set NXDK_DIR to the pinned NXDK checkout first}"
+export PATH="$NXDK_DIR/bin:$PATH"
+if [[ "$donor" != none ]]; then
+    donor=$(realpath "$donor")
+    sha=$(sha256sum "$donor" | cut -d' ' -f1)
+    [[ "$sha" == 0764709692e559e9de8ed125b9c59389cda2b594339dca5f47266deb10c2d43c ]] ||
+        { echo "Unsupported owner GOG donor hash: $sha" >&2; exit 1; }
+fi
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+if [[ -e "$out/build-started" ]]; then echo "Use a fresh output directory" >&2; exit 1; fi
+touch "$out/build-started"
+mkdir -p "$out/objects" "$out/logs" "$out/shaders" "$out/third_party"
+for lib in zlib jpeg; do
+    [[ -f "$third/$lib/README" ]] || { echo "Missing pinned $lib source" >&2; exit 1; }
+    cp -a "$third/$lib" "$out/third_party/"
+done
+(cd "$out/third_party/zlib"; patch -p1 -s -i "$root/third_party/patches/zlib-1.0.9-insane.patch")
+(cd "$out/third_party/jpeg"; patch -p1 -s -i "$root/third_party/patches/jpeg-6b-insane.patch")
+# The original game uses gzopen through its Filio service. The Xbox CRT has
+# no fdopen, so gzdopen's unsupported descriptor form must fail.
+python3 - "$out/third_party/zlib/gzio.c" <<'PY'
+import pathlib,sys
+p=pathlib.Path(sys.argv[1]);s=p.read_text()
+a='    s->file = fd < 0 ? (FILE*)g_filio->Open(path, fmode) : (FILE*)fdopen(fd, fmode);'
+assert s.count(a)==1
+p.write_text(s.replace(a,'    s->file = fd < 0 ? (FILE*)g_filio->Open(path, fmode) : NULL;'))
+PY
+cp "$root/src/xbox/"tl_*.cg "$out/shaders/"
+cat > "$out/shaders/Makefile" <<MAKEFILE
+include \$(NXDK_DIR)/Makefile
+MAKEFILE
+mapfile -t shaders < <(find "$out/shaders" -name '*.cg' -printf '%f\n' | sed -E 's/\.(vs|ps)\.cg$/.inl/' | sort)
+make -C "$out/shaders" -j2 "${shaders[@]}"
+(
+    cd "$root"
+    python3 tools/make_image.py "$donor" src "$out/re_image.S"
+    # This generated COFF object contains only data, no SEH handlers.
+    { printf '.def @feat.00;\n.scl 3;\n.type 0;\n.endef\n.set @feat.00, 1\n'; cat "$out/re_image.S"; } > "$out/re_image_nxdk.S"
+    nxdk-cc -c -x assembler "$out/re_image_nxdk.S" -o "$out/objects/re_image.obj"
+    nxdk-cc -c -x assembler-with-cpp src/xbox/legacy_x87.S -o "$out/objects/legacy_x87.obj"
+)
+# Explicit exclusions are the non-Xbox implementations of the same native
+# interfaces. Keep the original game, software mixer, and legacy source
+# so every original address resolves; only supported platform routes run.
+python3 - "$root" <<'PY' >"$out/source-files.txt"
+from pathlib import Path
+import sys
+root=Path(sys.argv[1])
+omit={'src/re/dllmain.c','src/re/embedded.c','src/re/libs64.c',
+      'src/gsys/logwin.c','src/bgfx_glue/modern_dev.c','src/dx_glue/windowed.c'}
+for p in sorted((root/'src').rglob('*.c')):
+    q=p.relative_to(root);s=q.as_posix()
+    if s in omit or s.endswith('.wip.c'):continue
+    if q.parts[1] in {'linux','editor','s30','vr'}:continue
+    if q.parts[1]=='sdl' and s!='src/sdl/registry.c':continue
+    print(s)
+PY
+export RS_ROOT="$root" RS_OUT="$out" RS_THIRD="$out/third_party"
+export RS_GOG=1
+# This optional private test mode uses the title's own SoundCard=FALSE
+# setting and an isolated settings filename; it never plays any game music.
+export RS_SILENT=${RS3D_BOOT_SILENT:-0}
+(
+    cd "$root"
+    xargs -P "${JOBS:-6}" -I{} bash -c '
+        set -e
+        f="$1"; o=${f//\//_}; o=${o%.c}
+        flags=(-std=gnu23 -O2 -fno-strict-aliasing -fwrapv -DRE_STANDALONE -DRE_MODERN_RENDERER -DRE_GOG
+            -Isrc/s30/include -Ithird_party/bgfx/include -Isrc -Itypes -I"$RS_THIRD/zlib" -I"$RS_THIRD/jpeg"
+            -I"$RS_OUT/shaders" -I"$NXDK_DIR/lib/winapi/winmm" -I"$NXDK_DIR/lib/sdl/SDL2/include"
+            -I"$NXDK_DIR/lib/usb/libusbohci/inc" -I"$NXDK_DIR/lib/usb/libusbohci_xbox"
+            -DUSBH_USE_EXTERNAL_CONFIG=\"usbh_config_xbox.h\" -include src/re/prelude.h)
+        if [[ "$RS_SILENT" == 1 ]]; then flags+=(-DRS3D_BOOT_SILENT=1); fi
+        nxdk-cc -c "${flags[@]}" "$f" -o "$RS_OUT/objects/$o.obj" >"$RS_OUT/logs/$o.log" 2>&1 || {
+            echo "Compile failed: $f" >&2; cat "$RS_OUT/logs/$o.log" >&2; exit 1;
+        }
+    ' _ {} <"$out/source-files.txt"
+)
+z=(adler32 crc32 deflate gzio infblock infcodes inffast inflate inftrees infutil trees zutil)
+j=(jcomapi jutils jerror jmemmgr jmemnobs jdapimin jdapistd jdatasrc jdmaster jdinput jdmarker jdhuff jdphuff jdmainct jdcoefct jdpostct jddctmgr jidctfst jidctflt jidctint jdcolor jdsample jquant1 jquant2 jdmerge)
+for lib in zlib jpeg; do
+    if [[ "$lib" == zlib ]]; then arr=("${z[@]}"); else arr=("${j[@]}"); fi
+    for f in "${arr[@]}"; do
+        nxdk-cc -c -std=gnu17 -O2 -w -I"$out/third_party/$lib" "$out/third_party/$lib/$f.c" -o "$out/objects/${lib}_$f.obj"
+    done
+done
+cat > "$out/Makefile" <<MAKEFILE
+XBE_TITLE = Rogue_Squadron
+NXDK_SDL = y
+LDFLAGS += -errorlimit:0 -map:"$out/title.map"
+include \$(NXDK_DIR)/Makefile
+MAKEFILE
+objects=$(printf '%s ' "$out/objects/"*.obj)
+make -C "$out" "OBJS=$objects" main.exe
+if [[ "$donor" == none ]]; then
+    echo "Donor-free native link verified; not a launchable title. No XBE created."
+else
+    make -C "$out" "OBJS=$objects" bin/default.xbe
+    echo "Private native XBE linked from the verified owner EXE; game data supplied separately."
+fi

@@ -78,8 +78,13 @@ static inline LecNode *ListEnd(LecList *l) { return (LecNode *)&l->last; } // ta
 // Default disk-swap callback. Returns nonzero (give up) when the answer is 'f'.
 s32 Bundle_AskInsertDisk(s32 bundleIndex)
 {
+#ifdef NXDK
+    re_Log("Required original bundle disk %d is missing",bundleIndex+1);
+    return 1;
+#else
     game_printf("Please insert Disk %d, (R)etry?", bundleIndex + 1);
     return game_getch() == 'f';
+#endif
 }
 
 // @ 0x0051e6d8  Bundle_Register

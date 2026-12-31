@@ -18,9 +18,13 @@ s32 glide_LoadDll(void);
 // 00576850: is glide2x.dll anywhere on the search path?
 u8 glide_IsDllPresent(void)
 {
+#ifdef NXDK
+    return 0; // no desktop Glide implementation is installed on Xbox
+#else
     char buf[0x200];
     char* filePart;
     return SearchPathA(NULL, "glide2x.dll", NULL, 0x200, buf, &filePart) != 0;
+#endif
 }
 RE_HOOK(0x00576850, glide_IsDllPresent);
 
@@ -246,6 +250,9 @@ static const char* const k_glideExports[121] = {
 
 s32 glide_LoadDll(void)
 {
+#ifdef NXDK
+    return 0;
+#else
     g_glideDll = LoadLibraryA("glide2x.dll");
     if (g_glideDll == NULL)
         return 0;
@@ -256,5 +263,6 @@ s32 glide_LoadDll(void)
             return 0;
     }
     return 1;
+#endif
 }
 RE_HOOK(0x00576BD0, glide_LoadDll);

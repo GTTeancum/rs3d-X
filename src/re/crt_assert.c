@@ -9,6 +9,7 @@
 
 #include <windows.h>
 #include <stdlib.h>
+#include <stdio.h>
 
 // 005a8de0: _CrtMessageWindow(reportType, file, lineText, module, message). Called by
 // _CrtDbgReport with the formatted message; returns 0 ignore, 1 retry (break into debugger).
@@ -19,6 +20,17 @@ int __cdecl re_CrtMessageWindow(int reportType, const char* file, const char* li
     re_Log("CRT %s: %s%s%s%s %s", (unsigned)reportType < 3 ? kType[reportType] : "?", file ? file : "",
         line ? "(" : "", line ? line : "", line ? ")" : "", message ? message : "");
     (void)module;
+#ifdef NXDK
+    re_Log("CRT caller: %08lx",(unsigned long)(uintptr_t)__builtin_return_address(0));
+    if(reportType != 0){
+#ifdef RS3D_BOOT_SILENT
+        for(;;)Sleep(1000);
+#else
+        abort();
+#endif
+    }
+    return 0;
+#else
     void* frames[24];
     USHORT n = RtlCaptureStackBackTrace(1, 24, frames, NULL);
     char buf[24 * (2 * sizeof(void*) + 3) + 1];
@@ -33,6 +45,7 @@ int __cdecl re_CrtMessageWindow(int reportType, const char* file, const char* li
         ExitProcess(3);
     }
     return 0;
+#endif
 }
 RE_HOOK(0x005A8DE0, re_CrtMessageWindow);
 
@@ -42,6 +55,14 @@ RE_HOOK(0x005A8DE0, re_CrtMessageWindow);
 void __cdecl re_AssertFail(const char* expr, const char* file, int line)
 {
     re_Log("ASSERT: %s(%d): %s", file ? file : "?", line, expr ? expr : "?");
+#ifdef NXDK
+    re_Log("ASSERT caller: %08lx",(unsigned long)(uintptr_t)__builtin_return_address(0));
+#ifdef RS3D_BOOT_SILENT
+    for(;;)Sleep(1000);
+#else
+    abort();
+#endif
+#else
     void* frames[24];
     USHORT n = RtlCaptureStackBackTrace(1, 24, frames, NULL);
     char buf[24 * (2 * sizeof(void*) + 3) + 1];
@@ -51,5 +72,6 @@ void __cdecl re_AssertFail(const char* expr, const char* file, int line)
     buf[len] = 0;
     re_Log("ASSERT callers:%s", buf);
     ExitProcess(3);
+#endif
 }
 RE_HOOK(0x0059DCF0, re_AssertFail);

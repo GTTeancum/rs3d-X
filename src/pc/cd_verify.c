@@ -4,6 +4,7 @@
 #include "gsys/base.h"
 
 #include <windows.h>
+#include "xbox/path.h"
 #include "xbox/win32_compat.h"
 #include <string.h>
 

@@ -40,6 +40,15 @@
 
 RE_VAR(0x00796628, void *, g_hMainWnd);
 RE_VAR_DEF(0x00796628, 0x4, void *, g_hMainWnd);
+#ifdef NXDK
+// Desktop scripted keyboard/mouse replay is intentionally unavailable on
+// the console. Ordinary Xbox input must come through the native provider.
+bool re_ReplayActive(void){return false;}
+void ReplayStart(void){
+    if(getenv("RE_INPUT")){re_Log("Desktop replay is unavailable on Xbox");abort();}
+}
+void re_ReplayOverlay(GsysKeyboardState *kb,GsysMouseState *mouse){(void)kb;(void)mouse;}
+#else
 // DirectInput overlay: written by the replay thread, read by gsys_PollInput (single bytes: no lock).
 static volatile u8 g_keyDown[256];
 static volatile u8 g_mouseButtons;
@@ -401,3 +410,5 @@ void re_ReplayOverlay(GsysKeyboardState* kb, GsysMouseState* mouse)
         mouse->valid = 1;
     }
 }
+
+#endif // NXDK no desktop replay

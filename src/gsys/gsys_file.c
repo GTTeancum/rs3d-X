@@ -7,6 +7,7 @@
 #include "gsys/gsys.h"
 
 #include <windows.h>
+#include "xbox/path.h"
 #include <string.h>
 
 #define g_FileError          RE_GLOBAL(0x006E03E8, u32)

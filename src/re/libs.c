@@ -89,7 +89,11 @@ RE_LIB(0x005A2560, printf)
 RE_LIB(0x005A2600, _splitpath)
 
 // ---- files, process ----
+#ifdef NXDK
+RE_LIB(0x0059EBF0, xbox_fopen)
+#else
 RE_LIB(0x0059EBF0, CRT(fopen))
+#endif
 RE_LIB(0x0059E9A0, fclose)
 RE_LIB(0x005A14C0, ADDR32(fread))
 RE_LIB(0x0059E740, ADDR32(fwrite))
@@ -98,9 +102,15 @@ RE_LIB(0x005A1320, ADDR32(fseek))
 RE_LIB(0x005A2FB0, fflush)
 RE_LIB(0x005A34D0, fprintf)
 RE_LIB(0x005A1E40, _filelength)
+#ifdef NXDK
+RE_LIB(0x005A1DA0, xbox_remove)
+RE_LIB(0x005A3350, xbox_rename)
+RE_LIB(0x005A1DF0, xbox_mkdir)
+#else
 RE_LIB(0x005A1DA0, CRT(remove))
 RE_LIB(0x005A3350, CRT(rename))
 RE_LIB(0x005A1DF0, _mkdir)
+#endif
 RE_LIB(0x005A3260, _getdrive)
 RE_LIB(0x005A32C0, _chdrive)
 RE_LIB(0x005A4600, _getcwd)

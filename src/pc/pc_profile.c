@@ -13,6 +13,11 @@
 #include "Libs/insane/source/clami/script.h"
 
 #include <string.h>
+#ifdef NXDK
+#include <stdio.h>
+#include <windows.h>
+#include "xbox/storage.h"
+#endif
 
 // ---- game CRT / helpers ------------------------------------------------
 typedef struct GameFile GameFile;
@@ -133,10 +138,17 @@ RE_VAR(0x00703580, AppDescriptor, g_ShellDescriptor);   // frontend/main_fronten
 #define g_BackupPathBuf   RE_ARRAY(0x00652F78, char)
 #define g_CopyBuf         RE_ARRAY(0x00652ED0, u8)     // 50 byte chunk buffer of File_Move
 
+#ifdef NXDK
+static const char kPlayerFmt[] = "E:\\RS3DPlayerProfiles\\Player_%.2d.sav";
+static const char kBackupFmt[] = "E:\\RS3DPlayerProfiles\\Backup\\Player_%.2d.bak";
+static const char kProfilesDir[] = "E:\\RS3DPlayerProfiles";
+static const char kBackupDir[] = "E:\\RS3DPlayerProfiles\\Backup";
+#else
 static const char kPlayerFmt[] = ".\\PlayerProfiles\\Player_%.2d.sav";
 static const char kBackupFmt[] = ".\\PlayerProfiles\\Backup\\Player_%.2d.bak";
 static const char kProfilesDir[] = ".\\PlayerProfiles";
 static const char kBackupDir[] = ".\\PlayerProfiles\\Backup";
+#endif
 static const char kCurrentPlayerKey[] = "CurrentPlayer";
 
 // Fett database: +0x18 reads a value, +0x1c writes one (both cdecl, 5 args).
@@ -383,11 +395,33 @@ void __cdecl File_Move(const char* from, const char* to)
     GameFile* in = game_fopen(from, "rb");
     if (!in)
         return;
+#ifdef NXDK
+    char temp[MAX_PATH];
+    int size=snprintf(temp,sizeof temp,"%s.new",to);
+    if(size<0||(size_t)size>=sizeof temp){game_fclose(in);return;}
+    GameFile* out = game_fopen(temp, "wb");
+#else
     GameFile* out = game_fopen(to, "wb");
+#endif
     if (!out) {
         game_fclose(in);
         return;
     }
+#ifdef NXDK
+    // The native CRT has no POSIX descriptors. Copy actual stream bytes and
+    // retain the old save if either file operation fails.
+    bool ok=true;
+    size_t n;
+    do {
+        n=fread(g_CopyBuf,1,0x32,(FILE*)in);
+        if(n&&fwrite(g_CopyBuf,1,n,(FILE*)out)!=n){ok=false;break;}
+    } while(n==0x32);
+    if(ferror((FILE*)in))ok=false;
+    if(game_fclose(in)!=0)ok=false;
+    if(game_fclose(out)!=0)ok=false;
+    if(ok&&xbox_AtomicReplace(temp,to))game_remove(from);
+    else game_remove(temp);
+#else
     u32 left = game_filelength(GAME_FILENO(in));
     while (left > 0x32) {
         game_fread(g_CopyBuf, 1, 0x32, in);
@@ -401,6 +435,7 @@ void __cdecl File_Move(const char* from, const char* to)
     game_fclose(in);
     game_fclose(out);
     game_remove(from);
+#endif
 }
 RE_HOOK(0x004DB1DF, File_Move);
 

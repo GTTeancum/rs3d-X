@@ -3,6 +3,7 @@
 // position notifications) calls ds_MixTick, which runs the MusyX per-chunk handlers and the mixer for
 // the bytes the play cursor has consumed.
 #include <windows.h>
+#include "xbox/win32_compat.h"
 #include <string.h>
 #include "musyx/lib.h"
 #include "pc/option_pages.h"
@@ -269,7 +270,16 @@ void __stdcall ds_TimerProc(u32 uTimerID, u32 uMsg, u32 dwUser, u32 dw1, u32 dw2
 {
     (void)uTimerID; (void)uMsg; (void)dwUser; (void)dw1; (void)dw2;
     if (WaitForSingleObject(g_dsReentryGuard, 0) == 0) {
+#ifdef NXDK
+        // Native timer shutdown joins its worker. A held mixer semaphore
+        // must not strand that worker during release/reinitialization.
+        if(WaitForSingleObject(g_dsMixSemaphore,0)!=WAIT_OBJECT_0){
+            ReleaseSemaphore(g_dsReentryGuard,1,NULL);
+            return;
+        }
+#else
         WaitForSingleObject(g_dsMixSemaphore, INFINITE);
+#endif
         if (g_dsTimerNeedsFpuInit) {
             ds_InitThreadFPU();
             g_dsTimerNeedsFpuInit = 0;
@@ -451,6 +461,13 @@ u8 __fastcall ds_CreateBuffers(u32* rate, u8* stereo, u8* bits, u32* outBufferFr
     g_dsMixSemaphore = CreateSemaphoreA(NULL, 1, 1, NULL);
     *outBufferFrames = g_dsSecondaryCaps.dwBufferBytes / g_dsWaveFormat.nBlockAlign;
     ds_StartNotifyThread(0x28, *outBufferFrames, *rate);
+#ifdef NXDK
+    if(!g_dsUseNotify&&!g_dsTimerId) {
+        CloseHandle(g_dsReentryGuard);CloseHandle(g_dsMixSemaphore);
+        game_free(g_dsMixBuffer);g_dsMixBuffer=NULL;
+        COM(g_dsSecondary, Release, COM_a0);g_dsSecondary=NULL;return 1;
+    }
+#endif
     strcpy(outDeviceName, g_dsDevices[g_dsSelectedDevice].description);
     return 0;
 }
@@ -477,7 +494,7 @@ s32 __stdcall ds_EnumCallback(void* guid, const char* desc, const char* module, 
 }
 RE_HOOK(0x0059813E, ds_EnumCallback);
 
-#ifdef RE_ENHANCEMENTS
+#if defined(RE_ENHANCEMENTS) || defined(NXDK)
 // The audio page's list (option_pages.c): what DirectSound enumerated, and the one in use (-1: none).
 int ds_DeviceCount(void) { return g_dsDeviceCount; }
 const char* ds_DeviceName(int i) { return g_dsDevices[i].description; }
@@ -488,12 +505,19 @@ int ds_DeviceInUse(void) { return g_dsDevice ? g_dsSelectedDevice : -1; }
 u8 __fastcall ds_InitDirectSound(void* hwnd, u32* rate, u8* stereo, u8* bits, u32* outBufferFrames,
                                  char* outDeviceName)
 {
+#ifndef NXDK
     OSVERSIONINFOA vi;
+#endif
     u8 result = 1;
     *outDeviceName = 0;
+#ifdef NXDK
+    // Console native buffer contract; no desktop NT DirectSound driver.
+    g_dsIsNT = 0;
+#else
     vi.dwOSVersionInfoSize = 0x94;
     GetVersionExA(&vi);
     g_dsIsNT = vi.dwPlatformId != 1;
+#endif
     g_dsMixBuffer = NULL;
     g_dsDeviceCount = 0;
     if (game_DirectSoundEnumerateA((void*)ds_EnumCallback, NULL) == 0) {

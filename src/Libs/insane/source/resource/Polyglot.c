@@ -103,18 +103,29 @@ s32 __cdecl Polyglot_Load(PolyglotTable **table, const char *fileName)
     *table = t;
     t->mode = 0;
 
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Polyglot open: %s",fileName);
+#endif
     void *f = g_polyFile->Open(fileName, "rb");
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Polyglot open returned: %s",f?"yes":"no");
+#endif
     if (!f)
         return 1;
     u32 magic;
     g_polyFile->Read(f, &magic, 4);
     g_polyFile->Seek(f, 0, 2);
     s32 size = g_polyFile->Tell(f);
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Polyglot file size: %d",size);
+#endif
     g_polyFile->Seek(f, 0, 0);
     t->data = (char *)g_polyMemory->Alloc(size, kSrcFile, 0xDC);
     g_polyFile->Read(f, t->data, size);
     g_polyFile->Close(f);
-
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Polyglot file read and closed");
+#endif
     if (magic == kMagicRCNE) {
         size -= 4;
         for (s32 i = 0; i < size; i++)

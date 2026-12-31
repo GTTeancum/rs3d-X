@@ -5,6 +5,13 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef NXDK
+#include <xboxkrnl/xboxkrnl.h>
+// Guest diagnostic ring: read via emulator monitor without simulating output.
+volatile unsigned char xbox_log_ring[65536];
+volatile uint32_t xbox_log_position;
+static volatile LONG xbox_log_lock;
+#endif
 
 static FILE* g_logFile = NULL;
 
@@ -21,6 +28,12 @@ void re_Log(const char* fmt, ...)
         buf[--len] = '\0';
     strcat(buf, "\n");
 
+#ifdef NXDK
+    while(InterlockedCompareExchange(&xbox_log_lock,1,0)!=0)Sleep(1);
+    uint32_t at=xbox_log_position;
+    for(size_t i=0;i<len+1;++i)xbox_log_ring[(at+(uint32_t)i)&65535]=buf[i];
+    xbox_log_position=at+(uint32_t)len+1;
+#endif
     OutputDebugStringA(buf);
     if (!g_logFile) {
 #ifdef NXDK
@@ -35,4 +48,7 @@ void re_Log(const char* fmt, ...)
         fputs(buf, g_logFile);
         fflush(g_logFile);
     }
+#ifdef NXDK
+    InterlockedExchange(&xbox_log_lock,0);
+#endif
 }

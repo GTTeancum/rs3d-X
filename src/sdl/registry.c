@@ -26,7 +26,11 @@
 #ifdef NXDK
 // Game files may reside on a read-only disc. Registry data is title-local on E:.
 #ifndef RS3D_REGISTRY_PATH
+#ifdef RS3D_BOOT_SILENT
+#define RS3D_REGISTRY_PATH "E:\\rs3d-x-silent-test.ini"
+#else
 #define RS3D_REGISTRY_PATH "E:\\rs3d-x-settings.ini"
+#endif
 #endif
 #define INI RS3D_REGISTRY_PATH
 #else
@@ -116,7 +120,12 @@ static void Load(void)   // s_lock held
 #elif !defined(_WIN32)   // the paths of src/linux/files.c
         {"Install Path", "C:\\Rogue"}, {"Source Dir", "D:\\"}, {"Source Path", "D:\\"}, {"CD Path", "D:\\"},
 #endif
-        {"3DSetup", "TRUE"}, {"SoundCard", "TRUE"},
+        {"3DSetup", "TRUE"},
+#ifdef RS3D_BOOT_SILENT
+        {"SoundCard", "FALSE"},  // explicit private test setting in the original registry contract
+#else
+        {"SoundCard", "TRUE"},
+#endif
     };
     for (size_t i = 0; i < sizeof installed / sizeof *installed; i++)
         Put(s_gameKey, installed[i][0], REG_SZ, installed[i][1], (DWORD)strlen(installed[i][1]) + 1);
@@ -177,23 +186,7 @@ static void Load(void)   // s_lock held
 static int Replace(const char* from, const char* to)
 {
 #ifdef NXDK
-    // Same-volume replace, using the actual kernel FileRenameInformation.
-    // Unlike MoveFileA this explicitly permits replacing the existing file.
-    ANSI_STRING path;
-    OBJECT_ATTRIBUTES oa;
-    IO_STATUS_BLOCK io;
-    HANDLE h;
-    RtlInitAnsiString(&path,from);
-    InitializeObjectAttributes(&oa,&path,OBJ_CASE_INSENSITIVE,ObDosDevicesDirectory(),NULL);
-    NTSTATUS status=NtOpenFile(&h,DELETE|SYNCHRONIZE,&oa,&io,
-        FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
-        FILE_SYNCHRONOUS_IO_NONALERT);
-    if(!NT_SUCCESS(status))return false;
-    FILE_RENAME_INFORMATION rename={.ReplaceIfExists=TRUE,.RootDirectory=ObDosDevicesDirectory()};
-    RtlInitAnsiString(&rename.FileName,to);
-    status=NtSetInformationFile(h,&io,&rename,sizeof rename,FileRenameInformation);
-    NtClose(h);
-    return NT_SUCCESS(status);
+    return xbox_AtomicReplace(from,to);
 #elif defined(_WIN32)
     return SDL_RenamePath(from, to);
 #else

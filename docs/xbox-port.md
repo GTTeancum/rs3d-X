@@ -247,3 +247,38 @@ These are emulated USB reports; physical stick motion and rumble are
 not yet verified. Run the corresponding
 `tests/xbox/build-xid-input-fixture.sh` and
 `tests/xbox/build-gsys-input-fixture.sh` scripts.
+
+## Full native link and first uninterrupted title startup
+
+The new `tools/xbox/build-native.sh` builds the existing complete standalone
+source and its pinned upstream zlib/JPEG dependencies, native GPU shaders,
+NXDK platform bridges and SDL2 PCM adapter. It produces a native XBE only
+from the exact supported owner GOG EXE; `none` builds a donor-free link audit
+that must not be launched. The script does not package game data. Supply the
+original owner's game files separately, never commit the generated data or
+disc. A dedicated NXDK checkout should use
+`tools/xbox/prepare-nxdk-audio.sh` before the audio build; it only bounds
+the pinned SDL2 worker's shutdown wait, and does not pretend the device
+consumed buffers. The generic silent PCM fixture observed an actual callback
+cursor and timer, but complete audio shutdown is still under investigation.
+
+The complete donor-free native link resolved all symbols. The first
+owner-derived native XBE then linked successfully and was normally launched
+on stock 64 MiB Xemu with sound explicitly disabled through the original
+SoundCard=FALSE setting for this private test. The genuine guest log
+confirmed the original WinMain, actual native input device enumeration,
+GSYS memory/thread/filesystem/resource managers, native NV2A HAL, game
+application thread, module subscription and ApplicationRun through
+InitFettDefaults. The next unresolved boundary is the Fett frontend
+initialization; no main menu or mission is claimed. The private diagnostic
+reads the real guest log ring, not a host-side simulation.
+
+Build in a fresh output directory with the pinned SDK, LLVM and populated
+upstream submodules:
+```sh
+bash tools/xbox/build-native.sh /path/to/owner/ROGUE-SQUADRON.EXE /path/to/new-output
+```
+Use `none` in place of the owner EXE for a link-only diagnostic. A separate
+`RS3D_BOOT_SILENT=1` private test configuration uses the original title's
+sound-disabled setting and preserves the real exit/assertion log. It is
+not a production launch mode.

@@ -5,6 +5,9 @@
 #include <string.h>
 #include "re/hook.h"
 #include "windowed.h"
+#ifdef NXDK
+#include <hal/video.h>
+#endif
 #ifndef _WIN32
 #include "linux/native_window.h"
 #else
@@ -39,10 +42,15 @@ void windowed_Pace(void)
     if (linux_Fast())
         return;
     if (!period) {
+#ifdef NXDK
+        VIDEO_MODE mode=XVideoGetMode();
+        u32 hz=(u32)mode.refresh;
+#else
         DEVMODEA dm;
         memset(&dm, 0, sizeof(dm));
         dm.dmSize = sizeof(dm);
         u32 hz = EnumDisplaySettingsA(NULL, ENUM_CURRENT_SETTINGS, &dm) ? dm.dmDisplayFrequency : 0;
+#endif
         if (hz < 30 || hz > 240)
             hz = 60;
         QueryPerformanceFrequency(&freq);
@@ -87,6 +95,17 @@ void windowed_WaitFrame(f32 seconds)
     }
 }
 
+#ifdef NXDK
+// Desktop environment-driven screenshots are not active for a console
+// title. Original HAL capture reads the actual Xbox framebuffer separately.
+int windowed_ShotDue(void){return -1;}
+void windowed_WriteBmp(int sec,const u8 *bgr,u32 w,u32 h){
+    (void)sec;(void)bgr;(void)w;(void)h;re_Log("Desktop screenshot helper unavailable on Xbox");abort();
+}
+void windowed_SaveShot(int sec,const u32 *rgba,u32 w,u32 h){
+    (void)sec;(void)rgba;(void)w;(void)h;re_Log("Desktop screenshot helper unavailable on Xbox");abort();
+}
+#else
 // Screenshots without a virtual desktop: env RE_SHOT = "SEC[,SEC...]" (seconds after process start) and
 // RE_SHOT_PATH = file prefix. At the first present at or after each time the front buffer is written to
 // "<prefix>.<SEC>s.bmp" (24-bit). tools/run_game.sh --shot sets both and converts the files to PNG.
@@ -94,12 +113,16 @@ static int s_shotTimes[16], s_shotCount = -1, s_shotNext;
 
 static double SecondsSinceStart(void)
 {
+#ifdef NXDK
+    return (double)GetTickCount()/1000.0;
+#else
     FILETIME created, exited, kernel, user, now;
     GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user);
     GetSystemTimeAsFileTime(&now);
     ULARGE_INTEGER a = {{created.dwLowDateTime, created.dwHighDateTime}};
     ULARGE_INTEGER b = {{now.dwLowDateTime, now.dwHighDateTime}};
     return (double)(b.QuadPart - a.QuadPart) / 1e7;
+#endif
 }
 
 void windowed_WriteBmp(int sec, const u8* bgr, u32 w, u32 h)
@@ -154,3 +177,5 @@ void windowed_SaveShot(int sec, const u32* rgba, u32 width, u32 height)
     windowed_WriteBmp(sec, out, width, height);
     free(out);
 }
+
+#endif // desktop screenshot environment

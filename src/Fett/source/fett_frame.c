@@ -306,7 +306,13 @@ void __cdecl fett_module_initialize(s32 argc, char **argv)
     s32 w, h;
     if (argc > 1 && argv[1][0] != '/')
         viewPath = argv[1];
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Fett startup: language load");
+#endif
     ((LoadFn)g_svcLanguage[0])(0, ".\\language.tab");
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Fett startup: language returned; video size");
+#endif
     ((SizeFn)g_videoSvc[0])(&w, &h);
     g_fettUpdRect.w = 0;
     g_pendingView = 0;
@@ -320,23 +326,53 @@ void __cdecl fett_module_initialize(s32 argc, char **argv)
     g_fettFrameCounter = 0;
     g_fettFrameTicks = 0;
     g_fettTickRemainder = 0;
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Fett startup: timer");
+#endif
     g_fettLastPit = ((TimeFn)g_fettShell[0x18 / 4])();
     g_fettEditor = 0;
     g_fettDiskNumber = 0;
     g_fettDiskNumber = wor_GetCurrentDisk_i();
     if (g_fettDiskNumber < 0)
         g_fettDiskNumber = 0;
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Fett startup: create bitmap");
+#endif
     if (((NewBitmapFn)g_bitmapSvc[0])(&g_fettScreenBitmap, w, h, -1) == 0) {
         Bitmap_Clear_i(g_fettScreenBitmap, 0);
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Fett startup: menu bar");
+#endif
         FettGui_BuildMenuBar_i(g_fettScreenBitmap, g_fettEditorMenu);
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Fett startup: database");
+#endif
         FettDb_Startup_i();
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Fett startup: sound table");
+#endif
         FettSound_InitTable_i();
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Fett startup: GUI");
+#endif
         FettGui_Startup_i();
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Fett startup: settings");
+#endif
         FettGui_LoadSettings_i((const char *)RE_ADDR(0x00659660), "swe.set");
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Fett startup: startup script");
+#endif
         FettGui_RunStartupScript_i((const char *)RE_ADDR(0x00659664), "startup.s");
         if (g_cdChecked != 0)
             g_cdChecked = 0;
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Fett startup: mouse service");
+#endif
         ((Fn0)g_mouseSvc[0x10 / 4])();
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Fett startup: CD/data path verification");
+#endif
         CD_VerifyDisc_i();
         if (viewPath != 0) {
             char drive[0x40], ext[0x40];
@@ -344,6 +380,9 @@ void __cdecl fett_module_initialize(s32 argc, char **argv)
             strcat(g_viewNameBuf, ext);
             Fett_GotoView_i(g_viewDirBuf, g_viewNameBuf, 0);
         }
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Fett startup: dirty flush");
+#endif
         FettDirty_Flush();
     } else {
         Insane_ErrorPrintf_i("EC100: Not Enough memory for display bitmap.");
