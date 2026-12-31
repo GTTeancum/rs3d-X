@@ -1,0 +1,199 @@
+// Original Modern HAL front/back contract implemented using native NV2A.
+// All calls are serialized by the existing HAL render/framebuffer semaphores.
+#if defined(NXDK) && defined(RE_MODERN_RENDERER) && !defined(RE_ENHANCEMENTS)
+#include <windows.h>
+#include <hal/video.h>
+#include <hal/debug.h>
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+#include "bgfx_glue/modern.h"
+#include "dx_glue/menu_scale.h"
+#include "xbox/modern_submit.h"
+#include "xbox/bgfx_texture.h"
+
+enum { W=640,H=480,N=W*H };
+static struct { s16 width,height,top,bottom; u32 bpp; } mode;
+static unsigned front;
+static bool up,locked,locked_back;
+static uint8_t *soft,*back_copy,*rgba;
+static XboxNvTexture shell;
+u32 hmap_Init(void);
+void hmap_Shutdown(void);
+
+static void fatal(const char *where)
+{
+    re_Log("Xbox native device stopped: %s\n",where);
+    debugPrint("Xbox native device stopped: %s\n",where);
+    abort();
+}
+
+void modern_EnumerateDevices(VideoDeviceList *list)
+{
+    static struct {u16 w,h;u8 bpp,pad;} modes[]={{W,H,16,0},{W,H,32,0}};
+    if(!list||list->count>=VIDEO_DEVICES)return;
+    u32 n=list->count++;
+    list->driverType[n]=VIDEO_DRIVER_MODERN;
+    list->ddrawDevice[n]=0;list->modes[n]=modes;list->numModes[n]=2;
+    strcpy(list->devices[n].name,"Xbox NV2A");
+}
+int modern_SelectByName(const VideoDeviceList *list,const char *name)
+{
+    if(!list||!name||strcmp(name,"nv2a"))return -1;
+    for(u32 i=0;i<list->count;++i)if(list->driverType[i]==VIDEO_DRIVER_MODERN)return (int)i;
+    return -1;
+}
+
+static bool valid_mode(s16 w,s16 h,u32 bpp,s16 top,s16 bottom)
+{
+    return w==W&&h>0&&top>=0&&bottom>=0&&(s32)h+top+bottom==H&&
+        ((bpp&255)==16||(bpp&255)==32);
+}
+
+static bool show(unsigned picture)
+{
+    return xbox_NvBeginDisplay()&&xbox_NvCopyPictureToBack(picture)&&xbox_NvPresent();
+}
+u8 modern_SetMode(s16 w,s16 h,u32 bpp,s16 top,s16 bottom,u32 vsync)
+{
+    // The physical mode is stock 480p; bpp is the original logical lock format.
+    (void)vsync;
+    if(!up||locked||!valid_mode(w,h,bpp,top,bottom))return 0;
+    const bool changed=mode.width!=w||mode.bpp!=(bpp&255);
+    if(changed){
+        unsigned bytes=N*((bpp&255)/8);
+        uint8_t *a=calloc(1,bytes),*b=calloc(1,bytes);
+        if(!a||!b){free(a);free(b);return 0;}
+        free(soft);free(back_copy);soft=a;back_copy=b;
+        for(unsigned i=0;i<2;++i)
+            if(!xbox_NvBeginPicture(i,true,0xff000000)||!xbox_NvEndExtra())fatal("mode clear");
+        front=0;
+    }
+    mode.width=w;mode.height=h;mode.top=top;mode.bottom=bottom;mode.bpp=bpp&255;
+    g_menuScaleD3D.width=w;g_menuScaleD3D.modeHeight=H;
+    menuScale_Pick(w,H);
+    if(changed){modern_ResetState();if(!show(front))fatal("initial display");}
+    return 1;
+}
+
+u8 modern_Init(s16 w,s16 h,u32 bpp,s16 top,s16 bottom,u32 vsync,u32 api)
+{
+    if(up||api!=0||!valid_mode(w,h,bpp,top,bottom))return 0;
+    if(!modern_AllocVerts())return 0;
+    if(!(u8)hmap_Init()){modern_FreeVerts();return 0;}
+    if(!xbox_NvInitPictures()){hmap_Shutdown();modern_FreeVerts();return 0;}
+    // Only original game rendering options are supported by this backend.
+    g_modernOptions=(ModernOptions){.filter=MODERN_FILTER_ORIGINAL};
+    rgba=malloc(N*4);
+    if(!rgba||!xbox_NvTextureCreate(&shell,W,H,NULL,0)){
+        free(rgba);rgba=NULL;xbox_NvShutdown();hmap_Shutdown();modern_FreeVerts();return 0;
+    }
+    up=true;
+    if(!modern_SetMode(w,h,bpp,top,bottom,vsync)){modern_Shutdown();return 0;}
+    return 1;
+}
+void modern_Shutdown(void)
+{
+    if(!up)return;
+    if(locked)fatal("shutdown while locked");
+    modern_TexDestroyPending();
+    xbox_NvTextureDestroy(&shell);
+    if(!xbox_NvShutdown())fatal("GPU shutdown");
+    hmap_Shutdown();modern_FreeVerts();free(soft);free(back_copy);free(rgba);
+    soft=back_copy=rgba=NULL;memset(&mode,0,sizeof mode);up=false;
+}
+void modern_Flip(void)
+{
+    if(!up||locked)fatal("flip without available pictures");
+    front^=1;
+    if(!show(front))fatal("flip");
+}
+static const XboxNvTexture *resolve(u16 tex,void *context)
+{
+    (void)context;return xbox_BgfxTexture(modern_TexBind(tex));
+}
+void modern_Submit(const ModernVert *v,u32 count,ModernDraw *draws,u32 drawCount,
+                   const f32 *lightRows,u32 rows,u8 lightMode,const ModernRt *rt)
+{
+    (void)lightRows;(void)rows;
+    if(!up||locked||lightMode!=MODERN_LIGHT_ORIGINAL||!rt||rt->texels||
+        rt->ao||modern_drawingEyes)fatal("unsupported frame contract");
+    modern_TexDestroyPending();
+    if(!count&&!drawCount)return;
+    XboxModernSubmitStats stats;
+    // Same two color pictures and shared depth as modern_dev.c. Original
+    // display-list clears are emitted as real ordered draws, not added here.
+    if(!xbox_NvBeginPicture(front^1,false,0)||
+       !xbox_ModernSubmitDraws(v,count,draws,drawCount,resolve,NULL,&stats)||
+       !xbox_NvEndExtra())fatal("ordered display-list submission");
+}
+static bool read_picture(unsigned pic,uint8_t *dest)
+{
+    u32 pitch=0;const uint32_t *p=xbox_NvReadPicture(pic,&pitch);
+    if(!p||pitch<W*4)return false;
+    for(unsigned y=0;y<H;++y)
+        for(unsigned x=0;x<W;++x){
+            u32 c=*(const uint32_t*)((const uint8_t*)p+y*pitch+x*4);
+            unsigned i=y*W+x;
+            if(mode.bpp==16)((u16*)dest)[i]=(u16)(((c>>8)&0xf800)|((c>>5)&0x07e0)|((c>>3)&0x001f));
+            else ((u32*)dest)[i]=c&0xffffff;
+        }
+    return true;
+}
+u8 modern_LockFrameBuffer(u8 back,HalFrameBufferInfo *info)
+{
+    if(!up||locked||!info)return 0;
+    uint8_t *p=back?back_copy:soft;
+    if(!read_picture(back?front^1:front,p))return 0;
+    locked=true;locked_back=back!=0;
+    memset(info,0,sizeof *info);
+    info->pixels=p;info->width=mode.width;info->height=mode.height;
+    info->pitch=W*mode.bpp/8;info->flags=4;info->bpp=(u8)mode.bpp;
+    if(mode.bpp==16){info->rShift=11;info->rBits=5;info->gShift=5;info->gBits=6;info->bBits=5;}
+    else {info->rShift=16;info->gShift=8;info->rBits=info->gBits=info->bBits=8;}
+    return 1;
+}
+u8 modern_UnlockFrameBuffer(void)
+{
+    if(!locked)return 0;
+    locked=false;if(locked_back)return 1;
+    for(unsigned i=0;i<N;++i){
+        u8 *d=rgba+i*4;
+        if(mode.bpp==16){
+            u32 c=((const u16*)soft)[i],r=c>>11,g=c>>5&63,b=c&31;
+            d[0]=(u8)(r<<3|r>>2);d[1]=(u8)(g<<2|g>>4);d[2]=(u8)(b<<3|b>>2);
+        }else{
+            u32 c=((const u32*)soft)[i];d[0]=(u8)(c>>16);d[1]=(u8)(c>>8);d[2]=(u8)c;
+        }
+        d[3]=255;
+    }
+    XboxNvState s={.color=XBOX_NV_TEXTURE,.alpha=XBOX_NV_TEXTURE,.rgba_write_mask=15,
+        .clamp_u=true,.clamp_v=true,.scissor={0,0,W,H}};
+    const D3DTLVERTEX quad[]={
+        {0,0,0,1,0xffffffff,0,0,0},{W,0,0,1,0xffffffff,0,1,0},{0,H,0,1,0xffffffff,0,0,1},
+        {W,0,0,1,0xffffffff,0,1,0},{W,H,0,1,0xffffffff,0,1,1},{0,H,0,1,0xffffffff,0,0,1}};
+    if(!xbox_NvTextureUpdate(&shell,0,0,W,H,rgba,W*4)||
+        !xbox_NvBeginPicture(front,false,0)||!xbox_NvDrawTL(quad,6,&s,&shell)||
+        !xbox_NvEndExtra()||!show(front))fatal("shell upload");
+    return 1;
+}
+u8 modern_SetGamma(f32 gamma)
+{
+    if(!up||!isfinite(gamma))return 0;
+    f32 power=gamma>0.05f?1.3f/gamma:1;
+    GAMMA_RAMP_ENTRY lut[256];
+    for(unsigned i=0;i<256;++i){
+        u8 c=(u8)(255.0f*powf((f32)i/255,power)+0.5f);
+        lut[i].red=lut[i].green=lut[i].blue=c;
+    }
+    XVideoSetGammaRamp(0,lut,256);return 1;
+}
+int modern_Antialiasing(void){return 0;}
+int modern_SizePending(void){return 0;} // fixed-size exclusive console output
+int modern_OptionsPending(void){
+    ModernOptions o=modern_Used();
+    return o.samples||o.filter!=MODERN_FILTER_ORIGINAL||o.lighting!=MODERN_LIGHT_ORIGINAL||o.ao||o.fog||o.reflections;
+}
+void modern_ShellResize(void){} // no desktop window or dynamic logical resize
+void modern_Repaint(void){if(up&&!locked&&!show(front))fatal("repaint");}
+#endif

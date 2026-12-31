@@ -174,3 +174,17 @@ presentation sequence; invalid target transitions were refused and
 shutdown succeeded (receipt 0x52534652 ... 0x50415353).
 Run `bash tests/xbox/build-nv2a-frame-fixture.sh /path/to/output`.
 This is the frame-ownership primitive, not the title HAL integration.
+
+The native Modern HAL device now owns the original two-picture swap
+contract and shared depth. Its stock-memory Xemu fixture passed real
+mode enumeration, a 640×480 physical mode with 16-bit logical locks,
+a shell upload that preserved the pending game picture, alternating
+game pictures, a 32-bit logical mode change, gamma ramp invocation
+and clean shutdown. The original heightmap scratch allocator and
+texture implementation are linked; the executor allocation/reset boundary
+is a separately identified fixture seam. Actual guest samples include
+RGB565 red/green and xRGB32 0x123456, with the corresponding matching
+NV2A presented colors (receipt 0x52534456 ... 0x50415353).
+Run `bash tests/xbox/build-modern-device-fixture.sh /path/to/output`.
+Full original display-list executor integration and title startup still
+need verification.

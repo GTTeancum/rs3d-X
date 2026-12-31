@@ -38,6 +38,11 @@ typedef struct XboxNvState {
 bool xbox_NvInit(void);
 // Reserve one independent game back picture before pbkit initialization.
 bool xbox_NvInitWithExtra(void);
+bool xbox_NvInitPictures(void);
+bool xbox_NvBeginDisplay(void);
+bool xbox_NvBeginPicture(unsigned picture, bool clear, uint32_t clear_argb);
+bool xbox_NvCopyPictureToBack(unsigned picture);
+const uint32_t *xbox_NvReadPicture(unsigned picture, uint32_t *pitch);
 bool xbox_NvShutdown(void);
 bool xbox_NvBegin(uint32_t clear_argb);
 bool xbox_NvDrawTL(const D3DTLVERTEX *vertices, uint32_t count,
