@@ -74,6 +74,19 @@ void rs3d_TestTallyObserve(unsigned level,unsigned mode,unsigned phase)
 // The candidate reads the game's own HUD mesh output only. Nothing from the
 // map, route or mission script is used to pick a direction. Not physical XID.
 static bool hud_seen;
+static bool pilot_radar_seen;
+static unsigned pilot_radar_frame,pilot_radar_enabled,pilot_radar_c;
+// The pilot uses coverage of the enabled original HUD radar texture. Never inspect
+// actors, blip positions, a target ID, collision state or objective flags.
+int rs3d_TestPilotRadarDue(unsigned fr)
+{
+    return loaded && !finished && next<count && !strncmp(events[next].view,"hud-pilot:",10) && fr%45u==0;
+}
+void rs3d_TestPilotRadar(unsigned fr,unsigned enabled,unsigned c)
+{
+    if(!rs3d_TestPilotRadarDue(fr))return;
+    pilot_radar_seen=true;pilot_radar_frame=fr;pilot_radar_enabled=enabled;pilot_radar_c=c;
+}
 static unsigned hud_frame,hud_alpha;
 static float hud_lo,hud_hi;
 static bool hud_visible(float lo,float hi,unsigned alpha)
@@ -99,7 +112,7 @@ void rs3d_TestScreenEnd(void)
 {
     screen_observation[0]=0;pause_valid=false;tally_valid=false;
 #if defined(RS3D_TEST_PROGRESS)
-    hud_seen=false;
+    hud_seen=false;pilot_radar_seen=false;pilot_radar_enabled=pilot_radar_c=0;
 #endif
 }
 static bool event_view(const char *view)
@@ -159,22 +172,34 @@ void rs3d_TestPadReplay(GsysJoystickState *pads)
     }
     ReplayEvent *e=&events[next];
 #if defined(RS3D_TEST_PROGRESS)
-    if(!strncmp(e->view,"hud-escort:",11)){
-        // Bounded normal controller steering only, no weapons, throttle, game
-        // state edits, instant turns, or guesses when the ring isn't visible.
+    bool pilot=!strncmp(e->view,"hud-pilot:",10);
+    if(pilot || !strncmp(e->view,"hud-escort:",11)){
+        // The historical hud-escort profile stays steering only. hud-pilot
+        // adds normal analog braking on a broad visible direction arc and
+        // sparse ordinary X presses when a prior visible radar texture had
+        // a hostile-color texel. Neither cue means a target is in the sights.
         static unsigned active=UINT32_MAX,start,last,last_log,seen_frames,turn_frames;
         static bool began;
+        static unsigned pilot_fire_fields,pilot_brake_fields,previous_fire,previous_brake;
         unsigned level,limit;char extra;
-        if(sscanf(e->view+11,"%u:%u%c",&level,&limit,&extra)!=2 ||
+        if(pilot && !((e->lt==119 && e->rt==0) || (e->rt==119 && e->lt==0))) {finished=true;return;}
+        if(sscanf(e->view+(pilot?10:11),"%u:%u%c",&level,&limit,&extra)!=2 ||
            level!=1 || !limit || limit>12000){finished=true;return;}
-        if(active!=next){active=next;began=false;seen_frames=turn_frames=0;last=last_log=UINT32_MAX;}
+        if(active!=next){
+            active=next;began=false;seen_frames=turn_frames=0;last=last_log=UINT32_MAX;
+            pilot_fire_fields=pilot_brake_fields=0;previous_fire=previous_brake=UINT32_MAX;
+        }
         if(began && tally_valid && tally_level==level){
             re_Log("TEST HUD escort end original tally level %u mode %u seen %u turned %u",level,tally_mode,seen_frames,turn_frames);
+            if(pilot) re_Log("TEST HUD pilot end actual tally %u firefields %u brakefields %u",
+                             tally_mode,pilot_fire_fields,pilot_brake_fields);
             ++next;armed=false;reported=false;return;
         }
         if(strcmp(screen_observation,"mission:0") || g_GameInfo.level!=level)return;
         unsigned frame=g_RenderFrameCount;
-        if(!began){start=frame;began=true;}
+        if(!began){start=frame;began=true;
+            if(pilot)re_Log("TEST HUD pilot start frame %u brake lt %u rt %u",frame,e->lt,e->rt);
+        }
         // A discontinuous frame counter is not a continuation of this attempt.
         if(frame<start || (last!=UINT32_MAX && frame<last)){finished=true;return;}
         if(frame-start>=limit){
@@ -183,13 +208,34 @@ void rs3d_TestPadReplay(GsysJoystickState *pads)
         }
         bool fresh=hud_seen && frame>=hud_frame && frame-hud_frame<=1;
         int raw=fresh?hud_turn(hud_lo,hud_hi,hud_alpha):0;
-        if(raw){
+        bool visible=fresh && hud_visible(hud_lo,hud_hi,hud_alpha);
+        // A span of four octants or more is the displayed half-ring. Use
+        // only last completed HUD/texture receipts, never scene coordinates.
+        bool brake=pilot && visible && hud_hi-hud_lo>=4.0f;
+        bool fire=pilot && visible && pilot_radar_seen && pilot_radar_enabled && pilot_radar_c &&
+                  frame>pilot_radar_frame && frame-pilot_radar_frame<=3;
+        if(raw || brake || fire){
             uint8_t report[20]={0,20};put16(report+12,raw);
+            if(brake){report[10]=(uint8_t)e->lt;report[11]=(uint8_t)e->rt;}
+            if(fire)report[6]=255; // normal X pressure, no target selection
             if(!xbox_XidDecode(report,sizeof report,&pads[0])){finished=true;return;}
         }
         if(frame!=last){
             if(fresh&&hud_visible(hud_lo,hud_hi,hud_alpha))++seen_frames;
             if(raw)++turn_frames;
+            if(pilot){
+                pilot_fire_fields+=fire;pilot_brake_fields+=brake;
+                if((unsigned)fire!=previous_fire || (unsigned)brake!=previous_brake || last_log==UINT32_MAX || frame-last_log>=60){
+                    bool valid=fresh&&hud_lo>=0.f&&hud_lo<8.001f&&hud_hi>=0.f&&hud_hi<=16.002f;
+                    re_Log("TEST HUD pilot frame %u arc %u alpha %u span %d/%d radar %u enabled %u hostilepix %u X %u lt %u rt %u z %d buttons %x totals %u/%u",
+                           frame,fresh?hud_frame:UINT32_MAX,fresh?hud_alpha:0,
+                           valid?(int)(hud_lo*1000.f):-1,valid?(int)(hud_hi*1000.f):-1,
+                           pilot_radar_seen?pilot_radar_frame:UINT32_MAX,pilot_radar_enabled,pilot_radar_c,
+                           (unsigned)fire,brake?e->lt:0,brake?e->rt:0,(int)pads[0].z,(unsigned)pads[0].buttons,
+                           pilot_fire_fields,pilot_brake_fields);
+                    previous_fire=fire;previous_brake=brake;
+                }
+            }
             if(last_log==UINT32_MAX || frame-last_log>=60){
                 // Both sector bounds are finite and bounded by the original
                 // geometry contract before converting them for a small log.

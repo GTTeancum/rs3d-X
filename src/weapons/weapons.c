@@ -113,6 +113,14 @@ void __cdecl Shockwave_SpawnType(HalVec3* pos, s8 type)
 }
 RE_HOOK(0x004C3CC8, Shockwave_SpawnType);
 
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+#include "main/escort_hit_receipt.h"
+RsEscortHitReceipt *rs3d_TestHitScope;
+// A title's normal node-ID reuse is allowed. Only actual post-create bound
+// player launches are entered and every original Laser_Handler destroy clears.
+static unsigned rs3d_source_generation[0x800],rs3d_damage_armed;
+#endif
+
 // 0x004c3d33: creates a projectile object and returns its id (the original returns it in AX).
 // Types: 0 player laser, 1, 4, 5 lasers (other priorities), 8, 9 bombs, 10, 11, 13, 14
 // missiles, 12 charged blast (laser handler), others lasers. damage = table * damageScale.
@@ -226,6 +234,13 @@ s32 __cdecl Weapon_Fire(s32 type, s16 ownerId, ObjFrame* frame, const f32* param
         && type==SHOT_LASER && tmp_id!=NODE_NIL && (u16)ownerId==Player_GetObjId(0)) {
         const GameObj *created=Obj_Get(tmp_id);
         const unsigned bound=created && created->id==tmp_id && created->handler==(void*)Laser_Handler;
+        if(bound && tmp_id>=2u && tmp_id<0x800u){
+            if(!rs3d_damage_armed){
+                rs3d_damage_armed=1;
+                re_Log("TEST primary impact observer armed level 1");
+            }
+            rs3d_source_generation[tmp_id]=(unsigned)g_PlayerShotCount;
+        }
         re_Log("TEST ordinary primary object frame %u id %u bound %u shotcount %d hitcount %d",
                g_RenderFrameCount,(unsigned)tmp_id,bound,(int)g_PlayerShotCount,(int)g_PlayerHitCount);
     }
@@ -487,7 +502,29 @@ static void Laser_Update(GameObj* obj, LASER_VARS* v, f32* dtp)
             m.type = v->type & LASER_TYPE_MASK;
             m.damage = v->damage;
             m.pos = &hit.pos.x;
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+            RsEscortHitReceipt *prior_scope=rs3d_TestHitScope,local_scope;
+            rs3d_TestHitScope=0; // nested calls must never borrow the outer shot
+            if(!g_InFrontend && !(g_GameInfo.flags&GAMEF_DEMO) && g_GameInfo.level==1 && g_LoopMode==0 &&
+               obj->id>=2 && obj->id<0x800 && rs3d_source_generation[obj->id] &&
+               (v->type&LASER_TYPE_MASK)==SHOT_LASER && v->ownerId==Player_GetObjId(0) &&
+               obj->handler==(void*)Laser_Handler && (u16)m.sourceId==obj->id && hitId>=2 && hitId<0x800){
+                local_scope=(RsEscortHitReceipt){.message=&m,.frame=g_RenderFrameCount,.source=obj->id,
+                    .seq=rs3d_source_generation[obj->id],.dest=hitId,.shooter=(u16)m.shooterId,
+                    .contact=(unsigned)g_PlayerHitCount,.req=(unsigned)m.damage};
+                rs3d_TestHitScope=&local_scope;
+                re_Log("TEST primary impact open frame %u seq %u source %u target %u shooter %u requested %u contacts %u",
+                       local_scope.frame,local_scope.seq,local_scope.source,local_scope.dest,local_scope.shooter,local_scope.req,local_scope.contact);
+            }
+#endif
             msg_SendToList(hitId, MSG_HIT, &m);
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+            if(rs3d_TestHitScope==&local_scope)
+                re_Log("TEST primary impact close frame %u seq %u source %u target %u ack %u aiwrites %u",
+                       local_scope.frame,local_scope.seq,local_scope.source,local_scope.dest,
+                       (unsigned)((u16)m.sourceId==NODE_NIL),local_scope.writes);
+            rs3d_TestHitScope=prior_scope;
+#endif
             // The receiver clears sourceId when it took the hit.
             if ((u16)m.sourceId == NODE_NIL) {
                 Explosion_SpawnSmall(&hit.pos);
@@ -603,6 +640,9 @@ s32 __cdecl Laser_Handler(GameObj* obj, s16 msg, void* data)
         Laser_Create(obj, ((ProjectileParams*)(data)));
         break;
     case MSG_DESTROY:
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+        if(obj->id>=2 && obj->id<0x800)rs3d_source_generation[obj->id]=0;
+#endif
         Laser_Destroy(v);
         break;
     case MSG_UPDATE:

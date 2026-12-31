@@ -10,6 +10,10 @@
 #include "main/extern.h"
 #include "main/sim.h"
 #include "main/object_lists.h"
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+#include "main/escort_hit_receipt.h"
+#endif
+
 
 #define g_nodeFreeHead      RE_GLOBAL(0x0064B228, u16)
 RE_VAR(0x0064B22C, GameObj**, free_obj);
@@ -184,7 +188,21 @@ s32 __cdecl msg_SendToList(u16 list, s16 msg, void* data)
             if ((obj->flags & OBJF_DELETED) == 0) {
                 u16 prev = Node(node)->prev;
                 next = Node(node)->next;
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+                RsEscortHitReceipt *w=rs3d_TestHitScope;
+                struct GameObj *prior_recv=0;struct AiRec *prior_ai=0;
+                if(w){
+                    prior_recv=w->receiver;prior_ai=w->ai;
+                    // Disable observation during *all* unrelated nested sends.
+                    if(rs3d_TestDirectImpact(w,list,(u16)msg,MSG_HIT,data,obj->id)){
+                        w->receiver=obj;w->ai=obj->ai;
+                    }else {w->receiver=0;w->ai=0;}
+                }
+#endif
                 s32 keepGoing = ((ObjHandlerFn)obj->handler)(obj, msg, data);
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+                if(w){w->receiver=prior_recv;w->ai=prior_ai;}
+#endif
                 if (keepGoing == 0)
                     next = NODE_NIL;
                 else if (Node(node)->prev == prev)

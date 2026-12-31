@@ -717,6 +717,10 @@ void __cdecl Radar_DrawPointer(Radar* r, ObjFrame* player, f32 dirX, f32 dirZ)
 }
 RE_HOOK(0x0047730A, Radar_DrawPointer);
 
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+#include "escort_radar_fan.h"
+#endif
+
 // 0x0047617b: scrolls the image one cell per frame toward the player's cell, then places the
 // object: in the cockpit view (camera mode 3, cheat bit 0x20, "ckp_ra" found) on the cockpit
 // screen, hidden (alpha 0) while the cockpit is hidden or the type-4 secondary has ammo;
@@ -765,10 +769,12 @@ void __cdecl Radar_Update(Radar* r, f32 dt)
     Radar_CollectBlips(r, f);
 #if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
     {
+        extern int rs3d_TestPilotRadarDue(unsigned);
+        extern void rs3d_TestPilotRadar(unsigned,unsigned,unsigned);
         static u32 observed_frame=~0u;
         if (!g_InFrontend && !(g_GameInfo.flags & GAMEF_DEMO)
             && g_GameInfo.level==1 && g_LoopMode==0 && observed_frame!=g_RenderFrameCount
-            && g_RenderFrameCount%120u==0) {
+            && (g_RenderFrameCount%120u==0 || rs3d_TestPilotRadarDue(g_RenderFrameCount))) {
             observed_frame=g_RenderFrameCount;
             unsigned c=0,d=0,e=0;
             // Source terrain shades are 0..11. Count final C/D/E indices
@@ -777,6 +783,29 @@ void __cdecl Radar_Update(Radar* r, f32 dt)
             if(alpha>0.f) for(unsigned i=0;i<0x800;i++) {
                 unsigned b=r->image[i],lo=b&15u,hi=b>>4;
                 c+=(lo==12u)+(hi==12u);d+=(lo==13u)+(hi==13u);e+=(lo==14u)+(hi==14u);
+            }
+            if(rs3d_TestPilotRadarDue(g_RenderFrameCount)){
+                unsigned inside=0;
+                // CLAMP_S/T are historical flag names; MakeKey selects repeat on
+                // BOTH axes when 0x300 is set. Require this exact 64x64 source.
+                unsigned eligible=(alpha>0.f && r->tex.width==64 && r->tex.height==64 &&
+                    (r->tex.flags&0x300)==0x300 && r->mesh.numPolys>=8 && r->mesh.numPolys<=16 &&
+                    r->mesh.polys==(u32*)&r->tris[16-r->mesh.numPolys] && r->tex.mip[0]==r->image);
+                if(eligible && c){
+                    RsEscortFanFace face[8];
+                    for(unsigned k=0;k<8;k++)rsf_face(&face[k],r->tris[8+k].uv,r->tris[8+k].rgba[3]);
+                    for(unsigned i=0;i<0x800;i++){
+                        unsigned byte=r->image[i],x=(i%32u)*2u,y=i/32u;
+                        // Source painter: even X is the high nibble, odd X the low nibble.
+                        if((byte>>4)==12u)inside+=rsf_in_fan(face,x,y);
+                        if((byte&15u)==12u)inside+=rsf_in_fan(face,x+1u,y);
+                    }
+                }
+                re_Log("TEST HUD radar fan frame %u eligible %u hostile square %u inside %u",
+                       g_RenderFrameCount,eligible,c,inside);
+                // Only the abstract count leaves this observer, not blip
+                // positions, actor data, world coordinates, or a target ID.
+                rs3d_TestPilotRadar(g_RenderFrameCount,eligible,inside);
             }
             re_Log("TEST ordinary escort radar frame %u enabled %u palette CDE %u/%u/%u",
                    g_RenderFrameCount,(unsigned)(alpha>0.f),c,d,e);

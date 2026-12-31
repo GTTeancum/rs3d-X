@@ -1171,3 +1171,36 @@ analog input from actual original motion, establishes LT as brake
 and RT as thrust for this unchanged pilot, and supports the next
 legitimate escort controller trial. Nothing changed the original
 control physics or fabricated a mission outcome.
+
+R91 independently combined the previously proven LT brake and X
+fire with ordinary compass steering in a separate original
+Barkhesh mission. The test observes the submitted HUD compass arc
+and counts hostile palette-C texel centers inside the original
+enabled nontransparent radar fan using its native texture mapping;
+it does not read enemy coordinates, a hidden target, or aim state.
+Only bounded ordinary controller reports are generated. This is
+not an automatic target lock or an assumed visible enemy pixel.
+
+The actual guest reported 1,043 HUD-steered fields, 61 X-request
+fields and 622 LT-request fields, 41 bound original player primary
+objects, and 22 actual source-matched deceleration observations.
+Two original outgoing contact probes at frame 1849 had source IDs
+393 and 458, target 467; both had acknowledgement zero and
+zero synchronous direct target AI health writes. The original
+contact counter was 2, but no target health loss or kill is claimed.
+
+Eight convoy actors spawned and passed their real start wait.
+Three transports genuinely died and raised original counter 13
+to 3; the remaining two transports were still alive when original
+player deaths exhausted the three pilot lives. The read-only life
+witness tied the settled deaths to original flight collision
+consequences at frame 1569 (ground, HP about 14.35→0), 1746
+(ground, about 16→0), and 1853 (non-ground collision kind 2,
+about 130.08→0). The original game-over result 3, tally mode 3,
+and actual unchanged 1,044-byte pilot disk readback were observed,
+followed by normal QMP quit. No objective win, enemy damage, award
+or separate cold reload is claimed. Independent verifiers keep
+real control actuation, projectile allocation, contact probes,
+receiver acknowledgement, direct AI health changes and life
+consequences separate. The test remains observation/control only;
+original game simulation, scoring and rules are unchanged.

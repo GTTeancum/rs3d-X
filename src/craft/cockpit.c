@@ -24,6 +24,31 @@
 #include "main/renderfx.h"
 #include "sdl/gyro.h"
 
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+// Observe existing Barkhesh player-life transitions. This never searches
+// for a source or target, changes health, or participates in flight input.
+static int rs3d_ObserveEscortLife(const CraftVars *cv)
+{
+    return cv == Player_Craft(0) && !g_InFrontend && !(g_GameInfo.flags & GAMEF_DEMO)
+        && g_GameInfo.level==1 && g_LoopMode==LOOPMODE_PLAY;
+}
+static unsigned rs3d_EscortHealthBits(f32 h)
+{
+    unsigned b;
+    __builtin_memcpy(&b,&h,sizeof b);
+    return b;
+}
+static void rs3d_EscortLifeChange(const CraftVars *cv,const char *source,
+                                  unsigned kind,unsigned ground,unsigned oldhp,unsigned oldflags)
+{
+    if (!rs3d_ObserveEscortLife(cv)) return;
+    unsigned hp=rs3d_EscortHealthBits(cv->health),flags=(unsigned)cv->statusFlags;
+    if (hp!=oldhp || flags!=oldflags)
+        re_Log("TEST ordinary player life frame %u source %s kind %u ground %u hp %08x/%08x flags %x/%x",
+               g_RenderFrameCount,source,kind,ground,oldhp,hp,oldflags,flags);
+}
+#endif
+
 // Constant table at 0x5bf458 (float unless noted)
 static const f32 k_radToDeg = 57.29578f;      // 5bf48c
 static const f32 k_radToDeg2 = 57.295776f;    // 5bf4f4 (a second, slightly different literal)
@@ -702,6 +727,10 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
     HalVec3 oldFwd = body->frame.fwd;
     u8 groundHit;                // [I] set by Craft_Collide (solid ground rather than water/object)
     u8 hit = Craft_Collide(cv, dt, &pitch0, &yaw0, &roll0, &groundHit);
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+    const unsigned observed_flight_hp=rs3d_EscortHealthBits(cv->health);
+    const unsigned observed_flight_flags=(unsigned)cv->statusFlags;
+#endif
     if (hit == 1) {
         g_AutoPitchActive = 0;
         if (!(g_PlayerCtrlFlags[p] & CTRLF_NO_CRASH) && !(Player_Craft(p)->statusFlags & (CRAFTST_DYING | CRAFTST_CRASHED | CRAFTST_EXPLODED | CRAFTST_INVULN))) {
@@ -744,6 +773,11 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
         }
     }
 
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+    if (hit==1 || hit==2)
+        rs3d_EscortLifeChange(cv,"flight-collision",hit,(unsigned)groundHit,
+                             observed_flight_hp,observed_flight_flags);
+#endif
     // Upside down: measure the bank from the other side
     if (body->frame.up.y < 0.0f)
         bank = (rightDown ? 180.0f : -180.0f) - bank;
@@ -1671,6 +1705,11 @@ void __cdecl Craft_SettleOnGround(CraftVars* cv)
     if (g_LoopMode == LOOPMODE_PLAY) {
         g_CurPlayer = (u8)cv->player;
         g_LoopEvents |= LOOPEV_PLAYER_DIED;
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+        if (rs3d_ObserveEscortLife(cv))
+            re_Log("TEST ordinary player life settled frame %u flags %x events %x lives %d",
+                   g_RenderFrameCount,(unsigned)cv->statusFlags,(unsigned)g_LoopEvents,(int)g_Lives[0]);
+#endif
     }
 }
 RE_HOOK(0x004134BC, Craft_SettleOnGround);
@@ -1952,7 +1991,15 @@ void __cdecl Craft_OnHit(CraftVars* cv, ObjHitMsg* hit)
         }
     }
 
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+    const unsigned observed_message_hp=rs3d_EscortHealthBits(cv->health);
+    const unsigned observed_message_flags=(unsigned)cv->statusFlags;
+#endif
     CraftFx_ApplyDamage(cv, (f32)hit->damage);
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+    rs3d_EscortLifeChange(cv,"accepted-hit-message",(unsigned)hit->type,0u,
+                         observed_message_hp,observed_message_flags);
+#endif
     f32 strength = (f32)hit->damage / 20.0f;
     if (strength > 1.0f)
         strength = 1.0f;

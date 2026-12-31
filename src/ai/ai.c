@@ -7,6 +7,10 @@
 #include "craft/craft_fire.h"
 #include "main/extern.h"
 #include "main/sim.h"
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+#include "main/escort_hit_receipt.h"
+#endif
+
 #include "weapons/weapons.h"   // hal_SphereInView
 #include "Objects/objects.h"   // Actor_Find
 
@@ -31,7 +35,21 @@ RE_HOOK(0x0040108C, Ai_GetHealth);
 s32 __cdecl Ai_SubHealth(AiRec* ai, s32 damage)
 {
     s32* slot = Ai_HealthSlot(ai);
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+    const s32 before=*slot;
+#endif
     *slot = *slot - damage;
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+    // The exact AI record of this message's current synchronous receiver only.
+    // It is still alive under the original message dispatcher lock at this point.
+    RsEscortHitReceipt *w=rs3d_TestHitScope;
+    if(w && w->receiver && w->ai==ai && ai->MyID==w->dest &&
+       w->receiver->id==w->dest && w->receiver->ai==ai){
+        ++w->writes;
+        re_Log("TEST primary impact health frame %u seq %u source %u target %u side %d before %d sub %d after %d write %u",
+               w->frame,w->seq,w->source,w->dest,(int)ai->mode,(int)before,(int)damage,(int)*slot,w->writes);
+    }
+#endif
     return *slot;
 }
 RE_HOOK(0x004010BD, Ai_SubHealth);
