@@ -75,13 +75,16 @@ export RS_GOG=1
 export RS_N64_FRONTEND=${RS3D_N64_FRONTEND:-1}
 # Comparison builds can retain the original serialized vertex upload.
 export RS_SERIAL_RENDER=${RS3D_NV2A_SERIAL:-0}
+# Optional private guest profiling and input comparison flag.
+export RS_PROFILE=${RS3D_NV2A_PROFILE:-0}
+export RS_XID_NO_WAIT=${RS3D_XID_NO_WAIT:-0}
 # This optional private test mode uses the title's own SoundCard=FALSE
 # setting and an isolated settings filename; it never plays any game music.
 export RS_SILENT=${RS3D_BOOT_SILENT:-0}
 # A private opt-in synthetic gamepad replay is separate from physical input.
 export RS_REPLAY=${RS3D_TEST_PAD_REPLAY:-0}
-if [[ "$RS_REPLAY" == 1 && "$RS_SILENT" != 1 ]]; then
-    echo "Private replay requires RS3D_BOOT_SILENT=1" >&2; exit 1
+if [[ ( "$RS_REPLAY" == 1 || "$RS_PROFILE" == 1 ) && "$RS_SILENT" != 1 ]]; then
+    echo "Private replay and profiling require RS3D_BOOT_SILENT=1" >&2; exit 1
 fi
 (
     cd "$root"
@@ -96,6 +99,8 @@ fi
         if [[ "$RS_SILENT" == 1 ]]; then flags+=(-DRS3D_BOOT_SILENT=1); fi
         if [[ "$RS_N64_FRONTEND" == 1 ]]; then flags+=(-DRS3D_N64_FRONTEND=1); fi
         if [[ "$RS_SERIAL_RENDER" == 1 ]]; then flags+=(-DRS3D_NV2A_SERIAL=1); fi
+        if [[ "$RS_PROFILE" == 1 ]]; then flags+=(-DRS3D_NV2A_PROFILE=1); fi
+        if [[ "$RS_XID_NO_WAIT" == 1 ]]; then flags+=(-DRS3D_XID_NO_WAIT=1); fi
         if [[ "$RS_REPLAY" == 1 ]]; then flags+=(-DRS3D_TEST_PAD_REPLAY=1); fi
         nxdk-cc -c "${flags[@]}" "$f" -o "$RS_OUT/objects/$o.obj" >"$RS_OUT/logs/$o.log" 2>&1 || {
             echo "Compile failed: $f" >&2; cat "$RS_OUT/logs/$o.log" >&2; exit 1;

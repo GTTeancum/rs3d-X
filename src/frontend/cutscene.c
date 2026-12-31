@@ -2964,6 +2964,10 @@ void __cdecl Cutscene_Play(u16 level, s8 type, u8 flag)
 
     for (;;) {
         f32 dt = Cutscene_GetFrameTime();
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+        extern void rs3d_TestScreenObserve(const char *,unsigned);
+        rs3d_TestScreenObserve("cutscene",(u8)type);
+#endif
         gsys_PollInput();
         Input_PollMenu();
         g_CutsceneTime = (f32)((double)g_CutsceneTime + (double)dt);
@@ -3080,6 +3084,10 @@ void __cdecl Cutscene_Play(u16 level, s8 type, u8 flag)
         Debug_ScreenshotKey();
     }
 
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+    extern void rs3d_TestScreenEnd(void);
+    rs3d_TestScreenEnd();
+#endif
     hal_BackendEndScene();
     Cutscene_FadeEnd(g_CsFadePool);
     Audio_Shutdown();

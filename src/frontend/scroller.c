@@ -712,6 +712,10 @@ void __cdecl Scroller_Run(u8 mode, u8 chapter)
     for (;;) {
         f32 dt = Frontend_GetFrameDelta();
         timer = timer + dt;
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+        extern void rs3d_TestScreenObserve(const char *,unsigned);
+        rs3d_TestScreenObserve("scroller",chapter);
+#endif
         gsys_PollInput();
         Input_PollMenu();
         u8 finished = 0;                                // -0xc
@@ -864,6 +868,10 @@ void __cdecl Scroller_Run(u8 mode, u8 chapter)
             Fade_Begin(g_ScrollerBufB, &g_ScrollerView, 16.0f);
         }
     }
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+    extern void rs3d_TestScreenEnd(void);
+    rs3d_TestScreenEnd();
+#endif
     sndSilence();
     while (!sndIsIdle())
         ;

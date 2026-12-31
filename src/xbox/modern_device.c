@@ -18,6 +18,13 @@ static unsigned front;
 static bool up,locked,locked_back,front_stale;
 static uint8_t *soft,*back_copy,*rgba;
 static XboxNvTexture shell;
+#if defined(RS3D_NV2A_PROFILE)
+// Test-only timing of real work. No change to simulation time or rendering.
+static struct {
+    uint32_t frames,submits,draws,packets,input,output,clipped;
+    uint32_t begin_ms,submit_ms,end_ms,flip_ms,window_start;
+} profile;
+#endif
 u32 hmap_Init(void);
 void hmap_Shutdown(void);
 
@@ -106,8 +113,24 @@ void modern_Flip(void)
 {
     if(!up||locked)fatal("flip without available pictures");
     front^=1;
+#if defined(RS3D_NV2A_PROFILE)
+    DWORD flip_start=GetTickCount();
+#endif
     if(!show(front))fatal("flip");
     front_stale=true;
+#if defined(RS3D_NV2A_PROFILE)
+    DWORD now=GetTickCount();
+    profile.flip_ms+=now-flip_start;
+    if(!profile.window_start)profile.window_start=flip_start;
+    if(++profile.frames==30){
+        re_Log("TEST NV2A PROFILE tick %u span %u flips %u submits %u draws %u packets %u tris %u %u rejected %u ms %u %u %u %u",
+            (uint32_t)now,(uint32_t)(now-profile.window_start),profile.frames,profile.submits,profile.draws,
+            profile.packets,profile.input,profile.output,profile.clipped,profile.begin_ms,
+            profile.submit_ms,profile.end_ms,profile.flip_ms);
+        memset(&profile,0,sizeof profile);
+        profile.window_start=now;
+    }
+#endif
 }
 static const XboxNvTexture *resolve(u16 tex,void *context)
 {
@@ -124,9 +147,25 @@ void modern_Submit(const ModernVert *v,u32 count,ModernDraw *draws,u32 drawCount
     XboxModernSubmitStats stats;
     // Same two color pictures and shared depth as modern_dev.c. Original
     // display-list clears are emitted as real ordered draws, not added here.
+#if defined(RS3D_NV2A_PROFILE)
+    DWORD t0=GetTickCount();
+    if(!profile.window_start)profile.window_start=t0;
+    if(!xbox_NvBeginPicture(front^1,false,0))fatal("ordered display-list begin");
+    DWORD t1=GetTickCount();
+    if(!xbox_ModernSubmitDraws(v,count,draws,drawCount,resolve,NULL,&stats))
+        fatal("ordered display-list submission");
+    DWORD t2=GetTickCount();
+    if(!xbox_NvEndExtra())fatal("ordered display-list end");
+    DWORD t3=GetTickCount();
+    ++profile.submits;profile.draws+=drawCount;profile.packets+=stats.packets;
+    profile.input+=stats.inputTriangles;profile.output+=stats.outputTriangles;
+    profile.clipped+=stats.clippedAway;profile.begin_ms+=t1-t0;
+    profile.submit_ms+=t2-t1;profile.end_ms+=t3-t2;
+#else
     if(!xbox_NvBeginPicture(front^1,false,0)||
        !xbox_ModernSubmitDraws(v,count,draws,drawCount,resolve,NULL,&stats)||
        !xbox_NvEndExtra())fatal("ordered display-list submission");
+#endif
 }
 static bool read_picture(unsigned pic,uint8_t *dest)
 {

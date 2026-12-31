@@ -259,8 +259,12 @@ original owner's game files separately, never commit the generated data or
 disc. A dedicated NXDK checkout should use
 `tools/xbox/prepare-nxdk-audio.sh` before the audio build; it only bounds
 the pinned SDL2 worker's shutdown wait, and does not pretend the device
-consumed buffers. The generic silent PCM fixture observed an actual callback
-cursor and timer, but complete audio shutdown is still under investigation.
+consumed buffers. The generic silent PCM fixture now completes its native lifetime: real
+callback cursor 4,096 bytes, 18 periodic timer callbacks, stable timer
+after cancel, Stop, buffer Release, device Release, and final PASS.
+The samples in this fixture were silence; it does not establish title
+audio playback or sound parity. The next ordinary title build will
+enable the original audio path with user-supplied game data.
 
 The complete donor-free native link resolved all symbols. The first
 owner-derived native XBE then linked successfully and was normally launched
@@ -526,3 +530,20 @@ receipt was neutral, and shutdown still refused reads.
 Build the fixture with `RS3D_XID_NO_WAIT=1` for the original immediate
 read baseline. The next full title build will exercise this correction
 alongside the original input and flight control.
+
+### Faster original-input regression and profiling
+
+The optional private replay now observes the opening cutscene, chapter
+scroller and mission intro and uses the existing original A-button
+skip controls. It never sets a mission, skips an initializer, or
+changes a frontend state directly. R39 cold boot reached the same
+active Mos Eisley mission through the same saved N64 pilot, bridge,
+hangar, scroller and intro states; first player frame was at guest
+tick 82,899, versus 172,277 for the uninterrupted R32 run. The
+full cinematics remain part of the uninterrupted baseline.
+
+Native display profiling records only real work: every thirty flips,
+the number of submits, ordered draw runs, native packets, input/output
+triangles and clipped-away triangles, plus target-begin, submission,
+completion and flip guest-clock intervals. It is not a replacement
+renderer or a measurement of frame rate on physical Xbox hardware.
