@@ -433,3 +433,15 @@ records the actual game loop's frame number, input, orientation and
 position; it does not alter the game's simulation. The pending
 flight and save-reload tests are separate from the completed R17
 cold-to-mission evidence.
+
+A second independent cold launch (R18) on the same isolated writable
+test disk verified the native save reload: the guest logged
+`Xbox console save: loaded`, displayed the actual AAA pilot card and,
+on its normal accept path, went from the select-card state directly
+to level selection without re-entering the name. A synthetic Y report
+produced original menu edge 0x1; the original Mos Eisley description
+appeared on the actual guest framebuffer, with the corrected English
+Y/B prompt below it. This is a real persisted save/reload and decoded
+menu-input check, not an injected profile or a physical pad test.
+The ordinary (non-replay) native silent build also linked; its map
+contains no replay entry point.
