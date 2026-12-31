@@ -1138,3 +1138,19 @@ target acknowledgement, damage, a hit, objective win or medal.
 All added witnesses are read-only, test-only, and require the
 silent progress/replay build. No automated target search or firing
 based on a radar blip is used.
+
+The subsequent isolated L-only whole-title pair (same A–D defaults,
+F/G/H/I disabled) both genuinely completed the original cold N64
+title, Mos Eisley four-direction flight, Pause/Continue and
+post-resume steering, with clean QMP quits. They each produced
+five 30-flip menu windows with matching geometry (6,450 packets,
+13,860 input/output triangles) and queue size/stride. The observed
+submission medians were 165 → 102 ms, but full guest interval
+medians were 1,268 → 1,342 ms. The independent strict analyzer
+rejected these as controlled whole-title performance matches
+because baseline had 305 live textures/3,698,688 bytes and the
+candidate 296/3,624,960 bytes in all five static windows (no uploads
+in those windows); the dense flight workloads also differed. Thus no net FPS gain is claimed from
+this pair and the L option remains default-off pending stronger
+matched workload evidence, despite exact native fixture parity
+and successful real title control sequences.
