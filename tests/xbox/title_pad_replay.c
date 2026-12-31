@@ -23,6 +23,14 @@ static unsigned count,next;
 static bool loaded,armed,reported,finished;
 static DWORD entered,pulse_started;
 static unsigned pulse_samples;
+#if defined(RS3D_TEST_PROGRESS)
+// Also keeps the sparse original throttle edge witness active during the
+// separately optional ordinary escort-pilot replay; does not choose input.
+int rs3d_TestEscortThrottleActive(void)
+{
+    return loaded && !finished && next<count && !strncmp(events[next].view,"hud-pilot:",10);
+}
+#endif
 static bool title_active;
 static char screen_observation[32];
 static unsigned title_state,title_screen,title_selected;
@@ -298,6 +306,13 @@ void rs3d_TestPadReplay(GsysJoystickState *pads)
     put16(report+12,e->lx);put16(report+14,e->ly);put16(report+16,e->rx);put16(report+18,e->ry);
     if(!xbox_XidDecode(report,sizeof report,&pads[0])){finished=true;re_Log("TEST PAD REPLAY decoder refusal");return;}
     ++pulse_samples;
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY) && defined(RS3D_TEST_PROGRESS)
+    if(!reported && !strncmp(e->view,"flight:1:",9) && g_GameInfo.level==1 &&
+       !g_InFrontend && !(g_GameInfo.flags&GAMEF_DEMO) && (e->lt || e->rt)){
+        re_Log("TEST ordinary trigger packet frame %u event %u lt %u rt %u decodedz %d buttons %x",
+               g_RenderFrameCount,next,e->lt,e->rt,(int)pads[0].z,(unsigned)pads[0].buttons);
+    }
+#endif
     if(!reported){reported=true;pulse_started=now;re_Log("TEST PAD REPLAY synthetic event %u view %s digital %x A %u B %u pads %p original %p selected %u output %x axes %d %d",next,e->view,e->digital,e->a,e->b,pads,g_JoystickStates,g_SelectedJoystick,pads[0].buttons,pads[0].x,pads[0].y);}
 }
 #endif

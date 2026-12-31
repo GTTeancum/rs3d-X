@@ -1154,3 +1154,20 @@ in those windows); the dense flight workloads also differed. Thus no net FPS gai
 this pair and the L option remains default-off pending stronger
 matched workload evidence, despite exact native fixture parity
 and successful real title control sequences.
+
+R90 independently verified both genuine ordinary analog pressure
+controls in live original Barkhesh flight. The replay applied LT119
+then RT119 at separate frame gates, both below the original digital
+trigger threshold, with neutral between and after. LT delivered five
+XID samples, decoder +448, installed Z-axis inversion 1 and actual
+original controller −448 (−0.4375). The real X-wing target and
+actual speed initially fell from 2.625 to about 2.50625. RT delivered
+seven samples, decoder −448 and actual original +448 (+0.4375);
+the actual speed rose through 2.8125, 3.0 and about 3.0067 before
+returning to 2.625. All buttons, both sticks, shots and hits stayed
+zero. Actual original controller and X-wing were neutral through
+frame 165 and the guest quit normally. This distinguishes delivered
+analog input from actual original motion, establishes LT as brake
+and RT as thrust for this unchanged pilot, and supports the next
+legitimate escort controller trial. Nothing changed the original
+control physics or fabricated a mission outcome.

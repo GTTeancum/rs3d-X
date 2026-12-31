@@ -812,6 +812,18 @@ void __cdecl Ctrl_Update(f32 dt)
             const unsigned bits=(unsigned)pad->buttons;
             const unsigned fr=g_RenderFrameCount;
             const int shots=g_PlayerShotCount,hits=g_PlayerHitCount;
+            // Existing original post-filter throttle; the pilot may invert or remap it.
+            static unsigned observed_last_axis=~0u,observed_last_frame=~0u;
+            unsigned ax;
+            __builtin_memcpy(&ax,&a0[2],sizeof ax);
+            extern int rs3d_TestEscortThrottleActive(void);
+            const int escort_active=rs3d_TestEscortThrottleActive();
+            if((fr<=180 || escort_active) && (fr<observed_last_frame || ax!=observed_last_axis || (fr!=observed_last_frame && (fr==30 || fr==75 || fr==105 || fr==120 || fr==150 || fr==165 || (escort_active&&fr%120u==0))))){
+                re_Log("TEST ordinary trigger control frame %u map %u invert %u postz %d axis %08x buttons %x",
+                       fr,(unsigned)g_CtrlJoyAxisMap[2],(unsigned)g_CtrlJoyInvert[2],(int)pad->z,ax,bits);
+                observed_last_axis=ax;observed_last_frame=fr;
+            }
+
             if (last==~0u || fr<last || (fr!=last && (fr%120u==0 || (fr<=180u && fr%30u==0)))
                 || bits!=last_buttons || shots!=last_shots || hits!=last_hits) {
                 re_Log("TEST ordinary escort controls frame %u selected %u valid %d joyenabled %u primary %x secondary %x filtered %x shotcount %d hitcount %d",

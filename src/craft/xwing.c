@@ -87,7 +87,29 @@ void __cdecl Xwing_Control(XwingVars* vars, f32 dt)
         Craft_UpdateEngineEffects(target, cv->speed, vars->speedScale, vars->foilsClosed == 0,
                                   vars->foilT > 0.0f);
         cv->targetSpeed = target;
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY) && defined(RS3D_TEST_PROGRESS)
+        f32 observed_before=cv->speed;
+#endif
         Craft_StepSpeed(cv, target, dt);
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY) && defined(RS3D_TEST_PROGRESS)
+        // Original fully applied X-wing target and speed, after analog throttle,
+        // the cruise recovery and all ordinary limit checks, never used as input.
+        extern int rs3d_TestEscortThrottleActive(void);
+        const int escort_active=rs3d_TestEscortThrottleActive();
+        if(vars->player==0 && !g_InFrontend && !(g_GameInfo.flags&GAMEF_DEMO) &&
+           g_GameInfo.level==1 && g_LoopMode==LOOPMODE_PLAY && (g_RenderFrameCount<=180 || escort_active)){
+            f32 stick=RE_GLOBAL(0x00706928,f32); // original g_CtrlAxes[0][2]
+            unsigned b[4],fr=g_RenderFrameCount;
+            static unsigned prev_axis=~0u,prev_fr=~0u;
+            __builtin_memcpy(&b[0],&stick,4);__builtin_memcpy(&b[1],&target,4);
+            __builtin_memcpy(&b[2],&observed_before,4);__builtin_memcpy(&b[3],&cv->speed,4);
+            if(fr!=prev_fr && (fr<prev_fr || b[0]!=prev_axis || (fr<=180 && (stick!=0.f || fr%30u==0 || fr==105 || fr==150 || fr==165)) || (escort_active&&fr%120u==0))){
+                re_Log("TEST ordinary Xwing throttle frame %u axis %08x target %08x speed %08x/%08x foils %d",
+                       fr,b[0],b[1],b[2],b[3],(int)vars->foilsClosed);
+                prev_axis=b[0];prev_fr=fr;
+            }
+        }
+#endif
 
         // S-foils: ACT_SPECIAL starts the travel from either end; it runs over 1 s.
         if (vars->foilsClosed == 0) {
