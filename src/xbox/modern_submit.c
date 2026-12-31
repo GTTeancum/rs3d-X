@@ -1,0 +1,64 @@
+#if defined(NXDK) && defined(RE_MODERN_RENDERER)
+#include "xbox/modern_submit.h"
+#include "xbox/modern_state.h"
+#include "xbox/modern_clip.h"
+#include <string.h>
+
+// A native push-buffer can consume this many vertices in each call.
+// Use one static staging arena for the existing serialized HAL executor.
+enum { BATCH_VERTS = 4095 };
+static D3DTLVERTEX batch[BATCH_VERTS];
+
+static bool flush(uint32_t *n,const XboxNvState *state,const XboxNvTexture *tex,
+                  XboxModernSubmitStats *stats)
+{
+    if(!*n)return true;
+    if(!xbox_NvDrawTL(batch,*n,state,tex))return false;
+    ++stats->packets;*n=0;
+    return true;
+}
+
+bool xbox_ModernSubmitDraws(const ModernVert *v,uint32_t count,
+                            const ModernDraw *draws,uint32_t drawCount,
+                            XboxModernTextureResolver resolve,void *context,
+                            XboxModernSubmitStats *stats)
+{
+    if(!stats||(!v&&count)||(!draws&&drawCount))return false;
+    XboxModernSubmitStats result={0};
+    // Validate run ordering and range, including an overflow-safe check,
+    // before any upload or GPU work. Runs from Reserve are contiguous.
+    uint32_t first=0;
+    for(uint32_t i=0;i<drawCount;++i){
+        const ModernDraw *d=&draws[i];XboxNvState state;
+        if(d->first!=first||!d->count||d->count%3||
+            first>count||d->count>count-first||
+            !xbox_ModernState(d,&state)||
+            ((state.color!=XBOX_NV_VERTEX||state.alpha!=XBOX_NV_VERTEX)&&!resolve))
+            return false;
+        first+=d->count;
+    }
+    if(first!=count)return false;
+    for(uint32_t i=0;i<drawCount;++i){
+        const ModernDraw *d=&draws[i];XboxNvState state;
+        if(!xbox_ModernState(d,&state))return false;
+        const XboxNvTexture *tex=NULL;
+        if(state.color!=XBOX_NV_VERTEX||state.alpha!=XBOX_NV_VERTEX){
+            tex=resolve(d->texture,context);
+            if(!tex||!tex->memory)return false;
+            ++result.textureBinds;
+        }
+        uint32_t n=0;
+        for(uint32_t j=0;j<d->count;j+=3){
+            D3DTLVERTEX tri[XBOX_MODERN_CLIPPED_MAX];uint32_t m;
+            if(!xbox_ModernClipTriangle(d,v+d->first+j,tri,&m))return false;
+            ++result.inputTriangles;
+            if(!m){++result.clippedAway;continue;}
+            if(m%3||m>XBOX_MODERN_CLIPPED_MAX)return false;
+            if(n>BATCH_VERTS-m&&!flush(&n,&state,tex,&result))return false;
+            memcpy(batch+n,tri,m*sizeof *tri);n+=m;result.outputTriangles+=m/3;
+        }
+        if(!flush(&n,&state,tex,&result))return false;
+    }
+    *stats=result;return true;
+}
+#endif

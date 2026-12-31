@@ -5,11 +5,12 @@
 #include "xbox/nv2a_draw.h"
 #include "xbox/modern_state.h"
 #include "xbox/modern_clip.h"
+#include "xbox/modern_submit.h"
 #include <math.h>
 #include <bgfx/c99/bgfx.h>
 #include <string.h>
 
-volatile uint32_t xbox_nv_receipt[29];
+volatile uint32_t xbox_nv_receipt[32];
 
 static void fail(const char *what)
 {
@@ -128,6 +129,54 @@ static void verify_clip_key(void)
     n=123;v[0].row=0;
     if(xbox_ModernClipTriangle(&key,v,out,&n)||n!=123)
         fail("executor unsupported light row refusal");
+}
+
+static const XboxNvTexture *fixture_resolve(uint16_t tex,void *context)
+{
+    return tex==7?(const XboxNvTexture*)context:NULL;
+}
+
+static void verify_submit(const XboxNvTexture *texture)
+{
+    ModernDraw draws[3]={0};
+    ModernVert verts[9]={0};
+    const uint64_t write=BGFX_STATE_WRITE_RGB|BGFX_STATE_WRITE_A|BGFX_STATE_DEPTH_TEST_ALWAYS;
+    for(unsigned i=0;i<3;++i){
+        draws[i].state=write;draws[i].texture=UINT16_MAX;draws[i].first=i*3;draws[i].count=3;
+        draws[i].scissor[2]=640;draws[i].scissor[3]=480;
+    }
+    draws[0].clipSpace=draws[2].clipSpace=1;
+    draws[0].pixel[0]=draws[2].pixel[0]=320;
+    draws[0].pixel[1]=draws[2].pixel[1]=320;
+    draws[0].pixel[2]=draws[2].pixel[2]=240;
+    draws[0].pixel[3]=draws[2].pixel[3]=240;
+    for(unsigned i=0;i<9;++i)verts[i].row=-1;
+    verts[0].tl=vertex(-0.8f,-0.8f,0.5f,0xffffff00,0,0);
+    verts[1].tl=vertex(-0.2f,-0.8f,0.5f,0xffffff00,0,0);
+    verts[2].tl=vertex(-0.8f,-0.2f,0.5f,0xffffff00,0,0);
+    draws[1].texture=7;draws[1].colorSource=draws[1].alphaSource=1;
+    draws[1].sampler=BGFX_SAMPLER_POINT|BGFX_SAMPLER_U_CLAMP|BGFX_SAMPLER_V_CLAMP;
+    verts[3].tl=vertex(320,64,0.5f,0xffffffff,0,0);
+    verts[4].tl=vertex(576,64,0.5f,0xffffffff,1,0);
+    verts[5].tl=vertex(320,256,0.5f,0xffffffff,0,1);
+    for(unsigned i=6;i<9;++i)verts[i].tl=vertex(3,3,0.5f,0xff0000ff,0,0);
+    XboxModernSubmitStats stats={0};
+    if(!xbox_ModernSubmitDraws(verts,9,draws,3,fixture_resolve,(void*)texture,&stats)||
+       stats.inputTriangles!=3||stats.outputTriangles!=2||stats.clippedAway!=1||
+       stats.packets!=2||stats.textureBinds!=1)
+        fail("original executor draw-run submission");
+    xbox_nv_receipt[29]=sample(96,96);
+    xbox_nv_receipt[30]=sample(360,112);
+    if(!close_color(xbox_nv_receipt[29],0xffffff00,4)||
+       !close_color(xbox_nv_receipt[30],0x8000ff00,4)||
+       ((xbox_nv_receipt[30]>>24)&255)<124||((xbox_nv_receipt[30]>>24)&255)>132)
+        fail("original executor actual guest pixels");
+    XboxModernSubmitStats previous=stats;
+    draws[1].first=4;
+    if(xbox_ModernSubmitDraws(verts,9,draws,3,fixture_resolve,(void*)texture,&stats)||
+       memcmp(&previous,&stats,sizeof stats))
+        fail("executor refuses non-contiguous runs before GPU");
+    xbox_nv_receipt[31]=1;
 }
 
 int main(void)
@@ -322,6 +371,7 @@ int main(void)
         ((xbox_nv_receipt[26]>>24)&255)<124 || ((xbox_nv_receipt[26]>>24)&255)>132)
         fail("fog modifies RGB only");
     state.fog=false;
+    verify_submit(&texture);
     xbox_NvTextureDestroy(&texture);
     xbox_nv_receipt[21]=1;
     if (!xbox_NvPresent() || !xbox_NvShutdown())

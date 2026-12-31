@@ -143,3 +143,12 @@ checks, all prior state and GPU readbacks, and fog endpoint/midpoint
 (blue, red, 0x80007f) and mixed RGB/texture-alpha (0x8000407f) samples.
 Two native presentations and shutdown again passed. Full title submission,
 texture conversion integration and the normal title boot are still open.
+
+The native draw-list submission bridge accepts existing ordered ModernDraw
+runs, prechecks contiguous bounds and supported states, converts each
+triangle using the original clip-space/TL path, resolves native textures,
+and submits whole triangles in bounded 4095-vertex batches. A stock-memory
+Xemu fixture passed real clip-space yellow and RGBA8 texture green/alpha
+pixel samples through this bridge (two submissions, one fully clipped
+triangle, one native texture binding), plus non-contiguous-run refusal.
+The full original texture converter and title frame lifecycle remain open.
