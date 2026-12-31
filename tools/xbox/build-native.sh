@@ -92,6 +92,9 @@ export RS_FAST_CLAMP=${RS3D_FAST_CLAMP:-1}
 export RS_PACKED_VERTEX=${RS3D_NV2A_PACKED_VERTEX:-1}
 export RS_SKIP_EMPTY_PLANES=${RS3D_NV2A_SKIP_EMPTY_PLANES:-0}
 export RS_PROFILE=${RS3D_NV2A_PROFILE:-0}
+# Path-only diagnostic uses the existing detailed/silent profile boundary.
+export RS_CLIP_COUNTS=${RS3D_NV2A_CLIP_COUNTS:-0}
+if [[ "$RS_CLIP_COUNTS" == 1 ]];then export RS_DETAIL_PROFILE=1 RS_PROFILE=1;fi
 export RS_XID_NO_WAIT=${RS3D_XID_NO_WAIT:-0}
 export RS_PALETTE_STORAGE=${RS3D_NV2A_PALETTE_STORAGE:-0}
 # This optional private test mode uses the title's own SoundCard=FALSE
@@ -129,6 +132,7 @@ fi
         if [[ "$RS_INLINE_FINITE_BITS" == 1 ]]; then flags+=(-DRS3D_NV2A_INLINE_FINITE_BITS=1); fi
         if [[ "$RS_DIRECT_STAGE" == 1 ]]; then flags+=(-DRS3D_SUBMIT_DIRECT_STAGE=1); fi
         if [[ "$RS_DETAIL_PROFILE" == 1 ]]; then flags+=(-DRS3D_NV2A_DETAIL_PROFILE=1); fi
+        if [[ "$RS_CLIP_COUNTS" == 1 ]];then flags+=(-DRS3D_NV2A_CLIP_COUNTS=1);fi
         if [[ "$RS_MORTON_UPLOAD" == 1 ]]; then flags+=(-DRS3D_NV2A_MORTON_UPLOAD=1); fi
         if [[ "$RS_COMPACT_QUEUE" == 1 ]]; then flags+=(-DRS3D_NV2A_COMPACT_QUEUE=1); fi
         if [[ "$RS_FAST_CLAMP" == 1 ]]; then flags+=(-DRS3D_FAST_CLAMP=1); fi

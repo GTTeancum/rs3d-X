@@ -4,6 +4,29 @@
 #include "xbox/float_bits.h"
 #include <string.h>
 
+#if defined(RS3D_NV2A_CLIP_COUNTS)
+#include "xbox/clip_path_counts.h"
+static XboxClipPathCounts path_count;
+static uint32_t add_count(uint32_t value, uint32_t delta)
+{
+    return delta > UINT32_MAX - value ? UINT32_MAX : value + delta;
+}
+static void fallback_work(unsigned empty,unsigned planes,unsigned edges,unsigned cuts)
+{
+    path_count.fallback=add_count(path_count.fallback,1);
+    path_count.empty=add_count(path_count.empty,empty);
+    path_count.planes=add_count(path_count.planes,planes);
+    path_count.edges=add_count(path_count.edges,edges);
+    path_count.cuts=add_count(path_count.cuts,cuts);
+}
+XboxClipPathCounts xbox_ClipPathCountsTake(void)
+{
+    XboxClipPathCounts result=path_count;
+    path_count=(XboxClipPathCounts){0};
+    return result;
+}
+#endif
+
 // Translation of vs_game.sc's position and original fog equations to
 // homogeneous pixel/depth coordinates. Clip before perspective division.
 typedef struct ClipVertex {
@@ -79,6 +102,9 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
         for(unsigned i=0;i<3;++i)
             if(in[i].tl.rhw<=0.0f||in[i].tl.sz<0.0f||in[i].tl.sz>1.0f)return false;
         for(unsigned i=0;i<3;++i)out[i]=in[i].tl;
+#if defined(RS3D_NV2A_CLIP_COUNTS)
+        path_count.screen=add_count(path_count.screen,1);
+#endif
         *count=3;return true;
     }
     for(unsigned i=0;i<4;++i)if(!xbox_Finite32(d->pixel[i]))return false;
@@ -119,26 +145,49 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
             projected[i].specular=(uint32_t)buf[0][i].fog<<24;
         }
         memcpy(out,projected,sizeof projected);
+#if defined(RS3D_NV2A_CLIP_COUNTS)
+        path_count.inside=add_count(path_count.inside,1);
+#endif
         *count=3;return true;
     }
 #endif
+#if defined(RS3D_NV2A_CLIP_COUNTS)
+    unsigned measured_planes=0,measured_edges=0,measured_cuts=0;
+#endif
     for(unsigned p=0;p<6&&n;++p){
+#if defined(RS3D_NV2A_CLIP_COUNTS)
+        ++measured_planes;measured_edges+=n;
+#endif
         ClipVertex *a=buf[current],*b=buf[current^1];unsigned m=0;
         for(unsigned i=0;i<n;++i){
             const ClipVertex *x=&a[i],*y=&a[(i+1)%n];
             float dx=plane(x,p),dy=plane(y,p);
             if(!xbox_Finite32(dx)||!xbox_Finite32(dy))return false;
             if(dx>=0.0f){if(m>=12)return false;b[m++]=*x;}
-            if((dx<0.0f&&dy>0.0f)||(dx>0.0f&&dy<0.0f)){if(m>=12)return false;b[m++]=intersect(x,y,dx,dy);}
+            if((dx<0.0f&&dy>0.0f)||(dx>0.0f&&dy<0.0f)){
+                if(m>=12)return false;
+                b[m++]=intersect(x,y,dx,dy);
+#if defined(RS3D_NV2A_CLIP_COUNTS)
+                ++measured_cuts;
+#endif
+            }
         }
         n=m;current^=1;
     }
-    if(n<3){*count=0;return true;}
+    if(n<3){
+#if defined(RS3D_NV2A_CLIP_COUNTS)
+        fallback_work(1,measured_planes,measured_edges,measured_cuts);
+#endif
+        *count=0;return true;
+    }
     if(n>9)return false;
     D3DTLVERTEX tmp[9];
     for(unsigned i=0;i<n;++i)if(!project(&buf[current][i],&tmp[i]))return false;
     uint32_t m=0;
     for(unsigned i=2;i<n;++i){out[m++]=tmp[0];out[m++]=tmp[i-1];out[m++]=tmp[i];}
+#if defined(RS3D_NV2A_CLIP_COUNTS)
+    fallback_work(0,measured_planes,measured_edges,measured_cuts);
+#endif
     *count=m;return true;
 }
 #endif

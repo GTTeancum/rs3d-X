@@ -1,5 +1,8 @@
 #if defined(RS3D_NV2A_DETAIL_PROFILE)
 #include "xbox/render_detail.h"
+#if defined(RS3D_NV2A_CLIP_COUNTS)
+#include "xbox/clip_path_counts.h"
+#endif
 #include <limits.h>
 #if !defined(RS3D_DETAIL_HOST)
 #include <xboxkrnl/xboxkrnl.h>
@@ -57,6 +60,11 @@ void xbox_RdetailEmit(uint32_t epoch)
 {
     XboxRenderDetail v=xbox_RdetailTake();
     uint64_t hz=KeQueryPerformanceFrequency();
+#if defined(RS3D_NV2A_CLIP_COUNTS)
+    const XboxClipPathCounts paths=xbox_ClipPathCountsTake();
+    re_Log("TEST NV2A CLIP PATHS tick %u completed screen %u inside %u fallback %u empty %u planes %u edges %u cuts %u",
+        epoch,paths.screen,paths.inside,paths.fallback,paths.empty,paths.planes,paths.edges,paths.cuts);
+#endif
     re_Log("TEST CPU GATHER tick %u samples %u vertices %u stride %u lastArenaBytes %u peakArenaBytes %u gatherMs %u preSubmitMs %u",
         epoch,v.gather_count,v.vertices,v.stride,v.arena_bytes,v.arena_peak,ms(v.gather_ticks,hz),ms(v.prep_ticks,hz));
     re_Log("TEST TEXTURE WORK tick %u clean %u dirty plain/key/pal %u %u %u mip %u sourceUploadBytes %u nativeSw/linear %u %u writesBytes %u waitMs %u copyMs %u",

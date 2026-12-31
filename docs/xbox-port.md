@@ -1204,3 +1204,32 @@ real control actuation, projectile allocation, contact probes,
 receiver acknowledgement, direct AI health changes and life
 consequences separate. The test remains observation/control only;
 original game simulation, scoring and rules are unchanged.
+
+The additional F/G/H1/H2/I whole-title pair used identical A–D
+defaults with L off; both independently cold-launched the original
+N64 route and completed authentic Mos Eisley flight, Pause,
+Continue, and further steering, then quit normally. The real
+native 30-flip clip-path diagnostic reconciled all 44 baseline
+and 43 candidate windows with original submission counts.
+In the strict current-workload static pilot subset (four baseline
+and five combined windows) both had 13,860 screen-preprojected
+triangles, 6,450 packets, 305 live textures and 3,698,688 live
+GPU bytes, identical CPU queue and no texture uploads. Observed
+median submit was 205→170 guest ms, complete interval
+1,528.5→1,368 ms, gather 110.5→131 ms; ranges overlap and
+inherited texture lifetime histories differ. The exactly matched
+scroller row had 600 actual clip-space fallback triangles,
+3,600 plane passes, 11,550 edges and 1,200 intersections, zero
+empty; submission was 133→135 ms. Dense real flight windows
+had differing geometry/resource workloads, so no controlled
+flight speedup or independent contribution is claimed.
+These five extra options remain off by default.
+
+Optional RS3D_NV2A_CLIP_COUNTS=1 adds count-only completed
+screen-preprojected, wholly-inside and real six-plane fallback
+classes, empty result subset, and actual plane/edge/cut counts to
+the existing coarse profile. For example the original baseline
+flight window at tick 81,286 processed 2,340 screen, 56,058
+inside and 5,667 fallback triangles, not 64,065 fallback tests.
+Its 357 empty triangles are successful clipping, not unsupported
+effects. It does not record coordinates or alter the renderer.
