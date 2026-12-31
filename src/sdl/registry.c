@@ -12,16 +12,38 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#ifdef NXDK
+#include <xboxkrnl/xboxkrnl.h>
+#include "xbox/storage.h"
+#define strcasecmp _stricmp
+#else
 #include <SDL3/SDL.h>
+#endif
 
 #include "re/hook.h"
 #include "sdl/registry.h"
 
+#ifdef NXDK
+// Game files may reside on a read-only disc. Registry data is title-local on E:.
+#ifndef RS3D_REGISTRY_PATH
+#define RS3D_REGISTRY_PATH "E:\\rs3d-x-settings.ini"
+#endif
+#define INI RS3D_REGISTRY_PATH
+#else
 #define INI "rogue_re.ini"
+#endif
 
 typedef struct Value { struct Value* next; char *key, * name; DWORD type, size; BYTE* data; } Value;
 static Value* s_values;
+#ifdef NXDK
+static volatile LONG s_lock;
+static void lock(void){while(InterlockedCompareExchange(&s_lock,1,0)!=0)Sleep(1);}
+static void unlock(void){InterlockedExchange(&s_lock,0);}
+#else
 static SDL_SpinLock s_lock;
+static void lock(void){SDL_LockSpinlock(&s_lock);}
+static void unlock(void){SDL_UnlockSpinlock(&s_lock);}
+#endif
 
 static Value** Find(const char* key, const char* name)
 {
@@ -31,28 +53,35 @@ static Value** Find(const char* key, const char* name)
     return v;
 }
 
-static void Put(const char* key, const char* name, DWORD type, const void* data, DWORD size)
+static bool Put(const char* key, const char* name, DWORD type, const void* data, DWORD size)
 {
     Value** at = Find(key, name);
+    if (size == UINT32_MAX || (size && !data)) return false;
+    BYTE* copy = malloc((size_t)size + 1);
+    if (!copy) return false;
+    if (size) memcpy(copy, data, size);
     if (!*at) {
-        *at = calloc(1, sizeof **at);
-        (*at)->key = strdup(key);
-        (*at)->name = strdup(name);
+        Value *v = calloc(1, sizeof *v);
+        if (!v) { free(copy); return false; }
+        v->key = strdup(key); v->name = strdup(name);
+        if (!v->key || !v->name) {
+            free(v->key); free(v->name); free(v); free(copy); return false;
+        }
+        *at = v;
     }
     Value* v = *at;
-    BYTE* copy = malloc(size + 1);
-    memcpy(copy, data, size);
     free(v->data);
     v->data = copy;
     v->size = size;
     v->type = type;
+    return true;
 }
 
-static void Save(void);
+static bool Save(void);
 
 static const char s_gameKey[] = "HKEY_LOCAL_MACHINE\\Software\\LucasArts Entertainment Company LLC\\Rogue Squadron\\v1.0";
 
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(NXDK)
 static void ImportKey(HKEY root, const char* path, const char* key)   // path: below root; key: the name of the section
 {
     HKEY h;
@@ -82,7 +111,9 @@ static void Load(void)   // s_lock held
     loaded = 1;
     // What the installer writes.
     static const char* const installed[][2] = {
-#ifndef _WIN32   // the paths of src/linux/files.c
+#ifdef NXDK
+        {"Install Path", "D:\\"}, {"Source Dir", "D:\\"}, {"Source Path", "D:\\"}, {"CD Path", "D:\\"},
+#elif !defined(_WIN32)   // the paths of src/linux/files.c
         {"Install Path", "C:\\Rogue"}, {"Source Dir", "D:\\"}, {"Source Path", "D:\\"}, {"CD Path", "D:\\"},
 #endif
         {"3DSetup", "TRUE"}, {"SoundCard", "TRUE"},
@@ -90,8 +121,14 @@ static void Load(void)   // s_lock held
     for (size_t i = 0; i < sizeof installed / sizeof *installed; i++)
         Put(s_gameKey, installed[i][0], REG_SZ, installed[i][1], (DWORD)strlen(installed[i][1]) + 1);
 
+#ifdef NXDK
+    if (!xbox_MountWritable()) {
+        re_Log("settings: Xbox data partition unavailable");
+        return;
+    }
+#endif
     FILE* f = fopen(INI, "r");
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(NXDK)
     if (!f) {
         ImportKey(HKEY_LOCAL_MACHINE, strchr(s_gameKey, '\\') + 1, s_gameKey);
         ImportKey(HKEY_CURRENT_USER, RE_OPTIONS_KEY, "HKEY_CURRENT_USER\\" RE_OPTIONS_KEY);
@@ -118,7 +155,9 @@ static void Load(void)   // s_lock held
                 char* end = strrchr(p + 1, '"');
                 if (end)
                     *end = 0;
-                n = (DWORD)snprintf((char*)data, sizeof data, "%s", p + 1) + 1;
+                int bytes = snprintf((char*)data, sizeof data, "%s", p + 1);
+                if (bytes < 0 || (size_t)bytes >= sizeof data) continue;
+                n = (DWORD)bytes + 1;
             } else {
                 for (char* end; n < sizeof data; n++, p = end) {
                     const unsigned long v = strtoul(p, &end, 16);
@@ -137,19 +176,40 @@ static void Load(void)   // s_lock held
 // Replaces the file `to`, on Windows too. (On Android SDL takes a relative path from another folder than the current one.)
 static int Replace(const char* from, const char* to)
 {
-#ifdef _WIN32
+#ifdef NXDK
+    // Same-volume replace, using the actual kernel FileRenameInformation.
+    // Unlike MoveFileA this explicitly permits replacing the existing file.
+    ANSI_STRING path;
+    OBJECT_ATTRIBUTES oa;
+    IO_STATUS_BLOCK io;
+    HANDLE h;
+    RtlInitAnsiString(&path,from);
+    InitializeObjectAttributes(&oa,&path,OBJ_CASE_INSENSITIVE,ObDosDevicesDirectory(),NULL);
+    NTSTATUS status=NtOpenFile(&h,DELETE|SYNCHRONIZE,&oa,&io,
+        FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+        FILE_SYNCHRONOUS_IO_NONALERT);
+    if(!NT_SUCCESS(status))return false;
+    FILE_RENAME_INFORMATION rename={.ReplaceIfExists=TRUE,.RootDirectory=ObDosDevicesDirectory()};
+    RtlInitAnsiString(&rename.FileName,to);
+    status=NtSetInformationFile(h,&io,&rename,sizeof rename,FileRenameInformation);
+    NtClose(h);
+    return NT_SUCCESS(status);
+#elif defined(_WIN32)
     return SDL_RenamePath(from, to);
 #else
     return rename(from, to) == 0;
 #endif
 }
 
-static void Save(void)
+static bool Save(void)
 {
+#ifdef NXDK
+    if (!xbox_MountWritable()) return false;
+#endif
     FILE* f = fopen(INI ".new", "w");
     if (!f) {
         re_Log("settings: cannot write " INI);
-        return;
+        return false;
     }
     // values of one key together: for each key, at its first value
     for (Value* a = s_values; a; a = a->next) {
@@ -173,8 +233,12 @@ static void Save(void)
             fputc('\n', f);
         }
     }
-    if (fclose(f) != 0 || !Replace(INI ".new", INI))
+    int failed = ferror(f);
+    if (fclose(f) != 0 || failed || !Replace(INI ".new", INI)) {
         re_Log("settings: cannot write " INI);
+        return false;
+    }
+    return true;
 }
 
 // A key is its path.
@@ -186,8 +250,10 @@ static const char* PathOf(HKEY key)
 LSTATUS WINAPI plat_RegOpenKeyExA(HKEY parent, const char* name, DWORD options, DWORD access, HKEY* out)
 {
     (void)options, (void)access;
+    if (!parent || !name || !out) return ERROR_INVALID_PARAMETER;
     const char* p = PathOf(parent);
     char* path = malloc(strlen(p) + strlen(name) + 2);
+    if (!path) return ERROR_OUTOFMEMORY;
     sprintf(path, "%s\\%s", p, name);
     *out = (HKEY)path;
     return ERROR_SUCCESS;
@@ -204,15 +270,17 @@ LSTATUS WINAPI plat_RegCreateKeyExA(HKEY parent, const char* name, DWORD reserve
 
 LSTATUS WINAPI plat_RegCloseKey(HKEY key)
 {
-    free(key);
+    if (!key) return ERROR_INVALID_HANDLE;
+    if (key != HKEY_LOCAL_MACHINE && key != HKEY_CURRENT_USER) free(key);
     return ERROR_SUCCESS;
 }
 
 LSTATUS WINAPI plat_RegQueryValueExA(HKEY key, const char* name, DWORD* reserved, DWORD* type, BYTE* data, DWORD* size)
 {
     (void)reserved;
+    if (!key || !name || !size) return ERROR_INVALID_PARAMETER;
     LSTATUS r = ERROR_FILE_NOT_FOUND;
-    SDL_LockSpinlock(&s_lock);
+    lock();
     Load();
     const Value* v = *Find(PathOf(key), name);
     if (v) {
@@ -224,32 +292,50 @@ LSTATUS WINAPI plat_RegQueryValueExA(HKEY key, const char* name, DWORD* reserved
         if (size)
             *size = v->size;
     }
-    SDL_UnlockSpinlock(&s_lock);
+    unlock();
     return r;
 }
 
 LSTATUS WINAPI plat_RegSetValueExA(HKEY key, const char* name, DWORD reserved, DWORD type, const BYTE* data, DWORD size)
 {
     (void)reserved;
-    SDL_LockSpinlock(&s_lock);
+    if (!key || !name || (size && !data) || size > 32768 ||
+        strchr(name,'\n') || strchr(name,'\r') || strstr(name," = ")) return ERROR_INVALID_PARAMETER;
+    lock();
     Load();
-    Put(PathOf(key), name, type, data, size);
-    Save();
-    SDL_UnlockSpinlock(&s_lock);
-    return ERROR_SUCCESS;
+    Value **at = Find(PathOf(key),name);
+    Value *old = *at;
+    // Retain the old value until durable replacement succeeds.
+    if (old) *at = old->next;
+    if (!Put(PathOf(key),name,type,data,size)) {
+        if (old) { old->next=*at; *at=old; }
+        unlock(); return ERROR_OUTOFMEMORY;
+    }
+    bool saved=Save();
+    if (!saved) {
+        Value **fresh=Find(PathOf(key),name);Value *v=*fresh;
+        *fresh=v->next;free(v->key);free(v->name);free(v->data);free(v);
+        if (old) { old->next=*at; *at=old; }
+    } else if (old) {
+        free(old->key);free(old->name);free(old->data);free(old);
+    }
+    unlock();
+    return saved ? ERROR_SUCCESS : ERROR_WRITE_FAULT;
 }
 
 LSTATUS WINAPI plat_RegDeleteValueA(HKEY key, const char* name)
 {
-    SDL_LockSpinlock(&s_lock);
+    if (!key || !name) return ERROR_INVALID_PARAMETER;
+    lock();
     Load();
     Value** at = Find(PathOf(key), name);
     Value* v = *at;
+    LSTATUS ret=ERROR_FILE_NOT_FOUND;
     if (v) {
         *at = v->next;
-        free(v->key), free(v->name), free(v->data), free(v);
-        Save();
+        if (Save()) { free(v->key);free(v->name);free(v->data);free(v);ret=ERROR_SUCCESS; }
+        else { *at=v;ret=ERROR_WRITE_FAULT; }
     }
-    SDL_UnlockSpinlock(&s_lock);
-    return v ? ERROR_SUCCESS : ERROR_FILE_NOT_FOUND;
+    unlock();
+    return ret;
 }

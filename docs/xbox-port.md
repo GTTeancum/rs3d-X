@@ -199,3 +199,15 @@ three render starts and finishes; unneeded world queries trap. This is an
 actual original-executor component test (receipt 0x5253444c ...
 0x50415353), not a game boot or mission. Run
 `bash tests/xbox/build-modern-dl-fixture.sh /path/to/output`.
+
+The original standalone registry adapter now also builds for NXDK. It
+mounts only the existing writable E: data partition when necessary
+(no formatting or replacement of a mounted volume), stores settings
+on E: rather than the read-only game disc, and uses a real same-volume
+kernel replace for its INI. A stock-memory Xemu fixture actually wrote,
+read and replaced a synthetic settings file, checked case-insensitive
+queries, short-buffer refusal, DWORD and string encoding and removal.
+The two persisted values and cleanup passed (receipt 0x52535247 ...
+0x50415353). Cold persistence across a separate emulator launch was not
+tested; the real written bytes were independently read inside the guest.
+Run `bash tests/xbox/build-registry-fixture.sh /path/to/output`.
