@@ -2747,6 +2747,9 @@ u8 __cdecl Medal_GetPercentDestroyed(MissionStats* s);
 u8 __cdecl Medals_ComputeRank(u8* medals);
 void __cdecl Medals_UpdateCheatUnlocks(u8* medals);   // math_utility.c
 void __cdecl HighScores_Insert(u8 mission);
+#if defined(NXDK) && defined(RS3D_N64_FRONTEND)
+void __cdecl xbox_N64StageTallyScore(u8 mission);
+#endif
 void __cdecl Cheat_NoteUnlock(s8 craft);
 char* __cdecl Cheat_GetUnlockMessage(s8 craft);
 void __cdecl Save_ResetPakState(void);
@@ -2771,7 +2774,11 @@ u8 __cdecl Tally_BuildText(u32* s, u8 a, u8 b)
         u8 medal = Medal_Earned((s8)a, (MissionStats*)s);
         if ((s32)medal > (s32)medals[a]) {
             medals[a] = medal;
+#if defined(NXDK) && defined(RS3D_N64_FRONTEND)
+            xbox_N64StageTallyScore(a); // Save_StoreCurrent below publishes one complete console block
+#else
             HighScores_Insert(a);
+#endif
             newBest = 1;
         }
         Cheat_NoteUnlock((s8)a);

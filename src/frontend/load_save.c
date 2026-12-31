@@ -468,7 +468,14 @@ RE_FUNC(0x004DBA0B, void, __cdecl, HighScores_Save, (void));
 // pilot's own entry is replaced when there is one; otherwise the score goes in front of the
 // first entry it ties or beats (the rest shift down, the last entry falls off). Then the table
 // is bubble-sorted by HighScores_Rank, the pilot's rank noted and the table saved.
+#if defined(NXDK) && defined(RS3D_N64_FRONTEND)
+// The Xbox combines score rows and pilot slots in ONE file. The win tally
+// will publish both through Save_StoreCurrent after its original rank/flags
+// computation. Do not publish the half-updated file from this call.
+void __cdecl xbox_N64StageTallyScore(u8 mission)
+#else
 void __cdecl HighScores_Insert(u8 mission)
+#endif
 {
     g_HighScoreRank = 0;
     u8 count[4] = {0, 0, 0, 0};      // the original leaves count[0] uninitialised; it is never read
@@ -513,12 +520,19 @@ void __cdecl HighScores_Insert(u8 mission)
             break;
         }
     }
-#if defined(NXDK) && defined(RS3D_N64_FRONTEND)
-    Save_Commit();
-#else
+#if !defined(NXDK) || !defined(RS3D_N64_FRONTEND)
     HighScores_Save();
 #endif
 }
+#if defined(NXDK) && defined(RS3D_N64_FRONTEND)
+// Preserve the original externally callable entry and its normal immediate
+// save whenever a caller is not specifically the combined Xbox win tally.
+void __cdecl HighScores_Insert(u8 mission)
+{
+    xbox_N64StageTallyScore(mission);
+    Save_Commit();
+}
+#endif
 RE_HOOK(0x0043B55F, HighScores_Insert);
 
 RE_FUNC(0x00586180, u8, __cdecl, gsys_PollInput, (void));

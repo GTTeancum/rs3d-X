@@ -47,7 +47,13 @@ bool xbox_N64SaveDecode(const uint8_t *file,size_t size,uint8_t *block)
 #include <stdio.h>
 #include <errno.h>
 #include "xbox/storage.h"
-#ifdef RS3D_BOOT_SILENT
+#if defined(RS3D_TEST_SAVE_TRANSACTION)
+// Donor-free native fixture only. Both paths must be inside a newly
+// and exclusively created disposable directory; no real pilot file is used.
+const char* rs3d_TestScorePath(bool temporary);
+#define SAVE_PATH rs3d_TestScorePath(false)
+#define TEMP_PATH rs3d_TestScorePath(true)
+#elif defined(RS3D_BOOT_SILENT)
 #define SAVE_PATH "E:\\RS3D-N64-test.sav"
 #define TEMP_PATH "E:\\RS3D-N64-test.tmp"
 #else

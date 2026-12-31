@@ -907,3 +907,23 @@ input returned to Options (screen 2) without changing the scoreboard.
 Both guest runs exited normally via QMP. This also covers the gallery
 used after the original game-over route. The PC-shell branch is
 unchanged. The six-event reproduction is `tests/xbox/gallery-back.pad`.
+
+R77 tested the combined Xbox console save publication using the real
+native FATX mount, staging-file replace, writer and decoder on an
+exclusively created disposable directory in a snapshot. It performed
+76 completed writes, 133 exact complete-block readbacks (138,852
+bytes), 19 demonstrations of the prior split scoreboard/pilot state,
+19 old and 19 new coherent blocks, and 38 actual staging-open
+refusals due to a directory on the temporary filename. All three
+synthetic pilot slots and all three earned-grade values were covered.
+The fixture removed only its own directory and quit normally.
+No real pilot save, real mission award or power-loss test was involved.
+
+The N64 port stores scores and pilots in one container, unlike
+the original PC paths. The original Tally medal comparison and rank
+calculation now stage the scoreboard until the existing final
+Save_StoreCurrent publishes both as one commit; the public normal
+HighScores_Insert still immediately publishes its original result.
+This Xbox-console-only storage boundary is deliberately not a change
+to the original mission, rank or medal rules. The original live
+mission-win/tally/persistence sequence remains to be checked.
