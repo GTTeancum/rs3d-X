@@ -4,6 +4,7 @@
 #include "gsys/base.h"
 
 #include <windows.h>
+#include "xbox/win32_compat.h"
 #include <string.h>
 
 RE_FUNC(0x0050376F, void, __cdecl, wor_SetDiskMessage, (const char* text));
@@ -51,10 +52,20 @@ void __cdecl CD_VerifyDisc()
     RegReadFn regRead = (RegReadFn)g_registrySvc[5];
 
     if (!checkCd) {
-#if defined(RE_SDL) && defined(_WIN32)   // on Linux src/linux/files.c does this
+#if (defined(RE_SDL) && defined(_WIN32)) || defined(NXDK)   // actual owned data folder
         // The game's own folder comes first: no installer has to have set "Source Dir", and it may name a folder that is gone.
-        if (GetFileAttributesA("DATA\\BUNDLE.000") != INVALID_FILE_ATTRIBUTES) {
+        if (GetFileAttributesA(
+#ifdef NXDK
+            "D:\\DATA\\BUNDLE.000"
+#else
+            "DATA\\BUNDLE.000"
+#endif
+            ) != INVALID_FILE_ATTRIBUTES) {
+#ifdef NXDK
+            Bundle_Config(6, "D:\\DATA\\", 0);
+#else
             Bundle_Config(6, ".\\DATA\\", 0);
+#endif
             return;
         }
 #endif

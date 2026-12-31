@@ -6,6 +6,7 @@
 #include "main/sim.h"
 
 #include <windows.h>
+#include "xbox/win32_compat.h"
 
 typedef struct YwingVars YwingVars;
 struct YwingVars {

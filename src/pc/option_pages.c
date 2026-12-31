@@ -7,6 +7,7 @@
 // The options belong to the machine and not to a pilot: they are in HKEY_CURRENT_USER, which needs no administrator (with
 // RE_SDL in rogue_re.ini).
 #include <windows.h>
+#include "xbox/win32_compat.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -225,7 +226,9 @@ static void NextPad(void)
         const DWORD number = (DWORD)PadNumber(i);
         option_Save("Pad", REG_SZ, g_InputDevices.joysticks[i].name, (unsigned)strlen(g_InputDevices.joysticks[i].name) + 1);
         option_Save("PadNumber", REG_DWORD, &number, sizeof number);
+#ifdef RE_ENHANCEMENTS
         pad_UpdateUntouched(&g_Settings);
+#endif
         Settings_ApplyForceFeedback();
         return;
     }

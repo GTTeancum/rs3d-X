@@ -211,3 +211,19 @@ The two persisted values and cleanup passed (receipt 0x52535247 ...
 0x50415353). Cold persistence across a separate emulator launch was not
 tested; the real written bytes were independently read inside the guest.
 Run `bash tests/xbox/build-registry-fixture.sh /path/to/output`.
+
+Native system-service bindings now return actual kernel memory statistics,
+mounted-volume types and volume information rather than a fabricated PC
+configuration. Stock Xemu verified 64 MiB physical memory, real D: optical
+and E: fixed drive classification, a successful optical filesystem query,
+the original standalone English date/time format, DOS file time encoding
+and basic US key translation (receipt 0x52535359 ... 0x50415353).
+The existing GOG data search checks the real D:\DATA\BUNDLE.000 path on
+Xbox and the CD verification branch remains unchanged when enabled.
+The GSYS device enumerator now selects the native renderer exclusively.
+Six formerly blocked original source units compile with the native
+service declarations; additionally all 55 selected game object, level,
+AI, effects and shell-video source units compile as native i386 COFF.
+These are compilation and isolated guest results, not actual title
+launch evidence. Run
+`bash tests/xbox/build-system-services-fixture.sh /path/to/output`.

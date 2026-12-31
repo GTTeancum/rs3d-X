@@ -303,6 +303,7 @@ RE_HOOK(0x0043BE3B, Settings_ResetAll);
 // Pilot slots (the PC shell keeps the real files; these move a slot into / out of the live game state)
 // ---------------------------------------------------------------------------------------------
 #include <windows.h>
+#include "xbox/win32_compat.h"
 #include <stdio.h>
 #ifdef RE_V10
 #include <string.h>

@@ -12,6 +12,7 @@
 
 #include <string.h>
 #include <windows.h>
+#include "xbox/win32_compat.h"
 
 typedef struct LecHost LecHost;
 struct LecHost {

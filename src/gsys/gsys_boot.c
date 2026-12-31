@@ -318,8 +318,10 @@ RE_HOOK(0x00587C20, gsys_DetectSystem);
 void __cdecl gsys_EnumerateVideoDevices()
 {
     g_VideoDevices.count = 0;
+#ifndef NXDK
     glide_EnumerateDevices(&g_VideoDevices);
     d3d_EnumerateDevices(&g_VideoDevices);
+#endif
 #ifdef RE_MODERN_RENDERER
     modern_EnumerateDevices(&g_VideoDevices);
 #endif
@@ -443,8 +445,16 @@ u8 __cdecl hal_SelectDriverType()
         pref = g_AppDesc->video.driverPref;
     else
         pref = g_VideoDevices.driverType[dev];
+#ifdef NXDK
+    // Only the enumerated native renderer is valid on the console.
+    if (pref != VIDEO_DRIVER_MODERN) {
+        re_Log("Unsupported Xbox video driver preference %u",pref);
+        abort();
+    }
+#else
     if (pref == 0)
         return glide_IsDllPresent() == 0;
+#endif
     if (pref == 1)
         return 0;
     if (pref == 2)

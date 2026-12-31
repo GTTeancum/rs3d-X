@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <windows.h>
+#include "xbox/win32_compat.h"
 
 #include "re/hook.h"
 #include "Libs/insane/source/FILE/file.h"
