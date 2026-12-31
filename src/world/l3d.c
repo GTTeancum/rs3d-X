@@ -337,6 +337,27 @@ enum {  // the zone lists of the objects (ObjActor.zones)
     ZONEID_INSIDE = 0x8000      // the object was inside at the last check
 };
 
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+// Observe only the actual originally dispatched enter/leave call and the
+// values it changed. No search of level records or untouched zone parameters.
+extern int rs3d_TestEscortGate7(void);
+static void rs3d_ApplyZoneWitness(const ObjBody *body, void *zone, u16 id, u8 enter)
+{
+    int old=rs3d_TestEscortGate7();
+    Actor_ApplyEventResult(zone,enter);
+    if(old>=0) {
+        int value=rs3d_TestEscortGate7();
+        if(value>=0 && value!=old)
+            re_Log("TEST escort start zone frame %u index %u flat %u enter %u player0 %u old %d new %d",
+                g_RenderFrameCount,(unsigned)(id&ZONEID_INDEX),(unsigned)((id&ZONEID_FLAT)!=0),
+                (unsigned)enter,(unsigned)(&body->frame==Player_GetFrame(0)),old,value);
+    }
+}
+#define RS3D_ORIGINAL_ZONE(z,e) rs3d_ApplyZoneWitness(body,(z),id,(e))
+#else
+#define RS3D_ORIGINAL_ZONE(z,e) Actor_ApplyEventResult((z),(e))
+#endif
+
 // 0x004cc520: enter/leave test of the trigger zones in `zones` (0xffff-terminated) for the body's
 // position one step ahead (pos + vel * dt). An entry is the zone actor's index (& 0xfff) into the
 // level's zones, bit 14 = test x/z only, bit 15 = inside. A zone is a
@@ -373,17 +394,18 @@ s32 __cdecl L3d_CheckZone(const ObjBody* body, f32 dt, u16* zones)
             if (d2 > r2) {
                 *zones = id & 0x7fff;
                 if (type >= ACTORTYPE_TRIGGER && type <= ACTORTYPE_OBJ_GENERATOR)
-                    Actor_ApplyEventResult(zone, 0);
+                    RS3D_ORIGINAL_ZONE(zone, 0);
             }
         } else if (!(d2 >= r2)) {
             *zones = id | ZONEID_INSIDE;
             if (type >= ACTORTYPE_TRIGGER && type <= ACTORTYPE_OBJ_GENERATOR)
-                Actor_ApplyEventResult(zone, 1);
+                RS3D_ORIGINAL_ZONE(zone, 1);
         }
     }
     return 0;
 }
 RE_HOOK(0x004CC520, L3d_CheckZone);
+#undef RS3D_ORIGINAL_ZONE
 
 // Appends id to a 0xffff-terminated list of `max` + 1 entries; does nothing when full.
 static void L3d_AddZone(u16* list, s32 max, u16 id)

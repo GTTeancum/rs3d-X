@@ -636,6 +636,9 @@ void __cdecl Radar_DrawPointer(Radar* r, ObjFrame* player, f32 dirX, f32 dirZ)
     RadarTri* t = &r->tris[7];
     s32 n = 0;
     RadarVtx* v = r->obj.verts;
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY) && defined(RS3D_TEST_PROGRESS)
+    f32 testLo=0.0f,testHi=0.0f; u8 testAlpha=0;
+#endif
     if (r->markerAlpha > 0.0f) {
         u8 rgba[4];
         if (r->markerFade < 1.0f) {
@@ -668,6 +671,11 @@ void __cdecl Radar_DrawPointer(Radar* r, ObjFrame* player, f32 dirX, f32 dirZ)
             a1 = a1 + 6.283185f;
         a0 = a0 / 0.7853982f;
         a1 = a1 / 0.7853982f;
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY) && defined(RS3D_TEST_PROGRESS)
+        // Final relative bounds of the original compass arc, measured in its
+        // eight HUD sectors. Do not look up markers, actors or coordinates.
+        testLo=a0; testHi=a1; testAlpha=rgba[3];
+#endif
         f32 done = 0.0f;
         f32 span = a1 - a0;
         while (a0 < a1) {
@@ -702,6 +710,10 @@ void __cdecl Radar_DrawPointer(Radar* r, ObjFrame* player, f32 dirX, f32 dirZ)
     }
     r->mesh.polys = (u32*)(t + 1);
     r->mesh.numPolys = n + 8;
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY) && defined(RS3D_TEST_PROGRESS)
+    extern void rs3d_TestHudArc(float,float,unsigned);
+    rs3d_TestHudArc(testLo,testHi,n>0 ? testAlpha : 0);
+#endif
 }
 RE_HOOK(0x0047730A, Radar_DrawPointer);
 

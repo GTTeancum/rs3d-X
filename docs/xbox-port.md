@@ -1067,3 +1067,28 @@ observes late mutations. The independent host state oracle covered
 ordinary output and sanitizers. These three options remain
 separate and off by default until original-title tests, not an
 assumption of fewer game triangles or an FPS improvement.
+
+R85 was an independent genuine Barkhesh launch using a bounded
+ordinary XID steering exercise from the actual submitted original
+HUD compass-arc bounds only (no hidden actor positions, target
+lookup, firing, or game-state writes). It stayed neutral when the
+arc was absent or stale, and observed 1,329 visible/steered fields.
+The actual start writer was identified: at frame 426 original
+Actor_ApplyEventResult set flag 7, nested in a genuine flat zone 21
+entry by a non-player body. The five transports and three supporting
+actors then advanced beyond the original wait.
+
+The steering test hit the original player-death/retry flow rather
+than winning: transport counter 13 was 3, two transports still
+alive, and original player death events at frames 1187, 1867 and
+2248 reduced pilot lives from three to zero. The original loop
+then produced result 3, flags 0x140, and real game-over tally mode 3.
+The actual normal pilot write succeeded and the existing serialized
+1,044-byte slot block was read back exactly: highest level, rank,
+grade and medal bytes all remained zero. The guest quit normally.
+This is real game-over and same-session save proof, not objective
+failure threshold 5, a successful objective, an earned medal, or
+separate cold persistence. The sparse tracing and HUD-only replay
+are test-only, under silent progress/replay flags; ordinary source
+and game controls are unchanged. A dedicated ordinary primary-fire
+exercise is next, separate from any more aggressive steering.

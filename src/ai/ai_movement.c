@@ -17,9 +17,16 @@
 // Log only assignments the real game just made. These are writer *families*;
 // the original level determines which, if any, supplies its outcome. Neither
 // actor data nor an input/AI/movement/result field is changed by this observer.
+int rs3d_TestEscortGate7(void)
+{
+    if(g_InFrontend || g_CurrentLevelId!=1 || (g_GameInfo.flags&GAMEF_DEMO)) return -1;
+    return (int)g_ScriptFlags[7];
+}
 void rs3d_TestEscortAssignment(const char *writer,int flag,int c1,int c2)
 {
     if (g_InFrontend || g_CurrentLevelId!=1 || (g_GameInfo.flags & GAMEF_DEMO)) return;
+    if (flag==7)
+        re_Log("TEST escort start assignment %s frame %u value %u",writer,g_RenderFrameCount,(unsigned)g_ScriptFlags[7]);
     if (flag!=6 && c1!=13 && c2!=13) return;
     re_Log("TEST escort writer %s frame %u flag6write %u counter13writes %u flag6 %u counter13 %d",
            writer,g_RenderFrameCount,flag==6,(c1==13)+(c2==13),g_ScriptFlags[6],g_GameCounters[13]);

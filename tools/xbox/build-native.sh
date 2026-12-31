@@ -144,7 +144,9 @@ fi
         }
     ' _ {} <"$out/source-files.txt"
     if [[ "$RS_REPLAY" == 1 ]]; then
-        nxdk-cc -c -std=gnu23 -O2 -DRE_STANDALONE -DRS3D_TEST_PAD_REPLAY=1 -Isrc -Itypes -include src/re/prelude.h \
+        replay_progress=()
+        if [[ "$RS_PROGRESS" == 1 ]]; then replay_progress+=(-DRS3D_TEST_PROGRESS=1); fi
+        nxdk-cc -c -std=gnu23 -O2 -DRE_STANDALONE -DRS3D_TEST_PAD_REPLAY=1 "${replay_progress[@]}" -Isrc -Itypes -include src/re/prelude.h \
             tests/xbox/title_pad_replay.c -o "$out/objects/title_pad_replay.obj"
     fi
 )

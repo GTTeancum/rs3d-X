@@ -55,7 +55,7 @@ void rs3d_TestObjectivePhase(unsigned phase)
 {
     static const struct { unsigned level; unsigned char flags[3], counters[5]; } specs[] = {
         {0,  {0,0,0}, {2,3,10,0}},    // Mos Eisley
-        {1,  {6,0,0}, {13,0,0,0}},    // Barkhesh
+        {1,  {6,7,0}, {13,0,0,0}},    // Barkhesh: finish and convoy start
         {8,  {5,6,8}, {3,5,6,0}},     // Kessel 1 (+ original objective/tally signals)
         {9,  {13,0,0},{5,0,0,0}},     // Kessel 2
         {12, {81,97,0},{20,31,10,30,32}} // Chandrila
@@ -444,6 +444,12 @@ u8 __cdecl Script_SetFlag(s32 flag, u8 value)
         return 1;
     u8 old = g_ScriptFlags[flag];
     g_ScriptFlags[flag] = value;
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+    if(flag==7) {
+        extern void rs3d_TestEscortAssignment(const char*,int,int,int);
+        rs3d_TestEscortAssignment("script-one",flag,0,0);
+    }
+#endif
     return old;
 }
 RE_HOOK(0x0040B2A3, Script_SetFlag);
@@ -451,8 +457,15 @@ RE_HOOK(0x0040B2A3, Script_SetFlag);
 // 0x0040b2d5: flags is 0-terminated.
 void __cdecl Script_SetFlags(u8* flags, u8 value)
 {
-    for (s32 i = 0; flags[i] != 0; i++)
+    for (s32 i = 0; flags[i] != 0; i++) {
         g_ScriptFlags[flags[i]] = value;
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+        if(flags[i]==7) {
+            extern void rs3d_TestEscortAssignment(const char*,int,int,int);
+            rs3d_TestEscortAssignment("script-list",7,0,0);
+        }
+#endif
+    }
 }
 RE_HOOK(0x0040B2D5, Script_SetFlags);
 

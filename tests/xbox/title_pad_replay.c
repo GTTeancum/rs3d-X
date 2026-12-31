@@ -62,7 +62,38 @@ void rs3d_TestTallyObserve(unsigned level,unsigned mode,unsigned phase)
     rs3d_TestScreenObserve("tally",phase);
     tally_valid=true;tally_level=level;tally_mode=mode;tally_phase=phase;
 }
-void rs3d_TestScreenEnd(void){screen_observation[0]=0;pause_valid=false;tally_valid=false;}
+#if defined(RS3D_TEST_PROGRESS)
+// The candidate reads the game's own HUD mesh output only. Nothing from the
+// map, route or mission script is used to pick a direction. Not physical XID.
+static bool hud_seen;
+static unsigned hud_frame,hud_alpha;
+static float hud_lo,hud_hi;
+static bool hud_visible(float lo,float hi,unsigned alpha)
+{
+    return alpha>0 && alpha<=255 && lo>=0.f && lo<8.001f && hi>lo && hi<=lo+8.001f;
+}
+static int hud_turn(float lo,float hi,unsigned alpha)
+{
+    if(!hud_visible(lo,hi,alpha)) return 0;
+    float center=(lo+hi)*.5f;
+    while(center>4.f)center-=8.f;
+    float absolute=center<0.f ? -center : center;
+    int raw=absolute>1.6f ? 20500 : absolute>.65f ? 14500 : absolute>.16f ? 7600 : 0;
+    return center<0.f ? -raw : raw;
+}
+void rs3d_TestHudArc(float lo,float hi,unsigned alpha)
+{
+    if(strcmp(screen_observation,"mission:0") || g_GameInfo.level!=1) {hud_seen=false;return;}
+    hud_seen=true;hud_frame=g_RenderFrameCount;hud_lo=lo;hud_hi=hi;hud_alpha=alpha;
+}
+#endif
+void rs3d_TestScreenEnd(void)
+{
+    screen_observation[0]=0;pause_valid=false;tally_valid=false;
+#if defined(RS3D_TEST_PROGRESS)
+    hud_seen=false;
+#endif
+}
 static bool event_view(const char *view)
 {
     // The title state is only observed by the original loop; it is never set
@@ -119,6 +150,52 @@ void rs3d_TestPadReplay(GsysJoystickState *pads)
         finished=true;re_Log("TEST PAD REPLAY real nonneutral input; disabled");return;
     }
     ReplayEvent *e=&events[next];
+#if defined(RS3D_TEST_PROGRESS)
+    if(!strncmp(e->view,"hud-escort:",11)){
+        // Bounded normal controller steering only, no weapons, throttle, game
+        // state edits, instant turns, or guesses when the ring isn't visible.
+        static unsigned active=UINT32_MAX,start,last,last_log,seen_frames,turn_frames;
+        static bool began;
+        unsigned level,limit;char extra;
+        if(sscanf(e->view+11,"%u:%u%c",&level,&limit,&extra)!=2 ||
+           level!=1 || !limit || limit>12000){finished=true;return;}
+        if(active!=next){active=next;began=false;seen_frames=turn_frames=0;last=last_log=UINT32_MAX;}
+        if(began && tally_valid && tally_level==level){
+            re_Log("TEST HUD escort end original tally level %u mode %u seen %u turned %u",level,tally_mode,seen_frames,turn_frames);
+            ++next;armed=false;reported=false;return;
+        }
+        if(strcmp(screen_observation,"mission:0") || g_GameInfo.level!=level)return;
+        unsigned frame=g_RenderFrameCount;
+        if(!began){start=frame;began=true;}
+        // A discontinuous frame counter is not a continuation of this attempt.
+        if(frame<start || (last!=UINT32_MAX && frame<last)){finished=true;return;}
+        if(frame-start>=limit){
+            re_Log("TEST HUD escort input horizon frame %u seen %u turned %u",frame,seen_frames,turn_frames);
+            ++next;armed=false;reported=false;return;
+        }
+        bool fresh=hud_seen && frame>=hud_frame && frame-hud_frame<=1;
+        int raw=fresh?hud_turn(hud_lo,hud_hi,hud_alpha):0;
+        if(raw){
+            uint8_t report[20]={0,20};put16(report+12,raw);
+            if(!xbox_XidDecode(report,sizeof report,&pads[0])){finished=true;return;}
+        }
+        if(frame!=last){
+            if(fresh&&hud_visible(hud_lo,hud_hi,hud_alpha))++seen_frames;
+            if(raw)++turn_frames;
+            if(last_log==UINT32_MAX || frame-last_log>=60){
+                // Both sector bounds are finite and bounded by the original
+                // geometry contract before converting them for a small log.
+                bool valid=fresh && hud_lo>=0.f && hud_lo<8.001f && hud_hi>=0.f && hud_hi<=16.002f;
+                re_Log("TEST HUD escort frame %u arcframe %u alpha %u sectors %d/%d rawx %d decoded %d seen %u turned %u",
+                    frame,fresh?hud_frame:UINT32_MAX,fresh?hud_alpha:0,
+                    valid?(int)(hud_lo*1000.f):-1,valid?(int)(hud_hi*1000.f):-1,raw,pads[0].x,seen_frames,turn_frames);
+                last_log=frame;
+            }
+            last=frame;
+        }
+        return;
+    }
+#endif
     if(!strncmp(e->view,"tally-advance:",14)){
         // Mode 2 can leave phase 1 automatically. Do not insist on input at
         // a phase the original already left. Only press A at observed wait

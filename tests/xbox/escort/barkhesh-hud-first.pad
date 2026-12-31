@@ -1,0 +1,23 @@
+# Exact verified R59 original passcode/title/selection controller path. No mission skip or direct state.
+cutscene:2 3000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+title:0:0:0 3000 250 2 0 0 0 0 0 0 0 0 0 0 0 0
+title:0:0:1 1000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+title:0:2:0 3000 250 2 0 0 0 0 0 0 0 0 0 0 0 0
+title:0:2:1 1000 250 2 0 0 0 0 0 0 0 0 0 0 0 0
+title:0:2:2 1000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+passcode:WIMPAMI 0 100 0 0 0 0 0 0 0 0 0 0 0 0 0
+title:13:7:0 1000 250 2 0 0 0 0 0 0 0 0 0 0 0 0
+title:13:7:2 1000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+title:13:7:2 1000 250 0 0 255 0 0 0 0 0 0 0 0 0 0
+title:0:2 1000 250 0 0 255 0 0 0 0 0 0 0 0 0 0
+title:0:0:0 3000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+title:6:1 8000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+bridge:2 5000 250 8 0 0 0 0 0 0 0 0 0 0 0 0
+bridge:2 5000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+bridge:3 4000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+hangar:3 4000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+# Wait for natural authored intro, then neutral live-frame checkpoint only.
+flight:1:30 0 120 0 0 0 0 0 0 0 0 0 0 0 0 0
+# Steer from only the original visible HUD arc. No other flight controls.
+hud-escort:1:12000 0 120 0 0 0 0 0 0 0 0 0 0 0 0 0
+tally-advance:1:0 500 120 0 0 0 0 0 0 0 0 0 0 0 0 0
