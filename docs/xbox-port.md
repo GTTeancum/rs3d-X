@@ -493,3 +493,21 @@ buffers matched byte-for-byte. The guest fixture timing was 2,014 ms
 The combined depth/arena/clip title and corrected mission-input
 diagnostic are linked and being retested through the normal saved
 pilot and mission path.
+
+The combined regression (R32) cold-started the saved pilot, completed
+the original chapter crawl and intro and entered active player flight.
+The first anchored raw XID stick pulse reached the original simulation
+as +641 over 21 delivered samples, changing heading from -36.00 to
+-95.49 degrees. The opposite pulse was -641 over 24 delivered samples,
+changing heading back to -28.92 degrees. Released-stick frames through frame 510 then
+retained that heading while position and camera continued updating.
+More than 1,050 live mission frames were logged without a trap.
+An actual 640x480 guest framebuffer shows the complete X-wing without
+the earlier terrain/sky cut-through. This verifies both steering
+directions through the original player path and the depth correction
+in the actual title, **not** physical-controller input, combat, mission
+completion, sound, full visual parity or target-hardware frame rate.
+The Xemu guest clock between frames 120 and 510 advanced 37.321 seconds
+(approximately 10.45 loop frames/guest second); performance remains
+an active optimization target rather than a release-ready claim.
+
