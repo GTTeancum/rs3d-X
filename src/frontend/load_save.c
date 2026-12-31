@@ -32,8 +32,19 @@ RE_FUNC(0x00593414, void, __fastcall, sndMasterVolume, (u8 vol, u16 timeMs, u8 m
 RE_FUNC(0x00593084, void, __fastcall, sndOutputMode, (u8 mono));
 u8 __cdecl Cheat_IsSavable(u8 cheat);   // cheats.c
 
-// 0043b47d: nothing to write on PC
+// 0043b47d: nothing to write on PC. The console title owns its original
+// three save slots, independent of the PC shell's single current-pilot file.
+#if defined(NXDK) && defined(RS3D_N64_FRONTEND)
+#include "xbox/n64_save.h"
+static bool native_save_ready;
+void __cdecl Save_Commit(void)
+{
+    if(native_save_ready&&!xbox_N64SaveWrite((const u8*)RE_ADDR(0x006477F0)))
+        re_Log("Xbox console save write failed; previous file preserved");
+}
+#else
 void __cdecl Save_Commit(void) {}
+#endif
 RE_HOOK(0x0043B47D, Save_Commit);
 
 // 0043b482
@@ -334,16 +345,20 @@ void __cdecl Save_PutSlot(ProfileProgress* p, u8 slot_id)
     g_SaveSlotUsedMask |= (u8)(1u << (slot_id & 0x1f));
     g_CurrentSaveSlot = slot_id;
     Save_Commit();
+#if !defined(NXDK) || !defined(RS3D_N64_FRONTEND)
     Game_SetSetting(SETCAT_ROSTER, ROSTERCMD_PROGRESS, 0, 0, (u32)Clami_ValueOfPointer(p));
     Game_SetSetting(SETCAT_SAVE, 0, 0, 0, 0);
+#endif
 }
 RE_HOOK(0x0043B1C3, Save_PutSlot);
 
 // 0043b145: read a slot from the pilot file (through the Fett table), clamp missionsCompleted to 16.
 ProfileProgress* __cdecl Save_GetSlot(u8 slot_id)
 {
-    ((FettGetSettingFn)g_gameSvc[6])(6, 6, 0, 0, &g_SaveSlots[slot_id]);
     FE_ASSERT(slot_id < MAX_SAVE_SLOT, "slot_id < MAX_SAVE_SLOT", "load_save.c", 0x1cd);
+#if !defined(NXDK) || !defined(RS3D_N64_FRONTEND)
+    ((FettGetSettingFn)g_gameSvc[6])(6, 6, 0, 0, &g_SaveSlots[slot_id]);
+#endif
     ProfileProgress* p = &g_SaveSlots[slot_id];
     if (p->missionsCompleted > 0x10)
         p->missionsCompleted = 0x10;
@@ -493,7 +508,11 @@ void __cdecl HighScores_Insert(u8 mission)
             break;
         }
     }
+#if defined(NXDK) && defined(RS3D_N64_FRONTEND)
+    Save_Commit();
+#else
     HighScores_Save();
+#endif
 }
 RE_HOOK(0x0043B55F, HighScores_Insert);
 
@@ -550,3 +569,24 @@ void __cdecl LoadSave_Init(void)
     Settings_Load();
 }
 RE_HOOK(0x0043AC40, LoadSave_Init);
+
+#if defined(NXDK) && defined(RS3D_N64_FRONTEND)
+// Called once after the original platform modules and controller defaults
+// have initialized. The original menu owns all later slot/store operations.
+void xbox_N64FrontendInit(void)
+{
+    const enum XboxN64Load result=xbox_N64SaveLoad((u8*)RE_ADDR(0x006477F0));
+    if(result==XBOX_N64_LOADED) {
+        Settings_Load();
+    } else {
+        Settings_DefaultCheatFlags();
+        Settings_DefaultVolume();
+        Settings_ClearSaved();
+        Settings_Store();
+    }
+    // Invalid existing data is never overwritten; retain it for recovery.
+    native_save_ready=result!=XBOX_N64_INVALID;
+    Settings_ApplyAudio();
+    re_Log("Xbox console save: %s",result==XBOX_N64_LOADED?"loaded":result==XBOX_N64_MISSING?"new":"invalid; writes disabled");
+}
+#endif

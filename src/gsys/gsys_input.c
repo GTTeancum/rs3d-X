@@ -95,6 +95,11 @@ u8 __cdecl gsys_PollInput()
     if (!gsys_PollKeyboard())
         return 0;
     u8 ok = gsys_PollMouse() != 0;
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+    // Private diagnostic only; ordinary builds use completed XID reports.
+    extern void rs3d_TestPadReplay(GsysJoystickState *);
+    rs3d_TestPadReplay(g_JoystickStateBuf);
+#endif
     // Test harness only: replayed input (env RE_INPUT); no effect otherwise.
     re_ReplayOverlay(g_KeyboardStateBuf, g_MouseStateBuf);
     return ok;

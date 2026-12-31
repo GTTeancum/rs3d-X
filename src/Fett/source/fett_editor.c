@@ -341,6 +341,13 @@ s32 __cdecl FettApi_WhichController(void)
     g_fettLastMouseY = g_fettMouseY;
     g_fettLastJoyX = joy[0];
     g_fettLastJoyY = joy[1];
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+    static s32 sampledX,sampledY,sampledB;
+    if(joy[0]!=sampledX||joy[1]!=sampledY||joy[7]!=sampledB) {
+        re_Log("TEST WhichController result %d pad %d mouse %d joy %d %d %x",result,pad_IsSelected(),MouseMod_HasMoved(),joy[0],joy[1],joy[7]);
+        sampledX=joy[0];sampledY=joy[1];sampledB=joy[7];
+    }
+#endif
     return result;
 }
 RE_HOOK(0x004EC2F6, FettApi_WhichController);

@@ -119,6 +119,13 @@ s32 __cdecl JoyMod_Update(void)
             jbtn != 0 || jpov != 0xffff)
             changed = 1;
     }
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+    static s32 prevX,prevY,prevBtn;
+    if(jx!=prevX||jy!=prevY||jbtn!=prevBtn) {
+        re_Log("TEST JoyMod source %p valid %u axes %d %d button %x",s,(unsigned)s->valid,jx,jy,jbtn);
+        prevX=jx;prevY=jy;prevBtn=jbtn;
+    }
+#endif
     return changed;
 }
 RE_HOOK(0x004E83D2, JoyMod_Update);

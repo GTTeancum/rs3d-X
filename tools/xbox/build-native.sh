@@ -71,9 +71,16 @@ for p in sorted((root/'src').rglob('*.c')):
 PY
 export RS_ROOT="$root" RS_OUT="$out" RS_THIRD="$out/third_party"
 export RS_GOG=1
+# Xbox defaults to the existing console frontend, without changing PC gameplay tuning.
+export RS_N64_FRONTEND=${RS3D_N64_FRONTEND:-1}
 # This optional private test mode uses the title's own SoundCard=FALSE
 # setting and an isolated settings filename; it never plays any game music.
 export RS_SILENT=${RS3D_BOOT_SILENT:-0}
+# A private opt-in synthetic gamepad replay is separate from physical input.
+export RS_REPLAY=${RS3D_TEST_PAD_REPLAY:-0}
+if [[ "$RS_REPLAY" == 1 && "$RS_SILENT" != 1 ]]; then
+    echo "Private replay requires RS3D_BOOT_SILENT=1" >&2; exit 1
+fi
 (
     cd "$root"
     xargs -P "${JOBS:-6}" -I{} bash -c '
@@ -85,10 +92,16 @@ export RS_SILENT=${RS3D_BOOT_SILENT:-0}
             -I"$NXDK_DIR/lib/usb/libusbohci/inc" -I"$NXDK_DIR/lib/usb/libusbohci_xbox"
             -DUSBH_USE_EXTERNAL_CONFIG=\"usbh_config_xbox.h\" -include src/re/prelude.h)
         if [[ "$RS_SILENT" == 1 ]]; then flags+=(-DRS3D_BOOT_SILENT=1); fi
+        if [[ "$RS_N64_FRONTEND" == 1 ]]; then flags+=(-DRS3D_N64_FRONTEND=1); fi
+        if [[ "$RS_REPLAY" == 1 ]]; then flags+=(-DRS3D_TEST_PAD_REPLAY=1); fi
         nxdk-cc -c "${flags[@]}" "$f" -o "$RS_OUT/objects/$o.obj" >"$RS_OUT/logs/$o.log" 2>&1 || {
             echo "Compile failed: $f" >&2; cat "$RS_OUT/logs/$o.log" >&2; exit 1;
         }
     ' _ {} <"$out/source-files.txt"
+    if [[ "$RS_REPLAY" == 1 ]]; then
+        nxdk-cc -c -std=gnu23 -O2 -DRE_STANDALONE -DRS3D_TEST_PAD_REPLAY=1 -Isrc -Itypes -include src/re/prelude.h \
+            tests/xbox/title_pad_replay.c -o "$out/objects/title_pad_replay.obj"
+    fi
 )
 z=(adler32 crc32 deflate gzio infblock infcodes inffast inflate inftrees infutil trees zutil)
 j=(jcomapi jutils jerror jmemmgr jmemnobs jdapimin jdapistd jdatasrc jdmaster jdinput jdmarker jdhuff jdphuff jdmainct jdcoefct jdpostct jddctmgr jidctfst jidctflt jidctint jdcolor jdsample jquant1 jquant2 jdmerge)

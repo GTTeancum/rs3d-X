@@ -396,7 +396,7 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
             break;
         }
         case 2: {   // title menu through the Fett shell loop
-#ifdef RE_N64
+#if defined(RE_N64) || defined(RS3D_N64_FRONTEND)
             // N64 0x800C58A0: there is no shell; the title menu is the main menu (state 3 below, the N64's state 2)
             goto title_menu;
 #endif
@@ -423,7 +423,7 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
             break;
         }
         case 3:     // title screen, entered from the shell with a reason in `arg`
-#ifdef RE_N64
+#if defined(RE_N64) || defined(RS3D_N64_FRONTEND)
         title_menu:
 #endif
             Title_Run(0, (u8)arg);

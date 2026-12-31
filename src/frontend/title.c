@@ -3858,7 +3858,7 @@ RE_HOOK(0x004521D2, Menu_Update);
 RE_FUNC(0x00471CFC, ModelNamedObj*, __cdecl, Model_FindNamed2C, (void* inst, const char* name));
 RE_FUNC(0x00471DCC, void, __cdecl, Model_RemapMaterial, (void* obj, u16 from, s32 to));
 
-#if defined(RE_V10) || defined(RE_N64)
+#if defined(RE_V10) || defined(RE_N64) || defined(RS3D_N64_FRONTEND)
 // 1.0 only (00450154 and 0044ff52 there): models of the N64 title screen. 1.2 still has the code that draws them.
 // The N64 loads the same three (0x800C4B90).
 static void TitleText_LoadModel(void)
@@ -3942,7 +3942,7 @@ RE_VAR_DEF(0x006492E8, 0xf8, Menu, g_MenuLayout);
 
 u32 __cdecl Frontend_GetLastBiography(u8 level);
 
-#ifdef RE_N64
+#if defined(RE_N64) || defined(RS3D_N64_FRONTEND)
 #define MENU_ROGUES_TEXT 0xae   // N64 0x800BA0F0: "ELITE ROGUES" (the PC table still has it, as HIGHSCORES)
 #else
 #define MENU_ROGUES_TEXT 0xaf   // "ROGUES GALLERY"
@@ -4049,7 +4049,7 @@ __attribute__((noipa)) Menu* __cdecl Menu_Build(u8 a, u8 b, u32 c)
     case 4:
         m->back = 2;
         m->title = TextRes_GetString(MENU_ROGUES_TEXT);
-#ifdef RE_N64
+#if defined(RE_N64) || defined(RS3D_N64_FRONTEND)
         // N64: BACK only. The PC added ERASE, which leads to screen 10 (erase the table).
         m->items[i] = TextRes_GetString(0xa4); m->kind[i] = 0x19; i++;
         m->yBase = -0x5a;
@@ -4718,7 +4718,7 @@ void __cdecl Title_Run(u8 a, u8 b)
 
     Title_InitGoldMedals();
     Title_StartMusic();
-#if defined(RE_V10) || defined(RE_N64)
+#if defined(RE_V10) || defined(RE_N64) || defined(RS3D_N64_FRONTEND)
     Title_LoadModels();
 #endif
     SaveSlots_Clear();
@@ -4804,6 +4804,10 @@ void __cdecl Title_Run(u8 a, u8 b)
     }
     for (;;) {                                             // L0583
         dt = Frontend_GetFrameDelta();
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+        extern void rs3d_TestTitleObserve(unsigned,unsigned,unsigned);
+        rs3d_TestTitleObserve(state,menu->screen,menu->selected);
+#endif
         gsys_PollInput();
         Input_PollMenu();
         TR_VF(&g_FrontendTimer) = (f32)((double)dt * (double)30.0f + (double)TR_VF(&g_FrontendTimer));
@@ -5933,6 +5937,10 @@ void __cdecl Title_Run(u8 a, u8 b)
         Debug_ScreenshotKey();
     }
 L3bbe:;
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+    extern void rs3d_TestTitleEnd(void);
+    rs3d_TestTitleEnd();
+#endif
     Title_Shutdown(1);
     hal_BackendEndScene();
     Fade_End(g_FrontendPool2, &g_TitleView);

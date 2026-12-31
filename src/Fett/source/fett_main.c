@@ -128,6 +128,10 @@ u32 __cdecl ctl_JoystickRead()
         bits |= 0x10;
     if (g_fettJoy[7] & 2)
         bits |= 0x20;
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+    static u32 prevBits;
+    if(bits!=prevBits){re_Log("TEST ctl_JoystickRead bits %x",bits);prevBits=bits;}
+#endif
     return bits;
 }
 RE_HOOK(0x004EBD2F, ctl_JoystickRead);

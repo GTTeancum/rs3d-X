@@ -33,7 +33,7 @@ void __cdecl Input_ClearMenuKeys(void)
 }
 RE_HOOK(0x0043E3D0, Input_ClearMenuKeys);
 
-#ifdef RE_ENHANCEMENTS
+#if defined(RE_ENHANCEMENTS) || defined(NXDK)
 // The menus still know the bits of the N64 pad: MENUKEY_START and MENUKEY_PAD_.
 // In the pause menu Start goes back to the game, as Escape does. Up is up, not down as with the original's flight stick.
 static u32 PadKeys(const GsysJoystickState* joy)
@@ -62,7 +62,7 @@ u32 __cdecl Input_ReadDevices(u8 /*player*/)
 {
     u32 keys = 0;
     const GsysJoystickState* joy = &g_JoystickStates[g_SelectedJoystick];
-#ifdef RE_ENHANCEMENTS
+#if defined(RE_ENHANCEMENTS) || defined(NXDK)
     if (joy->valid == 1 && pad_IsSelected())
         keys = PadKeys(joy);
     else
@@ -127,6 +127,9 @@ void __cdecl Input_PollMenu(void)
         u32 now = Input_ReadPlayer((u8)i);
         g_MenuKeys[i] = now & ~g_MenuKeysPrev[i];
         g_MenuKeysPrev[i] = now;
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+        if(i==0&&g_MenuKeys[i])re_Log("TEST native menu input edge %x held %x",g_MenuKeys[i],now);
+#endif
     }
 }
 RE_HOOK(0x0043E424, Input_PollMenu);

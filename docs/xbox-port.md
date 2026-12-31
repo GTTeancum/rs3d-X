@@ -354,3 +354,42 @@ The front-buffer lock implementation also now mirrors upstream
 shell locks/uploads and is refreshed only after a GPU flip; back locks
 still read the real back picture. The expanded device fixture checks
 mirror ownership and refresh across a flip.
+
+### Console frontend (Xbox default)
+
+The owner selected the N64 frontend. The existing upstream N64 recovery
+already contains the original 3D title models, Start/Options menu, three
+save cards, letter-wheel name entry, hangar and mission select. Xbox
+now enables those existing frontend branches by default with
+`RS3D_N64_FRONTEND=1`. It does not enable unrelated N64 gameplay tuning.
+Set `RS3D_N64_FRONTEND=0` at native build time for the older PC shell
+development path. The N64-only controller-diagram labels are still
+unrecovered upstream; see [the source comparison](n64.md).
+
+An ordinary, sound-disabled owner disc cold boot in stock Xemu (64 MiB)
+followed the original opening sequence and rendered the actual
+640x480 console Start/Options screen. The guest remained running and
+returned a genuine presented-buffer capture. No internal jump or test
+input was used for that cold boot.
+
+The prior PC shell input regression established a genuine menu
+transition to Rogues Gallery after the existing joystick code consumed
+a left-stick-right and accept sequence. This was a private
+synthetic XID-decoder input replay, **not a physical controller test**.
+The optional `RS3D_TEST_PAD_REPLAY=1` build mode requires
+`RS3D_BOOT_SILENT=1`, a valid attached neutral controller, and a
+private script. It never overrides non-neutral hardware input. It is
+excluded from ordinary builds and does not change the original
+menu state. The console-title observation extension is for regression
+testing the original menu transitions only.
+
+Xbox console frontend save persistence uses a separate versioned,
+checksummed file on E: containing the game's original 0x414-byte
+settings/slot/high-score block. The standard PC roster is not used
+for the console's three slots. Writes use a same-volume atomic replace;
+invalid existing saves disable writes rather than silently replacing
+data. The private silent build uses a separate test filename.
+The independent save-format fixture passed three-slot round-trip,
+all 1,060 single-byte corruptions, and malformed bounds. This change
+compiles and links in the native build; full in-game new-pilot,
+save/reload and mission entry are being tested in Xemu.

@@ -335,7 +335,9 @@ typedef struct VideoServiceInfo {
 // only with passcode30), tests the gamma, sets the volumes and loads the high scores.
 void __cdecl InitFettDefaults(void)
 {
+#if !defined(NXDK) || !defined(RS3D_N64_FRONTEND)
     Roster_Scan();
+#endif
     g_ResolutionMask = 0;
     u8 device = g_AppDescriptor.hal.videoDevice;
     g_VideoModeCount = g_VideoDeviceList->numModes[device];
@@ -397,10 +399,12 @@ void __cdecl InitFettDefaults(void)
     if (Shell_IsFastMachine() && g_CurrentPlayer > -1)   // the same test, written out here in 1.0
         g_Settings.vsync = 0;
 #endif
+#if !defined(NXDK) || !defined(RS3D_N64_FRONTEND)
     if (!HighScores_Load()) {
         HighScores_InitDefaults();
         HighScores_Save();
     }
+#endif
 }
 RE_HOOK(0x004DA876, InitFettDefaults);
 
