@@ -5,6 +5,10 @@
 #include <xboxkrnl/xboxkrnl.h>
 #include <math.h>
 #include "xbox/float_bits.h"
+#if defined(RS3D_NV2A_ARENA_DMA)
+#include "xbox/vertex_arena_dma.h"
+_Static_assert(PAGE_SIZE==XBOX_ARENA_PAGE,"Xbox DMA page size");
+#endif
 #include <stddef.h>
 #include <string.h>
 
@@ -30,6 +34,9 @@ enum { VERTICES_PER_DRAW = 4095, VERTEX_ARENA = VERTICES_PER_DRAW * 4,
        NV2A_ADDRESS_LIMIT = 0x03ffb000 };
 static NativeVertex *vertices_gpu;
 static uint32_t vertex_capacity,vertex_used;
+#if defined(RS3D_NV2A_ARENA_DMA)
+static XboxVertexDmaWindow vertex_dma;
+#endif
 static bool initialized, frame_open, extra_valid[2];
 static unsigned extra_count;
 static int target = -1;
@@ -195,6 +202,11 @@ static bool init(unsigned extras)
         pb_kill();
         return false;
     }
+#if defined(RS3D_NV2A_ARENA_DMA)
+    // Do not fail the title if a backend cannot qualify the entire window.
+    (void)xbox_VertexDmaOpen(&vertex_dma,vertices_gpu,sizeof *vertices_gpu*vertex_capacity,
+                             NV2A_ADDRESS_LIMIT,physical);
+#endif
     extra_count = extras;
     initialized = true;
     pb_show_front_screen();
@@ -212,6 +224,9 @@ bool xbox_NvShutdown(void)
     if (!initialized || live_textures)
         return false;
     finish_gpu();
+#if defined(RS3D_NV2A_ARENA_DMA)
+    vertex_dma=(XboxVertexDmaWindow){0};
+#endif
     MmFreeContiguousMemory(vertices_gpu);
     vertices_gpu = NULL;
     vertex_capacity=vertex_used=0;
@@ -442,7 +457,12 @@ static uint32_t *attribute_packet(uint32_t *p,unsigned index,unsigned size,unsig
 #endif
         p = pb_push1(p, NV097_SET_VERTEX_DATA_ARRAY_FORMAT + index * 4,
             format | (size << 4) | (sizeof(NativeVertex) << 8));
-    return pb_push1(p, NV097_SET_VERTEX_DATA_ARRAY_OFFSET + index * 4, physical(data));
+    uint32_t address;
+#if defined(RS3D_NV2A_ARENA_DMA)
+    if(!xbox_VertexDmaAddress(&vertex_dma,data,&address))
+#endif
+        address=physical(data);
+    return pb_push1(p, NV097_SET_VERTEX_DATA_ARRAY_OFFSET + index * 4, address);
 }
 #if !defined(RS3D_NV2A_PACKET_BATCH)
 static void attribute(unsigned index,unsigned size,unsigned format,const void *data)

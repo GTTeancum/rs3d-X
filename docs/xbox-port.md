@@ -858,3 +858,16 @@ these are instrumented fixture counters, not measured gameplay FPS.
 The exact guest receipt passed and QMP quit normally. The candidate
 remains default-off (RS3D_SUBMIT_DIRECT_STAGE=1) until a whole-title
 flight regression confirms it in context.
+
+R68 qualified the optional native vertex arena DMA window against
+the actual Xbox kernel physical-address service. It passed 28
+synthetic layouts, 1,146,600 exact address comparisons, 3,655 injected
+page/end faults, 3,751 total refusals, and 163,800 authentic kernel
+lookup comparisons over four retained allocations. The qualification
+used 524 real kernel probes. An unqualified or foreign address still
+uses the unchanged kernel lookup. R68b independently ran the actual
+packed/grouped NV2A rendering fixture: all expected sampled depth,
+scissor, texture, alpha, blend and fog pixel values agreed and the
+guest PASS/normal QMP exit were observed. This scope does not cover
+unrelated DMA addresses or prove a live-title speedup. The option
+remains default-off (RS3D_NV2A_ARENA_DMA=1).

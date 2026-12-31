@@ -71,6 +71,7 @@ for p in sorted((root/'src').rglob('*.c')):
 PY
 export RS_ROOT="$root" RS_OUT="$out" RS_THIRD="$out/third_party"
 export RS_GOG=1
+export RS_ARENA_DMA=${RS3D_NV2A_ARENA_DMA:-0}
 # Xbox defaults to the existing console frontend, without changing PC gameplay tuning.
 export RS_N64_FRONTEND=${RS3D_N64_FRONTEND:-1}
 # Comparison builds can retain the original serialized vertex upload.
@@ -114,6 +115,7 @@ fi
         if [[ "$RS_PROFILE" == 1 ]]; then flags+=(-DRS3D_NV2A_PROFILE=1); fi
         if [[ "$RS_XID_NO_WAIT" == 1 ]]; then flags+=(-DRS3D_XID_NO_WAIT=1); fi
         if [[ "$RS_REPLAY" == 1 ]]; then flags+=(-DRS3D_TEST_PAD_REPLAY=1); fi
+        if [[ "$RS_ARENA_DMA" == 1 ]]; then flags+=(-DRS3D_NV2A_ARENA_DMA=1); fi
         nxdk-cc -c "${flags[@]}" "$f" -o "$RS_OUT/objects/$o.obj" >"$RS_OUT/logs/$o.log" 2>&1 || {
             echo "Compile failed: $f" >&2; cat "$RS_OUT/logs/$o.log" >&2; exit 1;
         }
