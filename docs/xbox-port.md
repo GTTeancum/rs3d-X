@@ -445,3 +445,38 @@ Y/B prompt below it. This is a real persisted save/reload and decoded
 menu-input check, not an injected profile or a physical pad test.
 The ordinary (non-replay) native silent build also linked; its map
 contains no replay entry point.
+
+### Raster depth correction and bounded upload arena
+
+The intermittent craft/terrain occlusion seen in the first mission
+led to a native depth-only clear regression: the old renderer kept
+a nearer red triangle after an explicit far Z write, in both serial
+and arena modes. Changing near/far culling alone did not change that
+failure. The precise cause is the pinned pbkit target setup enabling
+W-based depth (CONTROL0 bit 16), even though the port submits already
+projected screen-space Z plus homogeneous W for texture interpolation.
+The [Xemu v0.8.141 pixel shader implementation](https://github.com/xemu-project/xemu/blob/v0.8.141/hw/xbox/nv2a/pgraph/glsl/psh.c#L1044-L1093)
+independently distinguishes those two depth paths.
+
+After selecting screen Z depth on each native target while retaining
+texture perspective and stencil writes, **both** serial and bounded
+arena Xemu fixtures passed the varying-W overlap, actual far
+depth-only clear, close-depth comparisons and perspective-correct
+texture tests. Each also preserved five 4,095-vertex uploads across
+an arena wrap (mask 31). The four-slice arena avoids a full GPU idle
+wait per draw; it reuses storage only after real FIFO/raster completion
+and can fall back to the original allocation on a fragmented stock
+console. The measured synthetic five-upload interval was 55 guest ms
+on the serial variant and 24 guest ms on the arena variant, with the
+same sampled pixels. This is a bounded guest fixture, not a
+measured mission FPS improvement. Use `RS3D_NV2A_SERIAL=1` for
+serial comparison builds. The full mission visual/flight retest is
+next.
+
+The preceding original mission regression rendered over 360
+actual frames and admitted a synthetic negative stick report at the
+normal player loop; a positive pulse was missed when the slow guest
+crossed the requested timing window between polls. A later diagnostic
+will anchor each pulse to its first actually delivered sample and log
+exact IEEE-754 pose words instead of the pinned console formatter's
+unsupported floating-point conversions.

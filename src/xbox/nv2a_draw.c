@@ -12,8 +12,10 @@
 typedef struct NativeVertex {
     float position[4], color[4], tex[4], fog[4];
 } NativeVertex;
-enum { VERTICES_PER_DRAW = 4095, NV2A_ADDRESS_LIMIT = 0x03ffb000 };
+enum { VERTICES_PER_DRAW = 4095, VERTEX_ARENA = VERTICES_PER_DRAW * 4,
+       NV2A_ADDRESS_LIMIT = 0x03ffb000 };
 static NativeVertex *vertices_gpu;
+static uint32_t vertex_capacity,vertex_used;
 static bool initialized, frame_open, extra_valid[2];
 static unsigned extra_count;
 static int target = -1;
@@ -24,6 +26,9 @@ static void finish_gpu(void)
 {
     while (pb_busy()) {}
     pb_wait_until_gr_not_busy();
+    // Both FIFO consumption and raster completion are established. Every
+    // queued draw's vertex slice can now be reused.
+    vertex_used=0;
 }
 
 static uint32_t physical(const void *p)
@@ -138,8 +143,20 @@ static bool init(unsigned extras)
     pb_extra_buffers(extras);
     if (pb_init() != 0)
         return false;
-    vertices_gpu = MmAllocateContiguousMemoryEx(sizeof *vertices_gpu * VERTICES_PER_DRAW,
+#ifdef RS3D_NV2A_SERIAL
+    vertex_capacity=VERTICES_PER_DRAW;
+#else
+    vertex_capacity=VERTEX_ARENA;
+#endif
+    vertices_gpu = MmAllocateContiguousMemoryEx(sizeof *vertices_gpu * vertex_capacity,
         0, NV2A_ADDRESS_LIMIT, 0, PAGE_READWRITE | PAGE_WRITECOMBINE);
+    // Stock 64 MiB consoles may have fragmented memory: retain the original
+    // single-slice behavior rather than refuse the entire title.
+    if(!vertices_gpu&&vertex_capacity!=VERTICES_PER_DRAW){
+        vertex_capacity=VERTICES_PER_DRAW;
+        vertices_gpu=MmAllocateContiguousMemoryEx(sizeof *vertices_gpu*vertex_capacity,
+            0,NV2A_ADDRESS_LIMIT,0,PAGE_READWRITE|PAGE_WRITECOMBINE);
+    }
     if (!vertices_gpu) {
         pb_kill();
         return false;
@@ -163,6 +180,7 @@ bool xbox_NvShutdown(void)
     finish_gpu();
     MmFreeContiguousMemory(vertices_gpu);
     vertices_gpu = NULL;
+    vertex_capacity=vertex_used=0;
     pb_show_debug_screen();
     pb_kill();
     initialized = frame_open = extra_valid[0] = extra_valid[1] = false;
@@ -180,6 +198,18 @@ static bool begin(uint32_t clear_argb, int picture, bool clear)
     pb_reset();
     if (picture >= 0) { pb_target_extra_buffer(picture); extra_valid[picture] = false; }
     else pb_target_back_buffer();
+    // pbkit's target setup enables perspective/W depth (CONTROL0 bit16).
+    // Our XYZRHW input already projects depth to screen Z, and W is only
+    // the texture perspective denominator. Select the actual Z buffer
+    // while retaining perspective-correct textures and stencil writes.
+    // Xemu v0.8.141's pgraph/glsl/psh.c independently models these paths
+    // as interpolation of vtxPos.z versus the W-based depth mode.
+    uint32_t *control=pb_begin();
+    control=pb_push1(control,NV097_SET_CONTROL0,
+        NV097_SET_CONTROL0_STENCIL_WRITE_ENABLE|
+        NV097_SET_CONTROL0_TEXTURE_PERSPECTIVE_ENABLE|
+        NV097_SET_CONTROL0_Z_FORMAT_FIXED);
+    pb_end(control);
     target = picture;
     if (clear) {
         pb_erase_depth_stencil_buffer(0, 0, 640, 480);
@@ -395,9 +425,17 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
             !isfinite(v[i].rhw) || v[i].rhw <= 0 || v[i].sz < 0 || v[i].sz > 1 ||
             !isfinite(v[i].tu) || !isfinite(v[i].tv))
             return false;
+    // The previous implementation overwrote one static slice after a full
+    // GPU stall before every draw. Reserve disjoint slices until the next
+    // actual fence, keeping FIFO state and texture ordering unchanged.
+#ifdef RS3D_NV2A_SERIAL
     finish_gpu();
+#endif
+    if(count>vertex_capacity-vertex_used)finish_gpu();
+    NativeVertex *upload=vertices_gpu+vertex_used;
+    vertex_used+=count;
     for (uint32_t i = 0; i < count; ++i) {
-        NativeVertex *o = &vertices_gpu[i];
+        NativeVertex *o = &upload[i];
         o->position[0] = v[i].sx;
         o->position[1] = v[i].sy;
         o->position[2] = v[i].sz * 16777215.0f;
@@ -422,10 +460,10 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
     for (unsigned i = 0; i < 16; ++i)
         *p++ = NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F;
     pb_end(p);
-    attribute(0, 4, vertices_gpu[0].position);
-    attribute(3, 4, vertices_gpu[0].color);
-    attribute(4, 4, vertices_gpu[0].fog);
-    attribute(9, 4, vertices_gpu[0].tex);
+    attribute(0, 4, upload[0].position);
+    attribute(3, 4, upload[0].color);
+    attribute(4, 4, upload[0].fog);
+    attribute(9, 4, upload[0].tex);
 
     // Hardware draw-array packets encode at most 256 vertices. Keep each
     // packet a whole number of triangles within the begin/end primitive.

@@ -73,6 +73,8 @@ export RS_ROOT="$root" RS_OUT="$out" RS_THIRD="$out/third_party"
 export RS_GOG=1
 # Xbox defaults to the existing console frontend, without changing PC gameplay tuning.
 export RS_N64_FRONTEND=${RS3D_N64_FRONTEND:-1}
+# Comparison builds can retain the original serialized vertex upload.
+export RS_SERIAL_RENDER=${RS3D_NV2A_SERIAL:-0}
 # This optional private test mode uses the title's own SoundCard=FALSE
 # setting and an isolated settings filename; it never plays any game music.
 export RS_SILENT=${RS3D_BOOT_SILENT:-0}
@@ -93,6 +95,7 @@ fi
             -DUSBH_USE_EXTERNAL_CONFIG=\"usbh_config_xbox.h\" -include src/re/prelude.h)
         if [[ "$RS_SILENT" == 1 ]]; then flags+=(-DRS3D_BOOT_SILENT=1); fi
         if [[ "$RS_N64_FRONTEND" == 1 ]]; then flags+=(-DRS3D_N64_FRONTEND=1); fi
+        if [[ "$RS_SERIAL_RENDER" == 1 ]]; then flags+=(-DRS3D_NV2A_SERIAL=1); fi
         if [[ "$RS_REPLAY" == 1 ]]; then flags+=(-DRS3D_TEST_PAD_REPLAY=1); fi
         nxdk-cc -c "${flags[@]}" "$f" -o "$RS_OUT/objects/$o.obj" >"$RS_OUT/logs/$o.log" 2>&1 || {
             echo "Compile failed: $f" >&2; cat "$RS_OUT/logs/$o.log" >&2; exit 1;
