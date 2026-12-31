@@ -5,7 +5,34 @@ or a later Xbox. Keep the upstream standalone decompilation as the gameplay
 implementation. Implement only the platform services and display/input
 interfaces needed on the target.
 
-## Current reproducible checkpoint
+## Current title checkpoint
+
+- **Frontend:** the original N64-style console frontend is the default.
+  Native Xemu cold boots reach its title, pilot selection/letter wheel,
+  level selection, original briefing and hangar, chapter and mission intro.
+- **Persistence:** a real pilot was committed to the native Xbox data
+  partition; an independent cold launch loaded it through the original
+  three-slot console interface.
+- **Flight:** an uninterrupted stock-64 MiB Xemu run completed the original
+  opening and reached live Mos Eisley; over 1,440 mission frames and
+  successful steering in both directions were observed. Frame captures
+  are the actual 640x480 Xbox guest framebuffer, not host previews.
+- **Rendering:** native NV2A screen-space depth, fog, blend, texture and
+  clipping fixtures pass. The former terrain/ship cut-through was corrected
+  on actual guest flight. Dense-scene performance is still a priority.
+- **Input:** real neutral emulated USB receipts pass the bounded freshness
+  test; scripted input drives actual original game control. A physical
+  controller test remains outstanding.
+- **Audio:** the native silent PCM buffer/timer lifecycle passes in Xemu.
+  The actual game's sound initialization and playback are not yet verified.
+- **Distribution:** source only; users supply the exact original game
+  executable and assets. No release-ready XBE or disc is claimed.
+
+The sections below preserve the sequence of development checks. Earlier
+statements that a boundary is still unverified describe that milestone;
+the newest verified result and remaining work are summarized above.
+
+## Initial reproducible platform checkpoint
 
 - NXDK revision `112f0f4a52076a6db1f8f67c6ca7b118cc9341e9`, including its
   pinned submodules; LLVM/LLD 20.1.8. The SDK hello sample builds a native XBE
@@ -263,8 +290,9 @@ consumed buffers. The generic silent PCM fixture now completes its native lifeti
 callback cursor 4,096 bytes, 18 periodic timer callbacks, stable timer
 after cancel, Stop, buffer Release, device Release, and final PASS.
 The samples in this fixture were silence; it does not establish title
-audio playback or sound parity. The next ordinary title build will
-enable the original audio path with user-supplied game data.
+audio playback or sound parity. Actual title audio remains unverified; continued game regressions
+use the original SoundCard=FALSE option. No protected soundtrack is
+extracted, reconstructed or played.
 
 The complete donor-free native link resolved all symbols. The first
 owner-derived native XBE then linked successfully and was normally launched
@@ -547,3 +575,24 @@ the number of submits, ordered draw runs, native packets, input/output
 triangles and clipped-away triangles, plus target-begin, submission,
 completion and flip guest-clock intervals. It is not a replacement
 renderer or a measurement of frame rate on physical Xbox hardware.
+
+### Target-scoped native GPU state reuse
+
+Repeated draw runs no longer resend identical shader, raster and vertex
+format state within one target lifetime. Every target reset/clear
+invalidates the cache; actual texture binding and vertex slice offsets
+are still issued per draw. The depth/arena and full native draw-state
+Xemu fixtures passed with the cache enabled, including blend, fog,
+scissor, color masks, texture update and lifetime checks.
+
+The original title's matched static Select Game view gives a
+repeatable comparison with identical work: every 30-flip sample had
+6,450 ordered runs/packets, 13,860 input/output triangles and zero
+rejected triangles. Five baseline samples had median submission 295 ms
+and total window 1,327 ms; six cached samples had median submission
+187.5 ms and total window 1,091.5 ms (about 36% lower submission time
+and 18% shorter full window). These are Xemu guest-clock measurements,
+not physical Xbox FPS. R40 also reached the original mission with
+both steering directions and the complete rendered craft and terrain.
+The ordinary native build now enables this validated cache; set
+`RS3D_NV2A_STATE_CACHE=0` for a reference build.

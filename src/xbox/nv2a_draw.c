@@ -22,6 +22,26 @@ static int target = -1;
 static const uint32_t *presented;
 static uint32_t live_textures;
 
+// The platform is the sole owner of the NV2A packet stream within a
+// target lifetime. Never cache texture binding: SET_TEXTURE_OFFSET and
+// control writes may participate in visibility after a memory update.
+#if defined(RS3D_NV2A_STATE_CACHE)
+static XboxNvState previous_state;
+static bool draw_state_valid, vertex_format_valid;
+static bool same_pixel_program(const XboxNvState *a,const XboxNvState *b)
+{
+    return a->color==b->color && a->alpha==b->alpha && a->fog==b->fog &&
+           (!a->fog || a->fog_argb==b->fog_argb);
+}
+static bool same_raster_state(const XboxNvState *a,const XboxNvState *b)
+{
+    return a->cull==b->cull && a->alpha_test==b->alpha_test &&
+           a->depth==b->depth && a->depth_write==b->depth_write &&
+           a->rgba_write_mask==b->rgba_write_mask && a->blend==b->blend &&
+           !memcmp(a->scissor,b->scissor,sizeof a->scissor);
+}
+#endif
+
 static void finish_gpu(void)
 {
     while (pb_busy()) {}
@@ -216,6 +236,10 @@ static bool begin(uint32_t clear_argb, int picture, bool clear)
         pb_fill(0, 0, 640, 480, clear_argb);
     }
     finish_gpu();
+#if defined(RS3D_NV2A_STATE_CACHE)
+    // Target selection, pb_reset and any clear may alter GPU state.
+    draw_state_valid=vertex_format_valid=false;
+#endif
     frame_open = true;
     return true;
 }
@@ -400,8 +424,11 @@ static void set_state(const XboxNvState *s)
 static void attribute(unsigned index, unsigned size, const void *data)
 {
     uint32_t *p = pb_begin();
-    p = pb_push1(p, NV097_SET_VERTEX_DATA_ARRAY_FORMAT + index * 4,
-        NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F | (size << 4) | (sizeof(NativeVertex) << 8));
+#if defined(RS3D_NV2A_STATE_CACHE)
+    if(!vertex_format_valid)
+#endif
+        p = pb_push1(p, NV097_SET_VERTEX_DATA_ARRAY_FORMAT + index * 4,
+            NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F | (size << 4) | (sizeof(NativeVertex) << 8));
     p = pb_push1(p, NV097_SET_VERTEX_DATA_ARRAY_OFFSET + index * 4, physical(data));
     pb_end(p);
 }
@@ -451,19 +478,37 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
         o->fog[0] = o->fog[1] = o->fog[2] = o->fog[3] = (v[i].specular >> 24) / 255.0f;
     }
     __asm__ volatile("sfence" ::: "memory");
+#if defined(RS3D_NV2A_STATE_CACHE)
+    if(!draw_state_valid || !same_pixel_program(s,&previous_state))
+        pixel_program(s->color, s->alpha, s->fog, s->fog_argb);
+    if(!draw_state_valid || !same_raster_state(s,&previous_state))
+        set_state(s);
+    previous_state=*s;
+    draw_state_valid=true;
+#else
     pixel_program(s->color, s->alpha, s->fog, s->fog_argb);
     set_state(s);
+#endif
     set_texture(s->color == XBOX_NV_VERTEX && s->alpha == XBOX_NV_VERTEX ? NULL : t, s);
 
-    uint32_t *p = pb_begin();
-    pb_push(p++, NV097_SET_VERTEX_DATA_ARRAY_FORMAT, 16);
-    for (unsigned i = 0; i < 16; ++i)
-        *p++ = NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F;
-    pb_end(p);
+    uint32_t *p;
+#if defined(RS3D_NV2A_STATE_CACHE)
+    if(!vertex_format_valid)
+#endif
+    {
+        p=pb_begin();
+        pb_push(p++, NV097_SET_VERTEX_DATA_ARRAY_FORMAT, 16);
+        for (unsigned i = 0; i < 16; ++i)
+            *p++ = NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F;
+        pb_end(p);
+    }
     attribute(0, 4, upload[0].position);
     attribute(3, 4, upload[0].color);
     attribute(4, 4, upload[0].fog);
     attribute(9, 4, upload[0].tex);
+#if defined(RS3D_NV2A_STATE_CACHE)
+    vertex_format_valid=true;
+#endif
 
     // Hardware draw-array packets encode at most 256 vertices. Keep each
     // packet a whole number of triangles within the begin/end primitive.
