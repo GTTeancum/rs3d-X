@@ -11,8 +11,21 @@
 // Native vertex program consumes post-transform XYZ (in screen/depth units),
 // homogeneous W, float RGBA, and linear-rectangle texel coordinates.
 typedef struct NativeVertex {
+#if defined(RS3D_NV2A_PACKED_VERTEX)
+    float position[4];
+    uint32_t color;
+    float tex[4];
+    uint32_t fog;
+#else
     float position[4], color[4], tex[4], fog[4];
+#endif
 } NativeVertex;
+#if defined(RS3D_NV2A_PACKED_VERTEX)
+_Static_assert(sizeof(NativeVertex)==40,"packed NV2A vertex stride");
+#define NV_COLOR_FORMAT NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_UB_D3D
+#else
+#define NV_COLOR_FORMAT NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F
+#endif
 enum { VERTICES_PER_DRAW = 4095, VERTEX_ARENA = VERTICES_PER_DRAW * 4,
        NV2A_ADDRESS_LIMIT = 0x03ffb000 };
 static NativeVertex *vertices_gpu;
@@ -422,19 +435,19 @@ static void set_state(const XboxNvState *s)
     pb_end(p);
 }
 
-static uint32_t *attribute_packet(uint32_t *p,unsigned index,unsigned size,const void *data)
+static uint32_t *attribute_packet(uint32_t *p,unsigned index,unsigned size,unsigned format,const void *data)
 {
 #if defined(RS3D_NV2A_STATE_CACHE)
     if(!vertex_format_valid)
 #endif
         p = pb_push1(p, NV097_SET_VERTEX_DATA_ARRAY_FORMAT + index * 4,
-            NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F | (size << 4) | (sizeof(NativeVertex) << 8));
+            format | (size << 4) | (sizeof(NativeVertex) << 8));
     return pb_push1(p, NV097_SET_VERTEX_DATA_ARRAY_OFFSET + index * 4, physical(data));
 }
 #if !defined(RS3D_NV2A_PACKET_BATCH)
-static void attribute(unsigned index,unsigned size,const void *data)
+static void attribute(unsigned index,unsigned size,unsigned format,const void *data)
 {
-    pb_end(attribute_packet(pb_begin(),index,size,data));
+    pb_end(attribute_packet(pb_begin(),index,size,format,data));
 }
 #endif
 
@@ -473,14 +486,24 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
         o->position[2] = v[i].sz * 16777215.0f;
         o->position[3] = 1.0f / v[i].rhw;
         const uint32_t c = v[i].color;
+#if defined(RS3D_NV2A_PACKED_VERTEX)
+        // NV2A's normalized UB_D3D attribute swizzles packed BGRA bytes
+        // to the same shader RGBA contract. Retain original color bits.
+        o->color=c;
+#else
         o->color[0] = ((c >> 16) & 255) / 255.0f;
         o->color[1] = ((c >> 8) & 255) / 255.0f;
         o->color[2] = (c & 255) / 255.0f;
         o->color[3] = (c >> 24) / 255.0f;
+#endif
         o->tex[0] = t ? v[i].tu * (t->swizzled ? 1 : t->width) : 0;
         o->tex[1] = t ? v[i].tv * (t->swizzled ? 1 : t->height) : 0;
         o->tex[2] = 0; o->tex[3] = 1;
+#if defined(RS3D_NV2A_PACKED_VERTEX)
+        o->fog=(v[i].specular>>24)*0x01010101u;
+#else
         o->fog[0] = o->fog[1] = o->fog[2] = o->fog[3] = (v[i].specular >> 24) / 255.0f;
+#endif
     }
     __asm__ volatile("sfence" ::: "memory");
 #if defined(RS3D_NV2A_STATE_CACHE)
@@ -511,16 +534,16 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
     // Identical methods in identical order. Only the CPU push-buffer
     // commit boundary changes; all four offsets remain per-draw.
     p=pb_begin();
-    p=attribute_packet(p,0,4,upload[0].position);
-    p=attribute_packet(p,3,4,upload[0].color);
-    p=attribute_packet(p,4,4,upload[0].fog);
-    p=attribute_packet(p,9,4,upload[0].tex);
+    p=attribute_packet(p,0,4,NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F,&upload[0].position);
+    p=attribute_packet(p,3,4,NV_COLOR_FORMAT,&upload[0].color);
+    p=attribute_packet(p,4,4,NV_COLOR_FORMAT,&upload[0].fog);
+    p=attribute_packet(p,9,4,NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F,&upload[0].tex);
     pb_end(p);
 #else
-    attribute(0, 4, upload[0].position);
-    attribute(3, 4, upload[0].color);
-    attribute(4, 4, upload[0].fog);
-    attribute(9, 4, upload[0].tex);
+    attribute(0,4,NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F,&upload[0].position);
+    attribute(3,4,NV_COLOR_FORMAT,&upload[0].color);
+    attribute(4,4,NV_COLOR_FORMAT,&upload[0].fog);
+    attribute(9,4,NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F,&upload[0].tex);
 #endif
 #if defined(RS3D_NV2A_STATE_CACHE)
     vertex_format_valid=true;

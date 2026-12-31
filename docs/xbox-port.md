@@ -714,3 +714,21 @@ for seven samples, changing heading and advancing position again.
 The guest quit through the monitor after this receipt. This is the
 normal pause/continue transition and actual simulation resumption,
 not a manually set loop mode.
+
+### Compact native vertex color and fog attributes
+
+The opt-in `RS3D_NV2A_PACKED_VERTEX=1` retains the original packed
+ARGB and the replicated fog byte in the upload slice instead of four
+CPU-normalized floats for each attribute. The NV2A normalized UB_D3D
+format supplies the same RGBA shader inputs; the pinned
+[Xemu OpenGL vertex adapter](https://github.com/xemu-project/xemu/blob/v0.8.141/hw/xbox/nv2a/pgraph/gl/vertex.c#L105-L115)
+and [Vulkan adapter](https://github.com/xemu-project/xemu/blob/v0.8.141/hw/xbox/nv2a/pgraph/vk/vertex.c#L162-L171)
+both independently describe that normalized BGRA path. Position and
+texture coordinates retain their original floating-point format.
+
+The upload stride is 40 rather than 64 bytes (37.5% less vertex
+storage, with the same 16,380-vertex arena capacity). The actual
+stock-memory depth/arena and broad native GPU fixtures passed the
+same color, alpha, mask, depth, texture and fog pixel receipts with
+the compact format. The original-title comparison is still underway;
+the packed format remains opt-in until that result.
