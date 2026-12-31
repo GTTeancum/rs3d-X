@@ -1015,3 +1015,27 @@ tally, disk and cold-reload verification tools are in
 `tests/xbox/escort`, `tests/xbox/objective-samples` and
 `tests/xbox/progress`. A disposable disk snapshot does not establish
 a separate cold pilot reload.
+
+R81 independently passed the optional shell scratch reuse native
+device fixture, including actual lock/flip/texture/depth pixel
+assertions and two reuse checks. The matched host ownership/pixel
+oracle exercised 96 backend lock/flip/mode cycles, 147,456,000
+exact pixel checks per arm, 192 snapshots, 288 reads, 20 deliberate
+allocation refusals and 96 nested refusals. The exercised CPU-buffer
+peak was 4,915,200 → 4,300,800 bytes; this is the fixture, not an
+estimate of total title memory. The option borrows an inactive
+back mirror only inside the original dual semaphore ownership
+interval, and retains the pre-fence pixel snapshot.
+
+R82 passed the actual native original texture lifecycle fixture with
+the optional variable-length CPU palette allocation and reproduced
+the prior exact guest pixel receipt. The independent host comparison
+covered 144 texture creates, 720 original rotation attempts, 420
+dirty uploads, 198 actual boundary releases, 54 replacements and
+18 allocation refusals, including ASan/UBSan and zero outstanding
+owners. The original palette count controls the allocation and
+every access, not a speculative borrow of mutable texels. Native
+descriptor size is 32 bytes plus 0/48/768 palette bytes rather than
+800 bytes fixed. These remain separate default-off options pending
+a full original title regression; no title-resident allocation count
+or speed benefit has yet been measured.

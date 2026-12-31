@@ -19,9 +19,16 @@ typedef struct ModernTex {
     u16 palCount;                 // 0: no palette
     u32 colourKey, byteSize;
     u8* texels;                   // w * h indices or RGBA8 pixels
+#if !defined(NXDK) || !defined(RS3D_NV2A_PALETTE_STORAGE)
     u8  palette[0x300];
+#endif
     u16 handle;
     u8  mips;                     // the bgfx texture has all smaller levels
+#if defined(NXDK) && defined(RS3D_NV2A_PALETTE_STORAGE)
+    // Original local CPU palette, not GPU storage. All reads and animation
+    // buffers are already sized by palCount: 0, 16 or 256 RGB entries.
+    u8  palette[];
+#endif
 } ModernTex;
 
 static ModernTex* s_tex[MAX_TEXTURES];
@@ -144,10 +151,15 @@ u16 modern_TexCreate(u16 oldTex, u8** mip, const u8* palette, u16 w, u16 h, u16 
         i++;
     if (i == MAX_TEXTURES)
         return 0xffff;
-    ModernTex* t = calloc(1, sizeof *t);
+    const u32 kind = flags & HALTEXF_KIND_MASK;
+    const u16 palette_entries = kind == HALTEX_CI4 ? 0x10 : kind == HALTEX_CI8 ? 0x100 : 0;
+    size_t storage = sizeof(ModernTex);
+#if defined(NXDK) && defined(RS3D_NV2A_PALETTE_STORAGE)
+    storage += palette_entries * 3u;
+#endif
+    ModernTex* t = calloc(1, storage);
     if (!t)
         return 0xffff;
-    const u32 kind = flags & HALTEXF_KIND_MASK;
     const int keyed = (flags & HALTEXF_COLOURKEY) != 0;
     t->flags = flags;
     t->srcW = w;
@@ -157,7 +169,7 @@ u16 modern_TexCreate(u16 oldTex, u8** mip, const u8* palette, u16 w, u16 h, u16 
     t->handle = UINT16_MAX;
     if (keyed)
         t->colourKey = *key;
-    t->palCount = kind == HALTEX_CI4 ? 0x10 : kind == HALTEX_CI8 ? 0x100 : 0;
+    t->palCount = palette_entries;
     t->paletted = t->palCount && !keyed && !(flags & HALTEXF_ALPHA);
     t->byteSize = (u32)t->w * t->h * (t->paletted ? 1 : 4);
     t->texels = calloc(1, t->byteSize);

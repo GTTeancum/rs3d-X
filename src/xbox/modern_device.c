@@ -19,7 +19,10 @@ enum { W=640,H=480,N=W*H };
 static struct { s16 width,height,top,bottom; u32 bpp; } mode;
 static unsigned front;
 static bool up,locked,locked_back,front_stale;
-static uint8_t *soft,*back_copy,*rgba;
+static uint8_t *soft,*back_copy;
+#if !defined(RS3D_NV2A_SHARED_SHELL_SCRATCH)
+static uint8_t *rgba;
+#endif
 static XboxNvTexture shell;
 #if defined(RS3D_NV2A_PROFILE)
 // Test-only timing of real work. No change to simulation time or rendering.
@@ -72,7 +75,15 @@ u8 modern_SetMode(s16 w,s16 h,u32 bpp,s16 top,s16 bottom,u32 vsync)
     const bool changed=mode.width!=w||mode.bpp!=(bpp&255);
     if(changed){
         unsigned bytes=N*((bpp&255)/8);
-        uint8_t *a=calloc(1,bytes),*b=calloc(1,bytes);
+        unsigned back_bytes=bytes;
+#if defined(RS3D_NV2A_SHARED_SHELL_SCRATCH)
+        // Front upload and back readback cannot overlap: the original HAL
+        // holds the same render and framebuffer semaphores until unlock
+        // returns. Every subsequent valid back lock refills from its target.
+        // Allocate at least the full RGBA upload size in either logical mode.
+        back_bytes=N*4;
+#endif
+        uint8_t *a=calloc(1,bytes),*b=calloc(1,back_bytes);
         if(!a||!b){free(a);free(b);return 0;}
         free(soft);free(back_copy);soft=a;back_copy=b;
         for(unsigned i=0;i<2;++i)
@@ -94,9 +105,15 @@ u8 modern_Init(s16 w,s16 h,u32 bpp,s16 top,s16 bottom,u32 vsync,u32 api)
     if(!xbox_NvInitPictures()){hmap_Shutdown();modern_FreeVerts();return 0;}
     // Only original game rendering options are supported by this backend.
     g_modernOptions=(ModernOptions){.filter=MODERN_FILTER_ORIGINAL};
+#if !defined(RS3D_NV2A_SHARED_SHELL_SCRATCH)
     rgba=malloc(N*4);
-    if(!rgba||!xbox_NvTextureCreate(&shell,W,H,NULL,0)){
-        free(rgba);rgba=NULL;xbox_NvShutdown();hmap_Shutdown();modern_FreeVerts();return 0;
+    if(!rgba){xbox_NvShutdown();hmap_Shutdown();modern_FreeVerts();return 0;}
+#endif
+    if(!xbox_NvTextureCreate(&shell,W,H,NULL,0)){
+#if !defined(RS3D_NV2A_SHARED_SHELL_SCRATCH)
+        free(rgba);rgba=NULL;
+#endif
+        xbox_NvShutdown();hmap_Shutdown();modern_FreeVerts();return 0;
     }
     up=true;
     if(!modern_SetMode(w,h,bpp,top,bottom,vsync)){modern_Shutdown();return 0;}
@@ -109,8 +126,11 @@ void modern_Shutdown(void)
     modern_TexDestroyPending();
     xbox_NvTextureDestroy(&shell);
     if(!xbox_NvShutdown())fatal("GPU shutdown");
-    hmap_Shutdown();modern_FreeVerts();free(soft);free(back_copy);free(rgba);
-    soft=back_copy=rgba=NULL;memset(&mode,0,sizeof mode);up=false;
+    hmap_Shutdown();modern_FreeVerts();free(soft);free(back_copy);
+#if !defined(RS3D_NV2A_SHARED_SHELL_SCRATCH)
+    free(rgba);rgba=NULL;
+#endif
+    soft=back_copy=NULL;memset(&mode,0,sizeof mode);up=false;
 }
 void modern_Flip(void)
 {
@@ -211,6 +231,11 @@ u8 modern_UnlockFrameBuffer(void)
 {
     if(!locked)return 0;
     locked=false;if(locked_back)return 1;
+#if defined(RS3D_NV2A_SHARED_SHELL_SCRATCH)
+    // The front mirror stays authoritative and unmodified. Only the inactive
+    // back mirror is scratch; the synchronous native update does not retain it.
+    uint8_t *rgba=back_copy;
+#endif
     for(unsigned i=0;i<N;++i){
         u8 *d=rgba+i*4;
         if(mode.bpp==16){
