@@ -88,6 +88,24 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
         v->fog=d->fog?(float)quant(255.0f-(s->sz-d->fogZ[0])*d->fogZ[1]):255.0f;
         if(!isfinite(v->px)||!isfinite(v->py)||!isfinite(v->depth))return false;
     }
+    // Most mission triangles are entirely in the original six-plane
+    // frustum. The clipping loop would copy the same three vertices six
+    // times without any intersections. Preserve the identical project()
+    // path and return directly only after the same finite plane tests.
+#ifndef RS3D_CLIP_REFERENCE
+    bool wholly_inside=true;
+    for(unsigned i=0;i<3&&wholly_inside;++i)
+        for(unsigned p=0;p<6;++p){
+            const float d0=plane(&buf[0][i],p);
+            if(!isfinite(d0)||d0<0.0f){wholly_inside=false;break;}
+        }
+    if(wholly_inside){
+        D3DTLVERTEX projected[3];
+        for(unsigned i=0;i<3;++i)if(!project(&buf[0][i],&projected[i]))return false;
+        memcpy(out,projected,sizeof projected);
+        *count=3;return true;
+    }
+#endif
     for(unsigned p=0;p<6&&n;++p){
         ClipVertex *a=buf[current],*b=buf[current^1];unsigned m=0;
         for(unsigned i=0;i<n;++i){

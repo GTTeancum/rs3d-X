@@ -20,7 +20,8 @@ typedef struct ReplayEvent {
 static ReplayEvent events[16];
 static unsigned count,next;
 static bool loaded,armed,reported,finished;
-static DWORD entered;
+static DWORD entered,pulse_started;
+static unsigned pulse_samples;
 static bool title_active;
 static char screen_observation[32];
 static unsigned title_state,title_screen,title_selected;
@@ -92,17 +93,21 @@ void rs3d_TestPadReplay(GsysJoystickState *pads)
             // A completed test report may cause the original screen to
             // change before its hold time expires. End that pulse on the
             // transition; never resend it on some later return to the view.
-            if(reported){re_Log("TEST PAD REPLAY event %u ended at observed view change",next);++next;}
+            if(reported){re_Log("TEST PAD REPLAY event %u ended at observed view change after %u samples",next,pulse_samples);++next;}
             else re_Log("TEST PAD REPLAY view changed; waiting for %s",e->view);
             armed=false;reported=false;
         }
         return;
     }
-    if(!armed){armed=true;reported=false;entered=GetTickCount();}
-    DWORD elapsed=GetTickCount()-entered;
-    if(elapsed<e->delay)return;
-    if(elapsed>=e->delay+e->hold){
-        re_Log("TEST PAD REPLAY event %u ended",next);++next;armed=false;reported=false;return;
+    if(!armed){armed=true;reported=false;pulse_samples=0;entered=GetTickCount();}
+    const DWORD now=GetTickCount();
+    if(!reported && now-entered<e->delay)return;
+    // Measure the hold from the first *delivered* sample, not from the
+    // requested time. A slow guest may cross a nominal window between
+    // game polls; never classify a never-delivered pulse as completed.
+    if(reported && now-pulse_started>=e->hold){
+        re_Log("TEST PAD REPLAY event %u ended after %u samples",next,pulse_samples);
+        ++next;armed=false;reported=false;return;
     }
     uint8_t report[20]={0,20};
     put16(report+2,e->digital);
@@ -110,6 +115,7 @@ void rs3d_TestPadReplay(GsysJoystickState *pads)
     report[8]=(uint8_t)e->black;report[9]=(uint8_t)e->white;report[10]=(uint8_t)e->lt;report[11]=(uint8_t)e->rt;
     put16(report+12,e->lx);put16(report+14,e->ly);put16(report+16,e->rx);put16(report+18,e->ry);
     if(!xbox_XidDecode(report,sizeof report,&pads[0])){finished=true;re_Log("TEST PAD REPLAY decoder refusal");return;}
-    if(!reported){reported=true;re_Log("TEST PAD REPLAY synthetic event %u view %s digital %x A %u B %u pads %p original %p selected %u output %x axes %d %d",next,e->view,e->digital,e->a,e->b,pads,g_JoystickStates,g_SelectedJoystick,pads[0].buttons,pads[0].x,pads[0].y);}
+    ++pulse_samples;
+    if(!reported){reported=true;pulse_started=now;re_Log("TEST PAD REPLAY synthetic event %u view %s digital %x A %u B %u pads %p original %p selected %u output %x axes %d %d",next,e->view,e->digital,e->a,e->b,pads,g_JoystickStates,g_SelectedJoystick,pads[0].buttons,pads[0].x,pads[0].y);}
 }
 #endif

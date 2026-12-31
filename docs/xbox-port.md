@@ -480,3 +480,16 @@ crossed the requested timing window between polls. A later diagnostic
 will anchor each pulse to its first actually delivered sample and log
 exact IEEE-754 pose words instead of the pinned console formatter's
 unsupported floating-point conversions.
+
+The native wholly-inside triangle path now avoids six redundant
+polygon-copy passes while still applying exactly the same projection,
+color and fog conversion. Every partial or invalid case uses the
+unchanged clip loop. A separate reference build on the actual Xbox
+guest compared 50,000 deterministic scenarios, including 427 refused,
+1,999 clipped-away, 31,352 one-triangle and 16,222 multi-triangle
+outputs. All results, counts and complete sentinel-initialized output
+buffers matched byte-for-byte. The guest fixture timing was 2,014 ms
+(reference) versus 1,923 ms (fast path); it is not a game FPS result.
+The combined depth/arena/clip title and corrected mission-input
+diagnostic are linked and being retested through the normal saved
+pilot and mission path.

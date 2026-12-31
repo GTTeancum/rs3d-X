@@ -11,6 +11,17 @@
 #include "main/object.h"
 #include "dx_glue/windowed.h"
 #include "main/actions.h"
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+#include <windows.h>
+// The pinned console printf does not print floating-point conversions.
+// Log exact IEEE-754 words, and decode them on the host without rounding.
+static u32 rs3d_TestFloatBits(f32 value)
+{
+    u32 bits;
+    memcpy(&bits,&value,sizeof bits);
+    return bits;
+}
+#endif
 #if defined(RE_ENHANCEMENTS) && defined(RE_MODERN_RENDERER)
 void L3d_DrawFarScenery(void* draw);   // world/l3d.c
 void L3d_FreeFarScenery(void);
@@ -616,10 +627,13 @@ void __cdecl GameLoop_Run()
             static s16 prev_x,prev_y;
             const GsysJoystickState *j=&g_JoystickStates[g_SelectedJoystick];
             const CraftVars *p=&g_Players[0].craftVars;
-            if(g_RenderFrameCount<=3 || g_RenderFrameCount%120==0 || prev_x!=j->x || prev_y!=j->y){
-                re_Log("TEST real mission frame %u level %u mode %u stick %d %d yaw %.3f pitch %.3f roll %.3f pos %.3f %.3f %.3f",
-                    g_RenderFrameCount,g_GameInfo.level,g_LoopMode,j->x,j->y,(double)p->yaw,(double)p->pitch,(double)p->roll,
-                    (double)p->orient.t.x,(double)p->orient.t.y,(double)p->orient.t.z);
+            if(g_RenderFrameCount<=3 || g_RenderFrameCount%30==0 || prev_x!=j->x || prev_y!=j->y){
+                const Camera *cam=g_Viewports[0].camera;
+                re_Log("TEST real mission frame %u tick %u level %u mode %u stick %d %d yaw %08x pitch %08x roll %08x pos %08x %08x %08x cam %08x %08x %08x",
+                    g_RenderFrameCount,(unsigned)GetTickCount(),g_GameInfo.level,g_LoopMode,j->x,j->y,
+                    rs3d_TestFloatBits(p->yaw),rs3d_TestFloatBits(p->pitch),rs3d_TestFloatBits(p->roll),
+                    rs3d_TestFloatBits(p->orient.t.x),rs3d_TestFloatBits(p->orient.t.y),rs3d_TestFloatBits(p->orient.t.z),
+                    rs3d_TestFloatBits(cam?cam->pos.x:0.0f),rs3d_TestFloatBits(cam?cam->pos.y:0.0f),rs3d_TestFloatBits(cam?cam->pos.z:0.0f));
                 prev_x=j->x;prev_y=j->y;
             }
         }
