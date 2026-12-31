@@ -1,0 +1,5 @@
+// Original renderer equation: fog modifies the selected RGB, never alpha.
+struct Input { float4 color : COLOR; float4 fog : COLOR1; };
+float4 main(Input i, uniform float4 fogColor) : COLOR {
+    return float4(lerp(fogColor.rgb, i.color.rgb, i.fog.rgb), i.color.a);
+}

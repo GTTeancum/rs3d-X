@@ -29,7 +29,8 @@ typedef struct XboxNvState {
     XboxNvBlend blend;
     XboxNvCull cull;
     uint8_t rgba_write_mask; // R=1,G=2,B=4,A=8
-    bool depth_write, linear_filter, clamp_u, clamp_v, alpha_test;
+    bool depth_write, linear_filter, clamp_u, clamp_v, alpha_test, fog;
+    uint32_t fog_argb;
     uint16_t scissor[4]; // pixel x, y, width, height (nonempty)
 } XboxNvState;
 

@@ -11,7 +11,7 @@ bool xbox_ModernState(const ModernDraw *d, XboxNvState *out)
         BGFX_SAMPLER_POINT;
     if (!d || !out || (d->state & ~known) || (d->sampler & ~sampler_known) ||
         d->colorSource > XBOX_NV_MODULATE || d->alphaSource > XBOX_NV_MODULATE ||
-        d->dropAlpha0 > 1 || d->fog || d->shadowed || d->shiny ||
+        d->dropAlpha0 > 1 || d->fog > 1 || d->shadowed || d->shiny ||
         !d->scissor[2] || !d->scissor[3] ||
         d->scissor[0] + d->scissor[2] > 640 ||
         d->scissor[1] + d->scissor[3] > 480)
@@ -66,6 +66,12 @@ bool xbox_ModernState(const ModernDraw *d, XboxNvState *out)
     default: return false;
     }
     s.alpha_test = d->dropAlpha0 != 0;
+    s.fog = d->fog != 0;
+    if (s.fog) {
+        // ModernDraw stores R | G << 8 | B << 16, NV2A constant is ARGB.
+        s.fog_argb = 0xff000000u | ((d->fogColor & 255u) << 16) |
+                     (d->fogColor & 0xff00u) | ((d->fogColor >> 16) & 255u);
+    }
     memcpy(s.scissor, d->scissor, sizeof s.scissor);
     *out = s;
     return true;

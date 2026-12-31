@@ -4,15 +4,21 @@
 #include <stdlib.h>
 #include "xbox/nv2a_draw.h"
 #include "xbox/modern_state.h"
+#include "xbox/modern_clip.h"
+#include <math.h>
 #include <bgfx/c99/bgfx.h>
 #include <string.h>
 
-volatile uint32_t xbox_nv_receipt[24];
+volatile uint32_t xbox_nv_receipt[29];
 
 static void fail(const char *what)
 {
     debugPrint("NV2A DRAW FAIL: %s\n", what);
-    abort();
+    uint32_t hash=2166136261u;
+    while (*what) hash=(hash^(uint8_t)*what++)*16777619u;
+    xbox_nv_receipt[28]=hash;
+    xbox_nv_receipt[27]=0x4641494c;
+    for (;;) Sleep(1000);
 }
 
 static D3DTLVERTEX vertex(float x, float y, float z, uint32_t color, float u, float v)
@@ -78,16 +84,57 @@ static void verify_draw_key(void)
         state.alpha!=XBOX_NV_TEXTURE || !state.clamp_u || state.clamp_v ||
         state.linear_filter || !state.alpha_test)
         fail("executor texture-key mapping");
+    key.fog=1;key.fogColor=0x00112233;
+    if (!xbox_ModernState(&key,&state)||!state.fog||state.fog_argb!=0xff332211)
+        fail("executor fog key mapping");
     XboxNvState old=state;
     key.sampler=BGFX_SAMPLER_U_MIRROR;
     if (xbox_ModernState(&key,&state) || memcmp(&state,&old,sizeof state))
         fail("unsupported state must fail without mutation");
 }
 
+static void verify_clip_key(void)
+{
+    ModernDraw key={.clipSpace=1,.pixel={320,320,240,240},.depth={1.25f,1.0f},
+        .fog=1,.fogZ={0.2f,255.0f}};
+    ModernVert v[3]={0};
+    for (unsigned i=0;i<3;++i){v[i].row=-1;v[i].tl=vertex(i==0?-1:1,i==2?1:-1,0.4f,0xff80a0c0,0.25f,0.75f);v[i].tl.rhw=2;}
+    D3DTLVERTEX out[XBOX_MODERN_CLIPPED_MAX];
+    uint32_t n=99;
+    if(!xbox_ModernClipTriangle(&key,v,out,&n)||n!=3 ||
+       fabsf(out[0].sx-160)>0.001f || fabsf(out[0].sy-120)>0.001f ||
+       fabsf(out[0].sz-0.625f)>0.00001f||out[0].rhw!=0.5f ||
+       out[0].color!=0xff80a0c0||(out[0].specular>>24)!=204)
+        fail("executor original homogeneous projection");
+    v[0].tl.sx=-3;
+    if(!xbox_ModernClipTriangle(&key,v,out,&n)||n!=6)
+        fail("executor left plane triangle clip");
+    for(unsigned i=0;i<n;++i)
+        if(out[i].sx<0||out[i].sx>640||out[i].sy<0||out[i].sy>480)
+            fail("executor clipped screen bounds");
+    for(unsigned i=0;i<3;++i)v[i].tl.sx=-5;
+    if(!xbox_ModernClipTriangle(&key,v,out,&n)||n)
+        fail("executor fully clipped triangle");
+    v[0].tl.sx=0;v[0].tl.sy=0;v[0].tl.rhw=0.5f;
+    v[1].tl.sx=1;v[2].tl.sx=-1;
+    if(!xbox_ModernClipTriangle(&key,v,out,&n)||n!=6)
+        fail("executor near plane triangle clip");
+    unsigned on_near=0;
+    for(unsigned i=0;i<n;++i){if(out[i].sz<0.00001f)++on_near; if(out[i].sz<0||out[i].sz>1)fail("executor clipped depth bounds");}
+    if(!on_near)fail("executor real near edges");
+    key.clipSpace=0;v[0].tl.rhw=1;
+    if(!xbox_ModernClipTriangle(&key,v,out,&n)||n!=3||memcmp(&out[0],&v[0].tl,sizeof out[0]))
+        fail("executor preprojected path preserves TL ABI");
+    n=123;v[0].row=0;
+    if(xbox_ModernClipTriangle(&key,v,out,&n)||n!=123)
+        fail("executor unsupported light row refusal");
+}
+
 int main(void)
 {
     xbox_nv_receipt[0] = 0x52534e56; // RSNV, real guest entry
     verify_draw_key();
+    verify_clip_key();
     if (!xbox_NvInit() || !xbox_NvBegin(0xff000000))
         fail("real NV2A begin");
     D3DTLVERTEX v[3];
@@ -251,11 +298,35 @@ int main(void)
     xbox_nv_receipt[20]=sample(360,312);
     if (!close_color(xbox_nv_receipt[20],0xff004000,4))
         fail("native independent color alpha");
+    // Exact fog RGB interpolation, including both endpoints and a midpoint.
+    state.color=state.alpha=XBOX_NV_VERTEX;
+    state.blend=XBOX_NV_BLEND_OFF; state.fog=true; state.fog_argb=0xff0000ff;
+    tri(v,0.2f,0xffff0000);
+    for(unsigned i=0;i<3;++i) v[i].specular=0;
+    if(!xbox_NvDrawTL(v,3,&state,NULL)) fail("fog zero submit");
+    xbox_nv_receipt[23]=sample(112,80);
+    if(!close_color(xbox_nv_receipt[23],0xff0000ff,4)) fail("fog zero RGB");
+    for(unsigned i=0;i<3;++i) v[i].specular=0xff000000;
+    if(!xbox_NvDrawTL(v,3,&state,NULL)) fail("fog one submit");
+    xbox_nv_receipt[24]=sample(112,80);
+    if(!close_color(xbox_nv_receipt[24],0xffff0000,4)) fail("fog one RGB");
+    for(unsigned i=0;i<3;++i) v[i].specular=0x80000000;
+    if(!xbox_NvDrawTL(v,3,&state,NULL)) fail("fog midpoint submit");
+    xbox_nv_receipt[25]=sample(112,80);
+    if(!close_color(xbox_nv_receipt[25],0xff80007f,5)) fail("fog midpoint RGB");
+    state.color=XBOX_NV_MODULATE;state.alpha=XBOX_NV_TEXTURE;
+    for(unsigned i=0;i<6;++i) quad[i].specular=0x80000000;
+    if(!xbox_NvDrawTL(quad,6,&state,&texture)) fail("fog mixed texture submit");
+    xbox_nv_receipt[26]=sample(360,312);
+    if(!close_color(xbox_nv_receipt[26],0x8000407f,5) ||
+        ((xbox_nv_receipt[26]>>24)&255)<124 || ((xbox_nv_receipt[26]>>24)&255)>132)
+        fail("fog modifies RGB only");
+    state.fog=false;
     xbox_NvTextureDestroy(&texture);
     xbox_nv_receipt[21]=1;
     if (!xbox_NvPresent() || !xbox_NvShutdown())
         fail("native present and shutdown");
     xbox_nv_receipt[22]=1;
-    xbox_nv_receipt[23]=0x50415353;
+    xbox_nv_receipt[27]=0x50415353;
     for (;;) Sleep(1000);
 }

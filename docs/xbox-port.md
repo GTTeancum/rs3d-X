@@ -130,3 +130,16 @@ enhanced-rendering states. The revised stock-memory Xemu fixture passed
 864 combinations of depth, blend, cull, color mask and depth write, plus
 texture-key and refusal checks, followed by the same native pixel receipt.
 Fog and clip-space conversion are not yet integrated.
+
+The Xbox pre-transform adapter now maps the existing ModernDraw clip-space
+contract (the original shader's pixel and depth equations) to native TL
+triangles, clips against all six homogeneous planes, and preserves the
+already-projected ABI. Unsupported enhanced lighting is refused. The
+native fog stage implements the original selected RGB interpolation
+without changing alpha; the vertex's original specular-alpha factor
+travels as secondary RGB, with the NV2A specular output explicitly enabled.
+The latest stock-memory Xemu fixture passed original projection/clip/refusal
+checks, all prior state and GPU readbacks, and fog endpoint/midpoint
+(blue, red, 0x80007f) and mixed RGB/texture-alpha (0x8000407f) samples.
+Two native presentations and shutdown again passed. Full title submission,
+texture conversion integration and the normal title boot are still open.

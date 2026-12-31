@@ -10,7 +10,7 @@
 // Native vertex program consumes post-transform XYZ (in screen/depth units),
 // homogeneous W, float RGBA, and linear-rectangle texel coordinates.
 typedef struct NativeVertex {
-    float position[4], color[4], tex[4];
+    float position[4], color[4], tex[4], fog[4];
 } NativeVertex;
 enum { VERTICES_PER_DRAW = 4095, NV2A_ADDRESS_LIMIT = 0x03ffb000 };
 static NativeVertex *vertices_gpu;
@@ -50,42 +50,78 @@ static void upload_vertex_program(void)
     }
 }
 
-static void pixel_program(XboxNvColorSource color, XboxNvColorSource alpha)
+static void pixel_program(XboxNvColorSource color, XboxNvColorSource alpha, bool fog, uint32_t fog_argb)
 {
     uint32_t *p = pb_begin();
     // A color-only fp20 program does not emit texture-stage commands.
     // Clear the previous program before selecting any new combiner.
     p = pb_push1(p, NV097_SET_SHADER_STAGE_PROGRAM, 0);
     p = pb_push1(p, NV097_SET_SHADER_OTHER_STAGE_INPUT, 0);
+    p = pb_push1(p, NV097_SET_SPECULAR_ENABLE, fog);
     // Independent original texture-stage RGB and alpha equations.
-    switch (color * 3 + alpha) {
-    case 0:
+    if (!fog) {
+        switch (color * 3 + alpha) {
+        case 0:
 #include "tl_vertex.inl"
-        break;
-    case 1:
+            break;
+        case 1:
 #include "tl_ca01.inl"
-        break;
-    case 2:
+            break;
+        case 2:
 #include "tl_ca02.inl"
-        break;
-    case 3:
+            break;
+        case 3:
 #include "tl_ca10.inl"
-        break;
-    case 4:
+            break;
+        case 4:
 #include "tl_texture.inl"
-        break;
-    case 5:
+            break;
+        case 5:
 #include "tl_ca12.inl"
-        break;
-    case 6:
+            break;
+        case 6:
 #include "tl_ca20.inl"
-        break;
-    case 7:
+            break;
+        case 7:
 #include "tl_ca21.inl"
-        break;
-    case 8:
+            break;
+        case 8:
 #include "tl_modulate.inl"
-        break;
+            break;
+        }
+    } else {
+        switch (color * 3 + alpha) {
+        case 0:
+#include "tl_fog00.inl"
+            break;
+        case 1:
+#include "tl_fog01.inl"
+            break;
+        case 2:
+#include "tl_fog02.inl"
+            break;
+        case 3:
+#include "tl_fog10.inl"
+            break;
+        case 4:
+#include "tl_fog11.inl"
+            break;
+        case 5:
+#include "tl_fog12.inl"
+            break;
+        case 6:
+#include "tl_fog20.inl"
+            break;
+        case 7:
+#include "tl_fog21.inl"
+            break;
+        case 8:
+#include "tl_fog22.inl"
+            break;
+        }
+        // Cg uses COMBINER_STAGE_CONST0 for each participating stage.
+        for (unsigned i=0; i<8; ++i)
+            p = pb_push1(p, NV097_SET_COMBINER_FACTOR0 + i*4, fog_argb);
     }
     pb_end(p);
 }
@@ -340,9 +376,10 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
         o->tex[0] = t ? v[i].tu * (t->swizzled ? 1 : t->width) : 0;
         o->tex[1] = t ? v[i].tv * (t->swizzled ? 1 : t->height) : 0;
         o->tex[2] = 0; o->tex[3] = 1;
+        o->fog[0] = o->fog[1] = o->fog[2] = o->fog[3] = (v[i].specular >> 24) / 255.0f;
     }
     __asm__ volatile("sfence" ::: "memory");
-    pixel_program(s->color, s->alpha);
+    pixel_program(s->color, s->alpha, s->fog, s->fog_argb);
     set_state(s);
     set_texture(s->color == XBOX_NV_VERTEX && s->alpha == XBOX_NV_VERTEX ? NULL : t, s);
 
@@ -353,6 +390,7 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
     pb_end(p);
     attribute(0, 4, vertices_gpu[0].position);
     attribute(3, 4, vertices_gpu[0].color);
+    attribute(4, 4, vertices_gpu[0].fog);
     attribute(9, 4, vertices_gpu[0].tex);
 
     // Hardware draw-array packets encode at most 256 vertices. Keep each

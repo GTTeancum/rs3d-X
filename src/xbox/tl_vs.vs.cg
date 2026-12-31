@@ -2,11 +2,13 @@
 struct Input {
     float4 position : POSITION;
     float4 color : DIFFUSE;
+    float4 fog : SPECULAR;
     float4 tex : TEXCOORD0;
 };
 struct Output {
     float4 position : POSITION;
     float4 color : COLOR;
+    float4 fog : COLOR1;
     float4 tex : TEXCOORD0;
 };
 Output main(Input i)
@@ -14,6 +16,7 @@ Output main(Input i)
     Output o;
     o.position = i.position;
     o.color = i.color;
+    o.fog = i.fog;
     o.tex = i.tex;
     return o;
 }

@@ -1,0 +1,110 @@
+#if defined(NXDK) && defined(RE_MODERN_RENDERER)
+#include "xbox/modern_clip.h"
+#include <math.h>
+#include <string.h>
+
+// Translation of vs_game.sc's position and original fog equations to
+// homogeneous pixel/depth coordinates. Clip before perspective division.
+typedef struct ClipVertex {
+    float px, py, depth, w, u, v, color[4], fog;
+} ClipVertex;
+
+static float plane(const ClipVertex *v, unsigned p)
+{
+    switch(p) {
+    case 0: return v->depth;
+    case 1: return v->w-v->depth;
+    case 2: return v->px;
+    case 3: return 640.0f*v->w-v->px;
+    case 4: return v->py;
+    default:return 480.0f*v->w-v->py;
+    }
+}
+
+static ClipVertex intersect(const ClipVertex *a,const ClipVertex *b,float da,float db)
+{
+    const float t=da/(da-db);
+    ClipVertex c;
+    c.px=a->px+t*(b->px-a->px);
+    c.py=a->py+t*(b->py-a->py);
+    c.depth=a->depth+t*(b->depth-a->depth);
+    c.w=a->w+t*(b->w-a->w);
+    c.u=a->u+t*(b->u-a->u); c.v=a->v+t*(b->v-a->v);
+    for(unsigned k=0;k<4;++k)c.color[k]=a->color[k]+t*(b->color[k]-a->color[k]);
+    c.fog=a->fog+t*(b->fog-a->fog);
+    return c;
+}
+
+static unsigned quant(float v)
+{
+    return (unsigned)floorf(fminf(255.0f,fmaxf(0.0f,v))+0.5f);
+}
+
+static bool project(const ClipVertex *v,D3DTLVERTEX *out)
+{
+    if(!isfinite(v->w)||v->w<=0.0f)return false;
+    float inv=1.0f/v->w;
+    float x=v->px*inv,y=v->py*inv,z=v->depth*inv;
+    if(!isfinite(x)||!isfinite(y)||!isfinite(z)||!isfinite(inv)||
+        x<-0.001f||x>640.001f||y<-0.001f||y>480.001f||z<-0.00001f||z>1.00001f)
+        return false;
+    D3DTLVERTEX d={.sx=fminf(640.0f,fmaxf(0.0f,x)),
+        .sy=fminf(480.0f,fmaxf(0.0f,y)),.sz=fminf(1.0f,fmaxf(0.0f,z)),
+        .rhw=inv,.tu=v->u,.tv=v->v};
+    for(unsigned k=0;k<4;++k)d.color|=(uint32_t)quant(v->color[k])<<(k*8);
+    d.specular=(uint32_t)quant(v->fog)<<24;
+    *out=d;
+    return true;
+}
+
+bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
+                             D3DTLVERTEX out[XBOX_MODERN_CLIPPED_MAX],uint32_t *count)
+{
+    if(!d||!in||!out||!count||d->clipSpace>1||d->shadowed||d->shiny||
+        (d->fog && d->fogZ[3]!=0.0f))return false;
+    for(unsigned i=0;i<3;++i)
+        if(!isfinite(in[i].row)||in[i].row>=0.0f ||
+            !isfinite(in[i].tl.sx)||!isfinite(in[i].tl.sy)||!isfinite(in[i].tl.sz)||
+            !isfinite(in[i].tl.rhw)||!isfinite(in[i].tl.tu)||!isfinite(in[i].tl.tv))
+            return false;
+    if(!d->clipSpace){
+        for(unsigned i=0;i<3;++i)
+            if(in[i].tl.rhw<=0.0f||in[i].tl.sz<0.0f||in[i].tl.sz>1.0f)return false;
+        for(unsigned i=0;i<3;++i)out[i]=in[i].tl;
+        *count=3;return true;
+    }
+    for(unsigned i=0;i<4;++i)if(!isfinite(d->pixel[i]))return false;
+    if(!isfinite(d->depth[0])||!isfinite(d->depth[1])||
+       (d->fog&&(!isfinite(d->fogZ[0])||!isfinite(d->fogZ[1]))))return false;
+    ClipVertex buf[2][12];unsigned n=3;unsigned current=0;
+    for(unsigned i=0;i<3;++i){
+        const D3DTLVERTEX *s=&in[i].tl;ClipVertex *v=&buf[0][i];
+        v->w=s->rhw; // clip-space form, ModernVert.tl.rhw is w (not reciprocal).
+        v->px=s->sx*d->pixel[0]+v->w*d->pixel[1];
+        v->py=s->sy*d->pixel[2]+v->w*d->pixel[3];
+        v->depth=d->depth[0]>0.0f?d->depth[0]*(v->w-d->depth[1]):s->sz*v->w;
+        v->u=s->tu;v->v=s->tv;
+        for(unsigned k=0;k<4;++k)v->color[k]=(float)((s->color>>(k*8))&255u);
+        v->fog=d->fog?(float)quant(255.0f-(s->sz-d->fogZ[0])*d->fogZ[1]):255.0f;
+        if(!isfinite(v->px)||!isfinite(v->py)||!isfinite(v->depth))return false;
+    }
+    for(unsigned p=0;p<6&&n;++p){
+        ClipVertex *a=buf[current],*b=buf[current^1];unsigned m=0;
+        for(unsigned i=0;i<n;++i){
+            const ClipVertex *x=&a[i],*y=&a[(i+1)%n];
+            float dx=plane(x,p),dy=plane(y,p);
+            if(!isfinite(dx)||!isfinite(dy))return false;
+            if(dx>=0.0f){if(m>=12)return false;b[m++]=*x;}
+            if((dx<0.0f&&dy>0.0f)||(dx>0.0f&&dy<0.0f)){if(m>=12)return false;b[m++]=intersect(x,y,dx,dy);}
+        }
+        n=m;current^=1;
+    }
+    if(n<3){*count=0;return true;}
+    if(n>9)return false;
+    D3DTLVERTEX tmp[9];
+    for(unsigned i=0;i<n;++i)if(!project(&buf[current][i],&tmp[i]))return false;
+    uint32_t m=0;
+    for(unsigned i=2;i<n;++i){out[m++]=tmp[0];out[m++]=tmp[i-1];out[m++]=tmp[i];}
+    *count=m;return true;
+}
+#endif
