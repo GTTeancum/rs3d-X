@@ -75,8 +75,9 @@ export RS_GOG=1
 export RS_N64_FRONTEND=${RS3D_N64_FRONTEND:-1}
 # Comparison builds can retain the original serialized vertex upload.
 export RS_SERIAL_RENDER=${RS3D_NV2A_SERIAL:-0}
-# Validated target-scoped state cache, with explicit comparison flags.
+# Renderer comparison and timing; the validated state cache is default.
 export RS_STATE_CACHE=${RS3D_NV2A_STATE_CACHE:-1}
+export RS_PACKET_BATCH=${RS3D_NV2A_PACKET_BATCH:-0}
 export RS_PROFILE=${RS3D_NV2A_PROFILE:-0}
 export RS_XID_NO_WAIT=${RS3D_XID_NO_WAIT:-0}
 # This optional private test mode uses the title's own SoundCard=FALSE
@@ -101,6 +102,7 @@ fi
         if [[ "$RS_N64_FRONTEND" == 1 ]]; then flags+=(-DRS3D_N64_FRONTEND=1); fi
         if [[ "$RS_SERIAL_RENDER" == 1 ]]; then flags+=(-DRS3D_NV2A_SERIAL=1); fi
         if [[ "$RS_STATE_CACHE" == 1 ]]; then flags+=(-DRS3D_NV2A_STATE_CACHE=1); fi
+        if [[ "$RS_PACKET_BATCH" == 1 ]]; then flags+=(-DRS3D_NV2A_PACKET_BATCH=1); fi
         if [[ "$RS_PROFILE" == 1 ]]; then flags+=(-DRS3D_NV2A_PROFILE=1); fi
         if [[ "$RS_XID_NO_WAIT" == 1 ]]; then flags+=(-DRS3D_XID_NO_WAIT=1); fi
         if [[ "$RS_REPLAY" == 1 ]]; then flags+=(-DRS3D_TEST_PAD_REPLAY=1); fi

@@ -40,7 +40,7 @@ static unsigned quant(float v)
     return (unsigned)floorf(fminf(255.0f,fmaxf(0.0f,v))+0.5f);
 }
 
-static bool project(const ClipVertex *v,D3DTLVERTEX *out)
+static bool project_position(const ClipVertex *v,D3DTLVERTEX *out)
 {
     if(!isfinite(v->w)||v->w<=0.0f)return false;
     float inv=1.0f/v->w;
@@ -51,6 +51,13 @@ static bool project(const ClipVertex *v,D3DTLVERTEX *out)
     D3DTLVERTEX d={.sx=fminf(640.0f,fmaxf(0.0f,x)),
         .sy=fminf(480.0f,fmaxf(0.0f,y)),.sz=fminf(1.0f,fmaxf(0.0f,z)),
         .rhw=inv,.tu=v->u,.tv=v->v};
+    *out=d;
+    return true;
+}
+static bool project(const ClipVertex *v,D3DTLVERTEX *out)
+{
+    D3DTLVERTEX d;
+    if(!project_position(v,&d))return false;
     for(unsigned k=0;k<4;++k)d.color|=(uint32_t)quant(v->color[k])<<(k*8);
     d.specular=(uint32_t)quant(v->fog)<<24;
     *out=d;
@@ -101,7 +108,15 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
         }
     if(wholly_inside){
         D3DTLVERTEX projected[3];
-        for(unsigned i=0;i<3;++i)if(!project(&buf[0][i],&projected[i]))return false;
+        for(unsigned i=0;i<3;++i){
+            if(!project_position(&buf[0][i],&projected[i]))return false;
+            // No intersection occurred, so all four channels still are
+            // exactly the original 0..255 bytes (quant() is identity on
+            // those integers). Fog already went through quant() above.
+            // Avoid fifteen redundant clamp/floor operations per triangle.
+            projected[i].color=in[i].tl.color;
+            projected[i].specular=(uint32_t)buf[0][i].fog<<24;
+        }
         memcpy(out,projected,sizeof projected);
         *count=3;return true;
     }

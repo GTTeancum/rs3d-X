@@ -283,7 +283,11 @@ NXDK platform bridges and SDL2 PCM adapter. It produces a native XBE only
 from the exact supported owner GOG EXE; `none` builds a donor-free link audit
 that must not be launched. The script does not package game data. Supply the
 original owner's game files separately, never commit the generated data or
-disc. A dedicated NXDK checkout should use
+disc. Use a clean recursive checkout of this fork's dependencies, the
+pinned NXDK/LLVM toolchain, the NXDK shader tools, and Python 3 with
+`pefile` available (the native build runs the existing upstream
+`tools/make_image.py`). Keep any derived build output outside the Git
+checkout. A dedicated NXDK checkout should use
 `tools/xbox/prepare-nxdk-audio.sh` before the audio build; it only bounds
 the pinned SDL2 worker's shutdown wait, and does not pretend the device
 consumed buffers. The generic silent PCM fixture now completes its native lifetime: real
@@ -596,3 +600,23 @@ not physical Xbox FPS. R40 also reached the original mission with
 both steering directions and the complete rendered craft and terrain.
 The ordinary native build now enables this validated cache; set
 `RS3D_NV2A_STATE_CACHE=0` for a reference build.
+
+The optional `RS3D_NV2A_PACKET_BATCH=1` groups adjacent native push
+commits without changing the GPU method sequence: the four vertex
+attribute bindings remain ordered and each draw retains its original
+triangle begin/end boundaries. The largest grouped commit is 102
+DWORDs, within the pinned pbkit's 128-DWORD limit. Both the native
+depth/arena and broad draw-state fixtures pass the identical pixel
+receipts with state cache and packet batching enabled. A combined
+title regression is pending, so this remains an explicit opt-in.
+
+The wholly-inside clip path also preserves the exact original packed
+RGBA instead of quantizing integer channel values again; already
+quantized fog is not rounded twice. The unchanged full six-plane
+reference from the prior source and the candidate agreed on all
+50,000 native i386 scenarios (427 refusals, 1,999 clipped-away,
+31,352 one-triangle and 16,222 multi-triangle results), including the
+complete sentinel-initialized buffers and arbitrary alpha bytes.
+Guest fixture timing was 1,825 ms (reference) versus 1,760 ms
+(candidate). This is exact component parity, not a measured game
+frame-rate increase.

@@ -1,5 +1,22 @@
 # Rogue Squadron 3D decompilation
 
+## Original Xbox fork (work in progress)
+
+This fork ports [the upstream Rogue Squadron 3D decompilation](https://github.com/bkacjios/rs3d)
+to a native 32-bit Original Xbox XBE using NXDK. The default frontend is
+the original Nintendo 64-style title, pilot, level selection, briefing and
+hangar menus. Stock-64 MiB Xemu cold boot, persisted pilot selection and
+live Mos Eisley flight with both steering directions have been verified.
+
+The port is not release-ready: dense-scene performance, physical input,
+full mission completion and title audio remain under verification. See
+[Original Xbox development and build status](docs/xbox-port.md). You must
+supply your own supported GOG game executable and assets; no original
+game data or generated game build is distributed here.
+
+## Upstream project
+
+
 Readable C source for *Star Wars: Rogue Squadron 3D* (PC, 1998, update 1.2). **All 4,301 of the game's own functions are
 decompiled**, each checked against the original, and the source builds into a game you can play: on Windows, natively on
 Linux, and on the Steam Deck.

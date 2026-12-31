@@ -25,7 +25,7 @@ static void inputs(unsigned i,ModernDraw *d,ModernVert v[3])
             d->clipSpace?(unit()*2-1)*w*extent:unit()*640.0f,
             d->clipSpace?(unit()*2-1)*w*extent:unit()*480.0f,
             unit(),d->clipSpace?w:1.0f/(w+1.0f),
-            0xff000000|(next()&0xffffff),0xff000000,unit(),unit()};
+            next(),0xff000000,unit(),unit()};
     }
     if(i%127==0)v[0].row=0;
     if(i%271==0)v[1].tl.rhw=0;

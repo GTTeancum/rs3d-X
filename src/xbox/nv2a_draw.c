@@ -421,17 +421,21 @@ static void set_state(const XboxNvState *s)
     pb_end(p);
 }
 
-static void attribute(unsigned index, unsigned size, const void *data)
+static uint32_t *attribute_packet(uint32_t *p,unsigned index,unsigned size,const void *data)
 {
-    uint32_t *p = pb_begin();
 #if defined(RS3D_NV2A_STATE_CACHE)
     if(!vertex_format_valid)
 #endif
         p = pb_push1(p, NV097_SET_VERTEX_DATA_ARRAY_FORMAT + index * 4,
             NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F | (size << 4) | (sizeof(NativeVertex) << 8));
-    p = pb_push1(p, NV097_SET_VERTEX_DATA_ARRAY_OFFSET + index * 4, physical(data));
-    pb_end(p);
+    return pb_push1(p, NV097_SET_VERTEX_DATA_ARRAY_OFFSET + index * 4, physical(data));
 }
+#if !defined(RS3D_NV2A_PACKET_BATCH)
+static void attribute(unsigned index,unsigned size,const void *data)
+{
+    pb_end(attribute_packet(pb_begin(),index,size,data));
+}
+#endif
 
 bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
                    const XboxNvState *s, const XboxNvTexture *t)
@@ -502,27 +506,48 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
             *p++ = NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F;
         pb_end(p);
     }
+#if defined(RS3D_NV2A_PACKET_BATCH)
+    // Identical methods in identical order. Only the CPU push-buffer
+    // commit boundary changes; all four offsets remain per-draw.
+    p=pb_begin();
+    p=attribute_packet(p,0,4,upload[0].position);
+    p=attribute_packet(p,3,4,upload[0].color);
+    p=attribute_packet(p,4,4,upload[0].fog);
+    p=attribute_packet(p,9,4,upload[0].tex);
+    pb_end(p);
+#else
     attribute(0, 4, upload[0].position);
     attribute(3, 4, upload[0].color);
     attribute(4, 4, upload[0].fog);
     attribute(9, 4, upload[0].tex);
+#endif
 #if defined(RS3D_NV2A_STATE_CACHE)
     vertex_format_valid=true;
 #endif
 
     // Hardware draw-array packets encode at most 256 vertices. Keep each
     // packet a whole number of triangles within the begin/end primitive.
+#if defined(RS3D_NV2A_PACKET_BATCH)
+    p=pb_begin();
+#endif
     for (uint32_t first = 0; first < count;) {
         uint32_t n = count - first;
         if (n > 255)
             n = 255;
+#if !defined(RS3D_NV2A_PACKET_BATCH)
         p = pb_begin();
+#endif
         p = pb_push1(p, NV097_SET_BEGIN_END, NV097_SET_BEGIN_END_OP_TRIANGLES);
         p = pb_push1(p, 0x40000000 | NV097_DRAW_ARRAYS, ((n - 1) << 24) | first);
         p = pb_push1(p, NV097_SET_BEGIN_END, NV097_SET_BEGIN_END_OP_END);
+#if !defined(RS3D_NV2A_PACKET_BATCH)
         pb_end(p);
+#endif
         first += n;
     }
+#if defined(RS3D_NV2A_PACKET_BATCH)
+    pb_end(p);
+#endif
     return true;
 }
 
