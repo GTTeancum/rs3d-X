@@ -311,7 +311,7 @@ s32 __cdecl FettApi_WhichController(void)
     s32 result = -1;
     s32 *joy = g_fettJoy;
     s32 key = g_fettKey;
-#ifdef RE_ENHANCEMENTS
+#if defined(RE_ENHANCEMENTS) || defined(NXDK)
     static s32 lastPov, lastButtons;
     const s32 pov = pad_IsSelected() ? joy[6] : 0;
     const s32 buttons = pad_IsSelected() ? joy[7] : 0;

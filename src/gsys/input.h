@@ -183,7 +183,7 @@ typedef struct GsysInputDevices {
     GsysKeyboardInfo keyboard;       /* +0x524 */
 } GsysInputDevices;                  /* 0x626 */
 
-#ifdef RE_ENHANCEMENTS
+#if defined(RE_ENHANCEMENTS) || defined(NXDK)
 // A pad as DirectInput shows an Xbox one: left stick x y, right stick rx ry, both triggers on z (left positive), D-pad as the
 // hat. src/sdl/input.c gives every pad that SDL knows this form. These have their own default controls (src/pc/pad.c).
 enum {

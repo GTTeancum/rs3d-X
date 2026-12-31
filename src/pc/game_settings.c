@@ -70,7 +70,7 @@ s32 __cdecl Game_GetSetting(s32 category, s32 a, s32 b, s32 c, u32* out)
         switch (kind) {
         case SETCAT_BINDINGS: {
             const u16* list = g_OptBindingLists[dev];
-#ifdef RE_ENHANCEMENTS
+#if defined(RE_ENHANCEMENTS) || defined(NXDK)
             if (dev == 0 && pad_IsSelected()) {
                 *out = pad_DefaultBinding(entry);
                 break;
@@ -101,7 +101,7 @@ s32 __cdecl Game_GetSetting(s32 category, s32 a, s32 b, s32 c, u32* out)
         }
         case SETCAT_AXES: {
             const u16* list = g_OptAxisLists[dev];
-#ifdef RE_ENHANCEMENTS
+#if defined(RE_ENHANCEMENTS) || defined(NXDK)
             if (dev == 0 && pad_IsSelected()) {
                 *out = pad_DefaultAxis(entry);
                 break;

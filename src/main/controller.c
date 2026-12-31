@@ -430,7 +430,11 @@ RE_FUNC(0x004D9F40, u8, __cdecl, PcRegistry_ReadValue, (char* out, const char* n
 // falls back to joystick 0.
 void __cdecl Ctrl_SelectRegistryJoystick()
 {
+#ifdef NXDK
+    char regValue[0x100]={0};
+#else
     char regValue[0x100];
+#endif
     char guidNarrow[0x100];
     wchar_t guidWide[0x80];
     PcRegistry_ReadValue(regValue, ((const char*)(RE_ADDR(0x005F82B4))), 0x100);

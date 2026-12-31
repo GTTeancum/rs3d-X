@@ -118,7 +118,7 @@ u32 __cdecl ctl_JoystickRead()
         bits |= 4;
     else if (g_fettJoy[1] < -0x32)
         bits |= 1;
-#ifdef RE_ENHANCEMENTS
+#if defined(RE_ENHANCEMENTS) || defined(NXDK)
     if (pad_IsSelected()) {                  // the D-pad like the stick
         const s32 pov = g_fettJoy[6];
         bits |= pov == PAD_UP ? 1 : pov == PAD_RIGHT ? 2 : pov == PAD_DOWN ? 4 : pov == PAD_LEFT ? 8 : 0;

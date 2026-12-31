@@ -227,3 +227,23 @@ AI, effects and shell-video source units compile as native i386 COFF.
 These are compilation and isolated guest results, not actual title
 launch evidence. Run
 `bash tests/xbox/build-system-services-fixture.sh /path/to/output`.
+
+The native XID backend now supplies the existing GSYS joystick ABI from
+actual completed USB transfers. It accepts standard Duke/Controller S
+20-byte reports only, gates by device identity and completion, rejects
+short or stale reports, maps the existing pad defaults and preserves
+original PC input ranges, D-pad angles and button numbering. The
+donor-free decoder verified synthetic directions/buttons and malformed
+reports. A separate real Xemu USB controller S attached to the internal
+hub was enumerated by the guest as vendor/product 045e:0289, type/subtype
+01:02, input/output report lengths 20/6; 99 of 100 polling iterations
+received a validated neutral report. No-controller guest polling also
+passed without false input (receipt 0x5253494e ... 0x50415353).
+The actual original GSYS input, buffer registration, poll and force
+feedback bookkeeping link passed another Xemu run with 100 valid
+controller polls, absent mouse/keyboard remaining invalid, original
+GUID formatting and clean shutdown (receipt 0x52534749 ... 0x50415353).
+These are emulated USB reports; physical stick motion and rumble are
+not yet verified. Run the corresponding
+`tests/xbox/build-xid-input-fixture.sh` and
+`tests/xbox/build-gsys-input-fixture.sh` scripts.

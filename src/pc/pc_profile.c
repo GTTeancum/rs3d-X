@@ -436,6 +436,9 @@ u8 __cdecl Profile_Load(s32 index, const char* path)
     if (failed == 0) {
         gsys_LogPrintf("LoadPlayer: Found valid data in settings file \"%s\".  Version %d.%d\n",
                        path, version >> 16, version & 0xffff);
+#ifdef NXDK
+        pad_UpdateUntouched(&g_Settings);
+#endif
 #ifdef RE_ENHANCEMENTS
         pad_UpdateUntouched(&g_Settings);
 #ifdef RE_SDL

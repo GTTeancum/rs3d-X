@@ -226,7 +226,7 @@ static void NextPad(void)
         const DWORD number = (DWORD)PadNumber(i);
         option_Save("Pad", REG_SZ, g_InputDevices.joysticks[i].name, (unsigned)strlen(g_InputDevices.joysticks[i].name) + 1);
         option_Save("PadNumber", REG_DWORD, &number, sizeof number);
-#ifdef RE_ENHANCEMENTS
+#if defined(RE_ENHANCEMENTS) || defined(NXDK)
         pad_UpdateUntouched(&g_Settings);
 #endif
         Settings_ApplyForceFeedback();

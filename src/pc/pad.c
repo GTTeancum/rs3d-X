@@ -12,7 +12,7 @@ RE_VAR(0x006034C0, const u16*[6], g_OptDeviceLists);
 RE_VAR(0x006034A8, const u16*[6], g_OptAxisLists);
 RE_VAR(0x00603490, const u16*[6], g_OptBindingLists);
 
-#ifdef RE_ENHANCEMENTS
+#if defined(RE_ENHANCEMENTS) || defined(NXDK)
 
 static const u16 s_bindings[34] = {
     [0x00] = PAD_START,    // pause

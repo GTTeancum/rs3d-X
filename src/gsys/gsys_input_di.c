@@ -108,6 +108,148 @@ RE_FUNC(0x005852F0, void, __cdecl, gsys_FFShutdown, (void));
 RE_FUNC(0x005BC438, s32, __stdcall, DirectInputCreateA_, (void* hinst, u32 version, void** out, void* outer));
 RE_FUNC(0x0059EC10, char*, __cdecl, crt_strcpy, (char* dst, const char* src));
 
+
+#if defined(NXDK)
+#include "xbox/xid_input.h"
+#include <stdlib.h>
+#include <stdio.h>
+
+static bool input_up;
+static uint32_t native_ids[4];
+
+static void unsupported_di(void)
+{
+    gsys_LogLine("Unexpected desktop DirectInput callback in Xbox input");
+    abort();
+}
+
+// Native Xbox pads are the only admitted input devices; the original
+// keyboard and mouse state remain invalid rather than invented.
+void __cdecl gsys_InitMouse(void){g_MouseAcquired=0;g_MouseStateBuf=NULL;}
+void __cdecl gsys_ShutdownMouse(void){g_MouseAcquired=0;}
+u8 __cdecl gsys_AcquireMouse(void){return 0;}
+u8 __cdecl gsys_PollMouse(void){
+    if(g_MouseStateBuf)memset(g_MouseStateBuf,0,sizeof *g_MouseStateBuf);
+    return 1;
+}
+void __fastcall gsys_GetMouseInfo(GsysMouseInfo *out){memset(out,0,sizeof *out);}
+void __cdecl gsys_InitKeyboard(void){
+    g_KeyboardAcquired=0;g_KeyboardStateBuf=NULL;
+    InitializeCriticalSection(&g_KeyCharCS);g_KeyCharCount=0;
+}
+void __cdecl gsys_ShutdownKeyboard(void){g_KeyboardAcquired=0;DeleteCriticalSection(&g_KeyCharCS);}
+u8 __cdecl gsys_AcquireKeyboard(void){return 0;}
+u8 __cdecl gsys_PollKeyboard(void){
+    if(g_KeyboardStateBuf)memset(g_KeyboardStateBuf,0,sizeof *g_KeyboardStateBuf);
+    return 1;
+}
+void __fastcall gsys_GetKeyboardInfo(GsysKeyboardInfo *out){memset(out,0,sizeof *out);}
+
+static bool refresh_pads(void){
+    unsigned count=xbox_XidCount();XboxPadIdentity ids[4]={0};
+    for(unsigned i=0;i<count;++i)if(!xbox_XidIdentity(i,&ids[i]))return false;
+    bool changed=count!=g_JoystickCount;
+    for(unsigned i=0;i<count;++i)changed|=native_ids[i]!=ids[i].uid;
+    if(!changed)return false;
+    uint32_t selected=g_SelectedJoystick<g_JoystickCount?native_ids[g_SelectedJoystick]:0;
+    // Game keeps the old DirectInput metadata ABI, no dummy COM pointers.
+    memset(g_Joysticks,0,sizeof g_Joysticks);memset(native_ids,0,sizeof native_ids);
+    g_JoystickCount=(u8)count;
+    for(unsigned i=0;i<count;++i){
+        GsysJoystick *j=&g_Joysticks[i];
+        XboxPadIdentity *id=&ids[i];native_ids[i]=id->uid;
+        j->instance.size=sizeof j->instance;j->instance.devType=0x404;
+        j->caps.size=sizeof j->caps;j->caps.axes=5;j->caps.buttons=12;j->caps.povs=1;
+        j->axisMask=JOYAXISF_X|JOYAXISF_Y|JOYAXISF_Z|JOYAXISF_RX|JOYAXISF_RY;
+        snprintf(j->instance.productName,sizeof j->instance.productName,
+            "Original Xbox Controller #%u",id->port?id->port:i+1);
+        strcpy(j->instance.instanceName,j->instance.productName);
+        // Stable console identity from actual vendor/product and port, using
+        // a private GUID namespace. Not an impersonated DirectInput device.
+        const uint8_t guid[16]={0x52,0x53,0x33,0x44,0x58,0x42,0x4f,0x58,
+            (u8)id->vendor,(u8)(id->vendor>>8),(u8)id->product,(u8)(id->product>>8),
+            id->port,id->subtype,0,1};
+        memcpy(j->instance.guidInstance,guid,16);
+        memcpy(j->instance.guidProduct,guid,16);
+    }
+    g_SelectedJoystick=0;
+    if(selected)for(unsigned i=0;i<count;++i)if(native_ids[i]==selected){g_SelectedJoystick=(u8)i;break;}
+    return true;
+}
+void __cdecl gsys_InitJoysticks(void){
+    g_JoystickCount=0;g_JoystickStateBuf=NULL;
+    refresh_pads();
+}
+void __cdecl gsys_ShutdownJoysticks(void){
+    g_JoystickCount=0;memset(g_Joysticks,0,sizeof g_Joysticks);
+}
+u8 __fastcall gsys_AcquireJoystick(int i){XboxPadIdentity id;return i>=0&&xbox_XidIdentity((unsigned)i,&id);}
+void __fastcall gsys_GetJoystickInfo(GsysJoystickInfo *out){
+    memset(out,0,4*sizeof *out);
+    for(unsigned i=0;i<g_JoystickCount;++i){
+        GsysJoystick *j=&g_Joysticks[i];GsysJoystickInfo *o=&out[i];
+        o->present=1;o->subType=2;o->axisMask=j->axisMask;o->buttons=(u8)j->caps.buttons;o->povs=1;
+        strncpy(o->name,j->instance.productName,sizeof o->name);
+        o->forceFeedback=0; // DirectInput effect emulation is not implemented
+    }
+}
+u8 __cdecl gsys_PollJoysticks(void){
+    if(!g_JoystickStateBuf)return 0;
+    xbox_XidPoll();
+    if(refresh_pads()){
+        gsys_GetJoystickInfo(g_InputDevices.joysticks);
+        for(unsigned i=0;i<g_JoystickCount;++i)
+            if(g_InputDevices.joysticks[i].povs)g_InputDevices.joysticks[i].axisMask|=JOYAXISF_POV;
+    }
+    for(unsigned i=0;i<4;++i){
+        GsysJoystickState *o=&g_JoystickStateBuf[i];
+        memset(o,0,sizeof *o);for(unsigned k=0;k<4;++k)o->pov[k]=-1;
+        if(i<g_JoystickCount)xbox_XidState(i,o);
+    }
+    return 1;
+}
+s32 __stdcall gsys_EnumJoystickObjectsCb(const DiObjectInstance *inst,void *ref){
+    (void)inst;(void)ref;unsupported_di();return 0;
+}
+void __fastcall gsys_EnumJoystickObjects(void *device2,GsysJoystickObjects *objects){
+    (void)device2;(void)objects;unsupported_di();
+}
+s32 __stdcall gsys_EnumJoysticksCb(u8 *inst,void *ref){
+    (void)inst;(void)ref;unsupported_di();return 0;
+}
+u8 __cdecl gsys_InitInput(void){
+    if(input_up||!xbox_XidInit())return 0;
+    gsys_InitFFEffects();gsys_InitKeyboard();gsys_InitJoysticks();gsys_InitMouse();
+    input_up=true;
+    gsys_LogPrintf("Native Xbox input initialized: %u controller(s).",g_JoystickCount);
+    return 1;
+}
+void __cdecl gsys_ShutdownInput(void){
+    if(!input_up)return;
+    gsys_FFShutdown();gsys_ShutdownMouse();gsys_ShutdownJoysticks();gsys_ShutdownKeyboard();
+    xbox_XidShutdown();input_up=false;
+}
+RE_HOOK(0x00585AC0, gsys_InitMouse);
+RE_HOOK(0x00585B70, gsys_ShutdownMouse);
+RE_HOOK(0x00585C40, gsys_AcquireMouse);
+RE_HOOK(0x00585B80, gsys_PollMouse);
+RE_HOOK(0x00585C60, gsys_GetMouseInfo);
+RE_HOOK(0x00585CF0, gsys_InitKeyboard);
+RE_HOOK(0x00585DA0, gsys_ShutdownKeyboard);
+RE_HOOK(0x00585EF0, gsys_AcquireKeyboard);
+RE_HOOK(0x00585DB0, gsys_PollKeyboard);
+RE_HOOK(0x00585F80, gsys_GetKeyboardInfo);
+RE_HOOK(0x00585970, gsys_AcquireJoystick);
+RE_HOOK(0x00585700, gsys_InitJoysticks);
+RE_HOOK(0x00585730, gsys_ShutdownJoysticks);
+RE_HOOK(0x00585770, gsys_PollJoysticks);
+RE_HOOK(0x00585990, gsys_GetJoystickInfo);
+RE_HOOK(0x00584F30, gsys_EnumJoystickObjectsCb);
+RE_HOOK(0x00585230, gsys_EnumJoystickObjects);
+RE_HOOK(0x00585320, gsys_EnumJoysticksCb);
+RE_HOOK(0x00586050, gsys_InitInput);
+RE_HOOK(0x005860C0, gsys_ShutdownInput);
+#else
 #ifdef RE_ENHANCEMENTS
 // Also S_FALSE, "already acquired": InputUnfocused can end without the devices having been lost (the mouse left the window and
 // came back, the focus stayed). Taken for a failure, the device would never be read again.
@@ -689,3 +831,5 @@ void __cdecl gsys_ShutdownInput(void)   // 005860c0
     com0(g_DirectInput, DI_RELEASE);
 }
 RE_HOOK(0x005860C0, gsys_ShutdownInput);
+
+#endif // NXDK native input / desktop DirectInput
