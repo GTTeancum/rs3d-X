@@ -10,6 +10,7 @@
 #include <string.h>
 #include "re/hook.h"
 #include "gsys/input.h"
+#include "main/game.h"
 #include "xbox/xid_input.h"
 
 typedef struct ReplayEvent {
@@ -25,6 +26,9 @@ static unsigned pulse_samples;
 static bool title_active;
 static char screen_observation[32];
 static unsigned title_state,title_screen,title_selected;
+static bool pause_valid,tally_valid;
+static unsigned pause_menu,tally_level,tally_mode,tally_phase;
+static int pause_row;
 static unsigned wheel_length,wheel_index;
 static bool wheel_stationary;
 static const uint8_t *wheel_chars;
@@ -43,14 +47,31 @@ void rs3d_TestScreenObserve(const char *name,unsigned state)
 {
     char now[32];
     snprintf(now,sizeof now,"%s:%u",name,state);
+    if(strcmp(now,"mission:5"))pause_valid=false;
+    if(strcmp(name,"tally"))tally_valid=false;
     if(strcmp(screen_observation,now)){strcpy(screen_observation,now);re_Log("TEST original screen %s",now);}
 }
-void rs3d_TestScreenEnd(void){screen_observation[0]=0;}
+void rs3d_TestPauseObserve(unsigned menu,int row)
+{
+    if(!pause_valid||menu!=pause_menu||row!=pause_row)
+        re_Log("TEST original pause menu %u row %d",menu,row);
+    pause_valid=true;pause_menu=menu;pause_row=row;
+}
+void rs3d_TestTallyObserve(unsigned level,unsigned mode,unsigned phase)
+{
+    rs3d_TestScreenObserve("tally",phase);
+    tally_valid=true;tally_level=level;tally_mode=mode;tally_phase=phase;
+}
+void rs3d_TestScreenEnd(void){screen_observation[0]=0;pause_valid=false;tally_valid=false;}
 static bool event_view(const char *view)
 {
     // The title state is only observed by the original loop; it is never set
     // by this test. The optional suffix matches the original menu screen.
     unsigned state,screen,selected;char suffix;
+    if(sscanf(view,"pause:%u:%u%c",&state,&selected,&suffix)==2)
+        return pause_valid&&!strcmp(screen_observation,"mission:5")&&pause_menu==state&&pause_row==(int)selected;
+    if(sscanf(view,"flight:%u:%u%c",&state,&selected,&suffix)==2)
+        return !strcmp(screen_observation,"mission:0")&&g_GameInfo.level==state&&g_RenderFrameCount>=selected;
     if(sscanf(view,"title:%u:%u:%u%c",&state,&screen,&selected,&suffix)==3)
         return title_active&&state==title_state&&screen==title_screen&&selected==title_selected;
     if(sscanf(view,"title:%u:%u%c",&state,&screen,&suffix)==2)
@@ -98,6 +119,33 @@ void rs3d_TestPadReplay(GsysJoystickState *pads)
         finished=true;re_Log("TEST PAD REPLAY real nonneutral input; disabled");return;
     }
     ReplayEvent *e=&events[next];
+    if(!strncmp(e->view,"tally-advance:",14)){
+        // Mode 2 can leave phase 1 automatically. Do not insist on input at
+        // a phase the original already left. Only press A at observed wait
+        // phases, separate pulses with real neutral polls, and do not count
+        // the event complete until the original actually enters phase 5.
+        unsigned level,mode;char trailing;
+        if(sscanf(e->view+14,"%u:%u%c",&level,&mode,&trailing)!=2){finished=true;return;}
+        if(!tally_valid||level!=tally_level||mode!=tally_mode)return;
+        if(tally_phase==5){
+            re_Log("TEST PAD REPLAY tally advanced level %u mode %u",level,mode);
+            ++next;armed=false;reported=false;return;
+        }
+        if(tally_phase!=1&&tally_phase!=3)return;
+        static unsigned event=UINT32_MAX,phase,attempts,last_tick;
+        static bool need_neutral;
+        if(event!=next){event=next;phase=UINT32_MAX;need_neutral=false;}
+        if(need_neutral){need_neutral=false;return;}
+        if(phase!=tally_phase){phase=tally_phase;attempts=0;}
+        unsigned now=GetTickCount();
+        if(attempts&&(unsigned)(now-last_tick)<600)return;
+        if(attempts>=4){finished=true;re_Log("TEST PAD REPLAY tally input not consumed");return;}
+        uint8_t report[20]={0,20};report[4]=255;
+        if(!xbox_XidDecode(report,sizeof report,&pads[0])){finished=true;return;}
+        ++attempts;last_tick=now;need_neutral=true;
+        re_Log("TEST PAD REPLAY tally A level %u mode %u phase %u",level,mode,phase);
+        return;
+    }
     if(!strncmp(e->view,"passcode:",9)){
         // Closed-loop, test-only controller driver. Read the real wheel
         // and length; send ordinary directional or A reports and let the

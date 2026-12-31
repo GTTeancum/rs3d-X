@@ -3206,7 +3206,15 @@ void __cdecl Tally_Run(u8 player, u32* stats, u8 level, u8 mode)
     f32 holdT = 0.0f;
     u8 song2 = 0;
     u32 phase = 0;
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+    re_Log("TEST original tally enter mode %u level %u slot %u lives %d result %u",
+           mode,level,g_GameInfo.saveSlot,(int)g_Lives[0],g_MissionResult);
+#endif
     for (;;) {
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+        extern void rs3d_TestTallyObserve(unsigned,unsigned,unsigned);
+        rs3d_TestTallyObserve(level,mode,phase);
+#endif
         f32 dt = Frontend_GetFrameDelta();
         gsys_PollInput();
         Input_PollMenu();
@@ -3322,6 +3330,11 @@ void __cdecl Tally_Run(u8 player, u32* stats, u8 level, u8 mode)
             break;
         Debug_ScreenshotKey();
     }
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+    extern void rs3d_TestScreenEnd(void);
+    rs3d_TestScreenEnd();
+    re_Log("TEST original tally exit mode %u level %u phase %u lives %d",mode,level,phase,(int)g_Lives[0]);
+#endif
     hal_BackendEndScene();
     Title_Shutdown(1);
     sndSilence();

@@ -1,0 +1,31 @@
+# Private silent replay: existing pilot in first slot, original cold title entry.
+cutscene:2 3000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+title:0:0 3000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+title:6:1 8000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+bridge:2 5000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+bridge:3 4000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+hangar:3 4000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+scroller:0 3000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+cutscene:0 3000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+mission:0 2000 250 10 0 0 0 0 0 0 0 0 0 0 0 0
+# Cancel Abort Level at its default No, then reopen and choose Yes.
+pause:0:0 500 120 2 0 0 0 0 0 0 0 0 0 0 0 0
+pause:0:1 500 120 0 255 0 0 0 0 0 0 0 0 0 0 0
+pause:3:1 500 120 0 255 0 0 0 0 0 0 0 0 0 0 0
+pause:0:1 500 120 0 255 0 0 0 0 0 0 0 0 0 0 0
+pause:3:1 500 120 1 0 0 0 0 0 0 0 0 0 0 0 0
+pause:3:0 500 120 0 255 0 0 0 0 0 0 0 0 0 0 0
+# Mission result 0 loses one life; let the original result screen complete.
+tally-advance:0:2 500 120 0 0 0 0 0 0 0 0 0 0 0 0 0
+# Retry by choosing this mission again through the original bridge and hangar.
+bridge:2 5000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+bridge:3 4000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+hangar:3 4000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+# Only open pause again once normal player control reaches actual frame 30.
+flight:0:30 400 250 10 0 0 0 0 0 0 0 0 0 0 0 0
+# Abort Game is different: the original goes straight back to the title (result 6).
+pause:0:0 500 120 2 0 0 0 0 0 0 0 0 0 0 0 0
+pause:0:1 500 120 2 0 0 0 0 0 0 0 0 0 0 0 0
+pause:0:2 500 120 0 255 0 0 0 0 0 0 0 0 0 0 0
+pause:5:1 500 120 1 0 0 0 0 0 0 0 0 0 0 0 0
+pause:5:0 500 120 0 255 0 0 0 0 0 0 0 0 0 0 0

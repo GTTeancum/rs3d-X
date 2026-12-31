@@ -820,3 +820,29 @@ R65 supplies an actual game-state log but no new image or clean-exit
 receipt. The exact binary32 fixture and successful original-title
 flight control/pause/resume justify enabling the fast clamp default;
 it can still be disabled with RS3D_FAST_CLAMP=0.
+
+
+R66 verified the original mission lifecycle in one uninterrupted native
+Xemu guest on a disposable snapshot of the persisted pilot. Twenty-five
+ordinary controller replay events entered Mos Eisley and confirmed the
+original Abort Level default No returned to the same pause-menu row.
+Selecting Yes then produced the original result 0/LOOP_EXIT, deducted
+one life (3 to 2), presented the original tally mode 2, and advanced
+through its actual wait phases 1 and 3 to phase 5. The original frontend
+returned to the bridge with the same pilot and Continue state. It then
+relaunched through the original briefing/hangar, the unskipped chapter
+crawl and mission intro, and live frame 30. Finally the original Abort
+Game confirmation produced result 6, retained two lives, cleared
+Continue, and returned to the real N64 title. The run exited normally
+through QMP. The read-only chronological verifier
+`tests/xbox/verify-mission-lifecycle.py` independently checks the full
+sequence; `tests/xbox/mission-lifecycle.pad` is the actual synthetic
+controller replay. Neither test changes game state directly. This is
+not a completed objective, earned medal or unlocked-level claim.
+
+The independent generic PCM ring pattern fixture (R64) observed a real
+4,096-byte native SDL callback with exact matching rolling checksum,
+but did not reach the 12,000-byte two-wrap requirement over the
+bounded interval. It failed honestly at stage 8 and quit normally.
+The title remains silent; investigate native continuous-buffer
+completion separately without exercising title music.

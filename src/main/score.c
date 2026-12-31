@@ -1107,6 +1107,10 @@ void __cdecl Hud_UpdateMenu(Hud* h, f32 dt)
     } else if (Hud_PauseInput(h->player, PAUSEIN_SELECT) || Hud_PauseInput(h->player, PAUSEIN_NONE)) {
         if (!h->inputLatch) {
             h->inputLatch = 1;
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+            re_Log("TEST pause choice menu %u row %d text %x action %x target %d",
+                   h->menuId,(int)h->cursor,(unsigned)(u16)cur->text,cur->flags,(int)cur->arg);
+#endif
             if (cur->flags & HUDMENU_SUBMENU) {
                 HudMenuItem* sub = Hud_MenuItems(cur->arg);
                 count = 0;
@@ -1213,6 +1217,14 @@ void __cdecl Hud_UpdateMenu(Hud* h, f32 dt)
         g_LoopFlags |= LOOP_DISPLAYS_OFF;
     if (g_LoopMode != LOOPMODE_PAUSED)
         h->menuState = PAUSEMENU_CLOSING;
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+    // After the real input was processed: the confirmation defaults to No
+    // and reopening the parent can restore its originating selectable row.
+    if (h->player == 0 && h->menuState == PAUSEMENU_OPEN && g_LoopMode == LOOPMODE_PAUSED) {
+        extern void rs3d_TestPauseObserve(unsigned menu,int row);
+        rs3d_TestPauseObserve(h->menuId,h->cursor);
+    }
+#endif
 }
 RE_HOOK(0x0047C45D, Hud_UpdateMenu);
 

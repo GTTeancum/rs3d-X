@@ -393,6 +393,10 @@ void __cdecl GameLoop_Run()
     UpdateMsg upd;
     struct { f32 f[10]; } timing;      // HalFrameTiming; sinceLastCall at +0x24
 
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+    re_Log("TEST mission run enter level %u slot %u lives %d continue %u",
+           g_GameInfo.level,g_GameInfo.saveSlot,(int)g_Lives[0],g_ContinueMode);
+#endif
     draw.zero = 0;
     upd.zero = 0;
     g_BlankFrames = 3;
@@ -647,6 +651,8 @@ void __cdecl GameLoop_Run()
         Debug_SetDetail(-1);
     }
 #if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+    re_Log("TEST mission run exit level %u slot %u lives %d result %u loop %u flags %x",
+           g_GameInfo.level,g_GameInfo.saveSlot,(int)g_Lives[0],g_MissionResult,g_LoopMode,g_LoopFlags);
     extern void rs3d_TestScreenEnd(void);
     rs3d_TestScreenEnd();
 #endif
@@ -1253,6 +1259,10 @@ void __cdecl main_GameStateLoop()
             u8 arg = g_GameOverShown ? 4 : 0;
             App_SetDisplayMode(1);
             u8 screen = (g_ContinueMode == 1) ? 1 : 2;
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+            re_Log("TEST original frontend dispatch screen %u arg %u level %u slot %u lives %d continue %u result %u",
+                   screen,arg,g_GameInfo.level,g_GameInfo.saveSlot,(int)g_Lives[0],g_ContinueMode,g_MissionResult);
+#endif
             Frontend_Run(&g_GameInfo, screen, arg);
 
             if (g_GameInfo.flags & GAMEF_ALL_CUTSCENES) {
