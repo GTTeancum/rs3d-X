@@ -1,0 +1,7 @@
+# N64: original title -> Options -> Elite Rogues -> select sole Back row. No input on the next screen.
+cutscene:2 3000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+title:0:0:0 3000 250 2 0 0 0 0 0 0 0 0 0 0 0 0
+title:0:0:1 1000 250 0 255 0 0 0 0 0 0 0 0 0 0 0
+title:0:2:0 3000 250 2 0 0 0 0 0 0 0 0 0 0 0 0
+title:0:2:1 1600 170 0 255 0 0 0 0 0 0 0 0 0 0 0
+title:15:4:0 5500 190 0 255 0 0 0 0 0 0 0 0 0 0 0

@@ -5701,7 +5701,13 @@ void __cdecl Title_Run(u8 a, u8 b)
                 TR_VB(&g_HsFadeSpeed) = 0xbf800000;
                 sndFXStart(0x6d, 0x64, 0x40);
             }
+#if defined(NXDK) && defined(RS3D_N64_FRONTEND)
+            // The console's sole row is Back, even though it is index zero.
+            // Only a genuine link to the PC erase confirmation may request it.
+            if (menu->kind[menu->selected] == 1 && menu->value[menu->selected] == 0xa) {
+#else
             if (menu->selected == 0) {
+#endif
                 if (b & 2) {
                     passLeaveFlag = 1;
                     b &= 0xfd;

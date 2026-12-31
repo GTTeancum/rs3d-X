@@ -896,3 +896,14 @@ repeated bit-by-bit Morton address construction inside actual dirty
 power-of-two texture uploads, not texture ownership or lifetime.
 RS3D_NV2A_MORTON_UPLOAD=1 remains default-off pending the matched
 whole-title run; dirty-upload frequency has not yet been measured.
+
+R69/R70 compared the N64 Elite Rogues gallery's actual sole Back row
+using the same six-event controller route on disposable disk snapshots.
+The prior console reconstruction treated row zero as the PC erase
+row and opened screen 10 (erase confirmation); the test never chose
+anything on that screen. The corrected N64 handler checks the real
+row's action/target, rather than its position, so the same ordinary
+input returned to Options (screen 2) without changing the scoreboard.
+Both guest runs exited normally via QMP. This also covers the gallery
+used after the original game-over route. The PC-shell branch is
+unchanged. The six-event reproduction is `tests/xbox/gallery-back.pad`.
