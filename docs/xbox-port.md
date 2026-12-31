@@ -18,8 +18,9 @@ interfaces needed on the target.
   opening and reached live Mos Eisley; over 1,440 mission frames and
   successful yaw/pitch steering in both directions were observed. The actual
   pause/Continue menu freezes and resumes the original player simulation.
-  Frame captures
-  are the actual 640x480 Xbox guest framebuffer, not host previews.
+  A separate original menu/bridge path entered live Barkhesh (level 1).
+  Frame captures are the actual 640x480 Xbox guest framebuffer, not
+  host previews.
 - **Rendering:** native NV2A screen-space depth, fog, blend, texture and
   clipping fixtures pass. The former terrain/ship cut-through was corrected
   on actual guest flight. Dense-scene performance is still a priority.
@@ -746,3 +747,17 @@ verified 393,120-byte arena storage saving and equivalent native pixels.
 The timed dynamic scene work varies; no uniform packed-format FPS
 improvement is claimed. Use `RS3D_NV2A_PACKED_VERTEX=0` to compare the
 previous float-attribute format.
+
+### Second original mission from the console frontend
+
+R59 used the actual original passcode wheel and PC checker to enable
+the sixteen original mission choices, returned to the N64 title,
+loaded the persisted pilot, and selected the next mission through
+the real bridge input. The original unlock mask was 0x0000ffff and
+the highlighted level changed from 0 to 1. The original briefing,
+hangar and full mission introduction then entered live Barkhesh
+(level 1) with an active player and advancing flight/camera positions
+through frame 30. The actual guest framebuffer shows the distinct
+terrain, sky and X-wing; the emulator quit through the monitor.
+This is original title selection and live second-mission execution,
+not a manually injected level or a claim that the mission was won.

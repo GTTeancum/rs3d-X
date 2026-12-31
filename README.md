@@ -6,7 +6,8 @@ This fork ports [the upstream Rogue Squadron 3D decompilation](https://github.co
 to a native 32-bit Original Xbox XBE using NXDK. The default frontend is
 the original Nintendo 64-style title, pilot, level selection, briefing and
 hangar menus. Stock-64 MiB Xemu cold boot, persisted pilot selection and
-live Mos Eisley flight in all four stick directions, original pause/Continue
+live Mos Eisley flight in all four stick directions, a live second
+mission (Barkhesh), original pause/Continue
 and the original passcode wheel have been verified.
 
 The port is not release-ready: dense-scene performance, physical input,

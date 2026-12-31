@@ -504,6 +504,11 @@ s32 __cdecl Bridge_Run(void)
 #if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
     extern void rs3d_TestScreenObserve(const char *,unsigned);
     rs3d_TestScreenObserve("bridge",g_BridgeStateA);
+    static u8 observed_level=0xff;
+    if(observed_level!=curr_level){
+        observed_level=curr_level;
+        re_Log("TEST original highlighted level %u mask %08x",curr_level,g_BridgeUnlockMask);
+    }
 #endif
     gsys_PollInput();
     Input_PollMenu();

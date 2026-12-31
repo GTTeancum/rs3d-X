@@ -17,7 +17,7 @@ typedef struct ReplayEvent {
     unsigned delay,hold,digital,a,b,x,y,black,white,lt,rt;
     int lx,ly,rx,ry;
 } ReplayEvent;
-static ReplayEvent events[16];
+static ReplayEvent events[32];
 static unsigned count,next;
 static bool loaded,armed,reported,finished;
 static DWORD entered,pulse_started;
@@ -71,7 +71,7 @@ static void load_script(void)
     char line[256];
     while(fgets(line,sizeof line,f)){
         if(line[0]=='#'||line[0]=='\r'||line[0]=='\n')continue;
-        if(count>=16){finished=true;break;}
+        if(count>=sizeof events/sizeof events[0]){finished=true;break;}
         ReplayEvent *e=&events[count];
         if(sscanf(line,"%63s %u %u %x %u %u %u %u %u %u %u %u %d %d %d %d",
           e->view,&e->delay,&e->hold,&e->digital,&e->a,&e->b,&e->x,&e->y,&e->black,&e->white,
