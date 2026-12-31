@@ -83,6 +83,16 @@ void re_Log(const char* fmt, ...) __attribute__((__format__(__printf__, 1, 2)));
 #define RE_HOOK(addr, fn)                                                                      \
     static const void* const RE_CAT(re_keep_, addr) __attribute__((used)) = (const void*)(fn); \
     __asm__(".globl re_fn_" #addr "\n.set re_fn_" #addr ", _" #fn);
+#elif defined(NXDK) && defined(__clang__) && defined(__i386__)
+// clang's i386 COFF target does not accept GCC's file-scope operand asm.
+// A used local function lets the compiler format the true decorated target
+// (including stdcall/fastcall) while exposing the exact undecorated address
+// symbol required by RE_FUNC and data-table relocations.
+#define RE_HOOK(addr, fn) \
+    static __attribute__((used, noinline)) void RE_CAT(re_alias_emit_, addr)(void) \
+    { \
+        __asm__ volatile (".globl re_fn_" #addr "\n.set re_fn_" #addr ", %c0" :: "i"(fn)); \
+    }
 #elif defined(__clang__) && !defined(__i386__)
 // clang has no top-level asm with operands: the symbol is an alias of the function, which this file defines before.
 #define RE_HOOK_STR(x) #x
