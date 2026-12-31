@@ -989,3 +989,29 @@ texture upload, GPU-retirement, and residency fields to the existing
 triangle or an assumed world-culling interval. Because the boundary
 flip presents the previous buffer, compare equivalent workload counts
 and window ordering rather than associating a tick with a screenshot.
+
+R80 entered Barkhesh using only the original title, actual passcode
+wheel and accepted code, real level selection, briefing/hangar and
+intro. The read-only mission and convoy observers saw five original
+transport actors and three supporting actors spawn. All eight
+naturally held at their original path event 1 waiting for flag 7,
+then resumed on ordinary neutral player input by frame 480. There
+was no forced flag, actor spawn or game result. The five transport
+destroy events were observed at frames 1169, 1191, 1470, 2437 and
+2566; their actual actor flags raised original counter 13 from 0
+to 5. The original non-demo mission predicate emitted LOST/event 4
+at frame 2567 and result 2, loop 6, flags 0x40, before the clean
+QMP exit. The objective verifier accepted 16 real samples and the
+original loss condition; the success verifier correctly refused.
+This is a genuine neutral-flight gameplay failure, not a blocked
+emulator, a mission win, a medal or a pilot save award. The next
+ordinary controller run will follow the original visible objective
+direction rather than replacing either gameplay or scoring.
+
+The sparse read-only observers are gated by RS3D_TEST_PROGRESS=1
+and require silent N64 mode; they preserve normal source behavior.
+The actual controller route and independent original objective,
+tally, disk and cold-reload verification tools are in
+`tests/xbox/escort`, `tests/xbox/objective-samples` and
+`tests/xbox/progress`. A disposable disk snapshot does not establish
+a separate cold pilot reload.

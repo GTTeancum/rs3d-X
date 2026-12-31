@@ -2768,10 +2768,17 @@ u8 __cdecl Tally_BuildText(u32* s, u8 a, u8 b)
     u8 newBest = 0;
     u8 oldRank = g_ProfileRank;
     u8* medals = g_LevelMedalTable;
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+    re_Log("TEST tally before level %u mode %u slot %u highest %u grade %u rank %u pilotflags %08x",
+           a,b,g_GameInfo.saveSlot,g_HighestLevel,medals[a],oldRank,g_GameInfo.cheatFlags & CTRLF_PILOT);
+#endif
     if (b != 0)
         s[0] = 0;
     if (b == 0) {
         u8 medal = Medal_Earned((s8)a, (MissionStats*)s);
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+        re_Log("TEST winning result level %u oldgrade %u earned %u",a,medals[a],medal);
+#endif
         if ((s32)medal > (s32)medals[a]) {
             medals[a] = medal;
 #if defined(NXDK) && defined(RS3D_N64_FRONTEND)
@@ -2794,6 +2801,10 @@ u8 __cdecl Tally_BuildText(u32* s, u8 a, u8 b)
     Medals_UpdateCheatUnlocks(medals);
     Save_StoreCurrent(g_GameInfo.saveSlot);
     Save_ClearDirtyFlag();
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+    re_Log("TEST tally after level %u mode %u slot %u highest %u grade %u rank %u pilotflags %08x",
+           a,b,g_GameInfo.saveSlot,g_HighestLevel,medals[a],g_ProfileRank,g_GameInfo.cheatFlags & CTRLF_PILOT);
+#endif
 
     const u16* resultText = k_TallyResultText;
     Font_SetText(8, (char*)TextRes_GetString(resultText[b]), 0xe, -320, -100);

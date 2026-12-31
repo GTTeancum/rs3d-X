@@ -8,6 +8,9 @@
 // die or survive they set a flag and/or add to counters (Actor_ApplyEventResult).
 #include "Objects/Flyers.h"
 #include "Objects/Ground.h"
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+void rs3d_TestEscortAssignment(const char *writer,int flag,int c1,int c2);
+#endif
 
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\WorldObjects.c";
@@ -469,6 +472,9 @@ void __cdecl Actor_ApplyFlags(s32 Flag, s32 State, s32 Counter, s32 delta, s32 C
         CheckCounterRange(Counter2, "(Counter2 > 0) && (Counter2 <= MAX_GAME_COUNTERS)", 0x3d9);
         g_GameCounters[Counter2] += delta2;
     }
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+    rs3d_TestEscortAssignment("actor-flags",Flag,Counter,Counter2);
+#endif
 }
 RE_HOOK(0x004C1717, Actor_ApplyFlags);
 
@@ -507,6 +513,9 @@ void __cdecl Actor_ApplyEventResult(void* actor, u8 success)
         if (param->SetFlag_to != 0 && param->SetFlag_to != 1) Assert_Fail("(param->SetFlag_to == 0) || (param->SetFlag_to == 1)", kFile, 0x42c);
         g_ScriptFlags[param->SetFlag] = (u8)param->SetFlag_to;
     }
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+    rs3d_TestEscortAssignment("actor-outcome",param->SetFlag,param->ModCount,0);
+#endif
 }
 RE_HOOK(0x004C17FD, Actor_ApplyEventResult);
 

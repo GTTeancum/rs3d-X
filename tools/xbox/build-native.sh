@@ -93,6 +93,12 @@ export RS_XID_NO_WAIT=${RS3D_XID_NO_WAIT:-0}
 export RS_SILENT=${RS3D_BOOT_SILENT:-0}
 # A private opt-in synthetic gamepad replay is separate from physical input.
 export RS_REPLAY=${RS3D_TEST_PAD_REPLAY:-0}
+# Optional original objective/tally/save witness. May be used with ordinary
+# controller input and no replay; never enable game audio in this private test.
+export RS_PROGRESS=${RS3D_TEST_PROGRESS:-0}
+if [[ "$RS_PROGRESS" == 1 && ( "$RS_SILENT" != 1 || "$RS_N64_FRONTEND" != 1 ) ]]; then
+    echo "Progress proof requires RS3D_BOOT_SILENT=1 and RS3D_N64_FRONTEND=1" >&2; exit 1
+fi
 if [[ ( "$RS_REPLAY" == 1 || "$RS_PROFILE" == 1 ) && "$RS_SILENT" != 1 ]]; then
     echo "Private replay and profiling require RS3D_BOOT_SILENT=1" >&2; exit 1
 fi
@@ -121,6 +127,7 @@ fi
         if [[ "$RS_PROFILE" == 1 || "$RS_DETAIL_PROFILE" == 1 ]]; then flags+=(-DRS3D_NV2A_PROFILE=1); fi
         if [[ "$RS_XID_NO_WAIT" == 1 ]]; then flags+=(-DRS3D_XID_NO_WAIT=1); fi
         if [[ "$RS_REPLAY" == 1 ]]; then flags+=(-DRS3D_TEST_PAD_REPLAY=1); fi
+        if [[ "$RS_PROGRESS" == 1 ]]; then flags+=(-DRS3D_TEST_PROGRESS=1); fi
         if [[ "$RS_ARENA_DMA" == 1 ]]; then flags+=(-DRS3D_NV2A_ARENA_DMA=1); fi
         nxdk-cc -c "${flags[@]}" "$f" -o "$RS_OUT/objects/$o.obj" >"$RS_OUT/logs/$o.log" 2>&1 || {
             echo "Compile failed: $f" >&2; cat "$RS_OUT/logs/$o.log" >&2; exit 1;

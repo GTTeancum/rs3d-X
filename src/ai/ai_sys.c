@@ -43,10 +43,53 @@ typedef struct LevelFuncs {
 
 RE_VAR(0x005E8738, LevelFuncs[20], g_LevelFuncs);
 
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+// Read only the flags and counters that the selected original mission's
+// win/loss checks consume. Zero means no field, not script flag zero.
+//
+// Caller phases: 0 after real level init, 1 before mission tick, 2 after,
+// 3 after world object lists, 4 after deferred calls, 5 after world triggers,
+// 6 accepted Script_WinMission, 7 accepted Script_FailMission, 8 real level end.
+// Private history suppresses duplicate samples; never changes the game.
+void rs3d_TestObjectivePhase(unsigned phase)
+{
+    static const struct { unsigned level; unsigned char flags[3], counters[5]; } specs[] = {
+        {0,  {0,0,0}, {2,3,10,0}},    // Mos Eisley
+        {1,  {6,0,0}, {13,0,0,0}},    // Barkhesh
+        {8,  {5,6,8}, {3,5,6,0}},     // Kessel 1 (+ original objective/tally signals)
+        {9,  {13,0,0},{5,0,0,0}},     // Kessel 2
+        {12, {81,97,0},{20,31,10,30,32}} // Chandrila
+    };
+    // Use a plain int array for equality; no padding or float comparisons.
+    static int prev[13];
+    static unsigned last_level,seen;
+    static bool have;
+    if(phase==0) {have=false;seen=0;}
+    if(g_InFrontend||(g_GameInfo.flags & GAMEF_DEMO)||phase>8)return;
+    const unsigned level=g_CurrentLevelId;
+    unsigned j=0;while(j<sizeof specs/sizeof *specs && specs[j].level!=level)++j;
+    if(j==sizeof specs/sizeof *specs)return;
+    if(!have||last_level!=level){seen=0;have=false;}
+    int v[13]={0};
+    for(unsigned i=0;i<3;i++)if(specs[j].flags[i])v[i]=(int)g_ScriptFlags[specs[j].flags[i]];
+    for(unsigned i=0;i<5;i++)if(specs[j].counters[i])v[3+i]=g_GameCounters[specs[j].counters[i]];
+    v[8]=(int)g_GoalsDone;v[9]=(int)g_GoalsHidden;v[10]=(int)g_LoopEvents;
+    v[11]=(int)g_LoopMode;v[12]=(int)g_Lives[0];
+    if(phase<6&&have&&(seen&(1u<<phase))&&memcmp(prev,v,sizeof v)==0)return;
+    have=true;last_level=level;seen|=1u<<phase;memcpy(prev,v,sizeof v);
+    re_Log("TEST objective sample level %u phase %u frame %u flags %d/%d/%d counters %d/%d/%d/%d/%d goals %x hidden %x events %x mode %d lives %d",
+        level,phase,g_RenderFrameCount,v[0],v[1],v[2],v[3],v[4],v[5],v[6],v[7],v[8],v[9],v[10],v[11],v[12]);
+}
+#endif
+
+
 // 0x0040ab20
 void __cdecl Level_CallInit(void)
 {
     g_LevelFuncs[g_CurrentLevelId].init();
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+    rs3d_TestObjectivePhase(0);
+#endif
 }
 RE_HOOK(0x0040AB20, Level_CallInit);
 
@@ -61,13 +104,22 @@ RE_HOOK(0x0040AB33, Level_CallStart);
 void __cdecl Level_CallEnd(void)
 {
     g_LevelFuncs[g_CurrentLevelId].end();
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+    rs3d_TestObjectivePhase(8);
+#endif
 }
 RE_HOOK(0x0040AB46, Level_CallEnd);
 
 // 0x0040ab59
 void __cdecl Level_CallUpdate(f32 dt)
 {
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+    rs3d_TestObjectivePhase(1);
+#endif
     g_LevelFuncs[g_CurrentLevelId].update(dt);
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+    rs3d_TestObjectivePhase(2);
+#endif
 }
 RE_HOOK(0x0040AB59, Level_CallUpdate);
 
@@ -517,6 +569,12 @@ void __cdecl Script_FailMission(void)
 {
     if (g_LoopMode == LOOPMODE_PLAY) {
         g_LoopEvents = g_LoopEvents | LOOPEV_LOST;
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+        rs3d_TestObjectivePhase(7);
+        re_Log("TEST objective LOST level %u loop %u events %x goals %x hidden %x demo %u session %08x",
+               g_CurrentLevelId,g_LoopMode,g_LoopEvents,g_GoalsDone,g_GoalsHidden,
+               (g_GameInfo.flags & GAMEF_DEMO) != 0,g_GameInfo.progressFlags);
+#endif
         Speech_FadeOutCurrent();
     }
 }
@@ -527,6 +585,12 @@ void __cdecl Script_WinMission(void)
 {
     if (g_LoopMode == LOOPMODE_PLAY) {
         g_LoopEvents = g_LoopEvents | LOOPEV_WON;
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+        rs3d_TestObjectivePhase(6);
+        re_Log("TEST objective WON level %u loop %u events %x goals %x hidden %x demo %u session %08x",
+               g_CurrentLevelId,g_LoopMode,g_LoopEvents,g_GoalsDone,g_GoalsHidden,
+               (g_GameInfo.flags & GAMEF_DEMO) != 0,g_GameInfo.progressFlags);
+#endif
         Speech_FadeOutCurrent();
     }
 }

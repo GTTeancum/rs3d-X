@@ -37,13 +37,21 @@ u8 __cdecl Cheat_IsSavable(u8 cheat);   // cheats.c
 #if defined(NXDK) && defined(RS3D_N64_FRONTEND)
 #include "xbox/n64_save.h"
 static bool native_save_ready;
+#if defined(RS3D_TEST_PROGRESS) && defined(RS3D_BOOT_SILENT)
+static u32 test_successful_commits;
+#endif
 void __cdecl Save_Commit(void)
 {
     if(native_save_ready) {
         if(!xbox_N64SaveWrite((const u8*)RE_ADDR(0x006477F0)))
             re_Log("Xbox console save write failed; previous file preserved");
 #ifdef RS3D_BOOT_SILENT
-        else re_Log("Xbox console save committed mask %x current %u",g_SaveSlotUsedMask,g_CurrentSaveSlot);
+        else {
+            re_Log("Xbox console save committed mask %x current %u",g_SaveSlotUsedMask,g_CurrentSaveSlot);
+#ifdef RS3D_TEST_PROGRESS
+            ++test_successful_commits;
+#endif
+        }
 #endif
     }
 }
@@ -349,7 +357,26 @@ void __cdecl Save_PutSlot(ProfileProgress* p, u8 slot_id)
         hal_MemCopy(&g_SaveSlots[slot_id], p, sizeof(ProfileProgress));
     g_SaveSlotUsedMask |= (u8)(1u << (slot_id & 0x1f));
     g_CurrentSaveSlot = slot_id;
+#if defined(NXDK) && defined(RS3D_N64_FRONTEND) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_BOOT_SILENT)
+    const u32 before = test_successful_commits;
+#endif
     Save_Commit();
+#if defined(NXDK) && defined(RS3D_N64_FRONTEND) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_BOOT_SILENT)
+    // Only a successful original write authorizes this extra read. The
+    // decoded disk block is private scratch, never copied into live state.
+    static u8 disk[XBOX_N64_SAVE_BYTES];
+    if (test_successful_commits == before) {
+        re_Log("TEST pilot store slot %u not committed",slot_id);
+    } else if (xbox_N64SaveLoad(disk) != XBOX_N64_LOADED ||
+               memcmp(disk,(const u8*)RE_ADDR(0x006477F0),sizeof disk) != 0) {
+        re_Log("TEST pilot store slot %u disk mismatch",slot_id);
+    } else {
+        const ProfileProgress *current=&g_SaveSlots[slot_id];
+        re_Log("TEST pilot disk equal %u slot %u mask %x current %u highest %u rank %u medals %02x%02x%02x%02x%02x pilotflags %08x",
+               (unsigned)sizeof disk,slot_id,g_SaveSlotUsedMask,g_CurrentSaveSlot,current->missionsCompleted,current->rank,
+               current->medals[0],current->medals[1],current->medals[2],current->medals[3],current->medals[4],current->progressFlags);
+    }
+#endif
 #if !defined(NXDK) || !defined(RS3D_N64_FRONTEND)
     Game_SetSetting(SETCAT_ROSTER, ROSTERCMD_PROGRESS, 0, 0, (u32)Clami_ValueOfPointer(p));
     Game_SetSetting(SETCAT_SAVE, 0, 0, 0, 0);
@@ -445,6 +472,11 @@ void __cdecl Save_LoadSlot(u8 slot)
         g_CurrentSaveSlot = slot;
         Save_Commit();
     }
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+    re_Log("TEST pilot loaded slot %u highest %u rank %u medals %02x%02x%02x%02x%02x pilotflags %08x lives %d",
+           slot,g_HighestLevel,g_ProfileRank,p->medals[0],p->medals[1],p->medals[2],p->medals[3],p->medals[4],
+           g_GameInfo.cheatFlags & CTRLF_PILOT,(int)g_Lives[0]);
+#endif
 }
 RE_HOOK(0x0043AEB8, Save_LoadSlot);
 

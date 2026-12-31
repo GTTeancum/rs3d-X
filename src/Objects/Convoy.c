@@ -4,6 +4,30 @@
 #include "main/viewport.h"
 #include "main/frame_step.h"
 
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+// Observe the genuine original convoy only in an active, non-demo Barkhesh run.
+// No file, path-record, scene or asset reads. The path union is observed only
+// in its live path mode. Position is a copy of the ordinary live game object.
+static u32 rs3d_EscortFloat(f32 n)
+{
+    u32 result; memcpy(&result,&n,sizeof result); return result;
+}
+static void rs3d_TestConvoyState(const GameObj *obj,const CONVOY_OBJECT_VARS *cv,const char *stage)
+{
+    if(g_InFrontend || g_CurrentLevelId!=1 || (g_GameInfo.flags&GAMEF_DEMO) || cv->ai==NULL) return;
+    const AiRec *ai=cv->ai;
+    const AiPath *p=ai->moveMode==AIMOVE_PATH ? &ai->move.path : NULL;
+    re_Log("TEST escort convoy %s frame %u id %u kind %u state %u move %u pos %08x/%08x/%08x param %08x event %d wait %d/%d/%d/%d ticks %d",
+           stage,g_RenderFrameCount,(unsigned)obj->id,(unsigned)cv->kind,(unsigned)cv->state,(unsigned)ai->moveMode,
+           rs3d_EscortFloat(cv->body.frame.pos.x),rs3d_EscortFloat(cv->body.frame.pos.y),rs3d_EscortFloat(cv->body.frame.pos.z),
+           p ? rs3d_EscortFloat(p->param) : 0,p ? p->EventIdx : -1,
+           p ? p->waitFlag : 0,p && p->waitFlag ? p->waitFlagValue : 0,p ? p->waitCounter : 0,p && p->waitCounter ? p->waitCount : 0,(int)cv->farTicks);
+}
+#define RS3D_ESCORT_STATE(s) rs3d_TestConvoyState(obj,convoy,s)
+#else
+#define RS3D_ESCORT_STATE(s) ((void)0)
+#endif
+
 // 0x0049ACAE: signed XZ angle
 f32 __cdecl Convoy_SignedAngleXZ(HalVec3* a, HalVec3* b)
 {
@@ -512,10 +536,12 @@ s32 __cdecl Convoy_Handler(GameObj* obj, s16 msg, void* data)
             convoy->shadow->maxAlpha = si->maxAlpha;
         }
         Sfx_AttachCraftGlows(&block->glows, convoy->inst);
+        RS3D_ESCORT_STATE("created");
         break;
     }
     case MSG_DESTROY: {
         ConvoyAi* block = convoy->ai->vars;
+        RS3D_ESCORT_STATE("destroy");
         CraftActor* a;
         Convoy_StopLoopSfx_A(convoy);
         Convoy_StopLoopSfx_B(convoy);
@@ -600,6 +626,7 @@ s32 __cdecl Convoy_Handler(GameObj* obj, s16 msg, void* data)
             }
             Explosion_Spawn(&convoy->body.frame.pos, convoy->radius * 5.0f);
             Convoy_PlaySfx_21_22(convoy);
+            RS3D_ESCORT_STATE("died");
             Obj_Delete(obj->id);
             return 1;
         }
@@ -610,10 +637,16 @@ s32 __cdecl Convoy_Handler(GameObj* obj, s16 msg, void* data)
         } else {
             convoy->farTicks = (u8)convoy->farTicks + g_FrameTicks;
             if (convoy->farTicks > 0x14) {
+                RS3D_ESCORT_STATE("out-of-range");
                 Obj_Delete(obj->id);
                 return 1;
             }
         }
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+        // Sparse steady-state records only; death/range/ownership are distinct.
+        if (convoy->ai->ownsObject) RS3D_ESCORT_STATE("ai-retire");
+        else if (g_RenderFrameCount%120==0) RS3D_ESCORT_STATE("sample");
+#endif
         Ai_DeleteIfOwned(convoy->ai);
         if (block->glows.type != 0xff)
             Sfx_AnimateGlows(&block->glows, convoy->inst, *(f32*)data);

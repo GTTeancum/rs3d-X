@@ -13,6 +13,18 @@
 #include "Objects/objects.h"   // Actor_Find, g_GameCounters
 
 #define g_AiProbeLists    RE_ARRAY(0x005E8050, u8)    // {list, sphere test} pairs, 0xff ends: 0,1 1,1 5,1 6,0 7,1 8,0 9,1
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+// Log only assignments the real game just made. These are writer *families*;
+// the original level determines which, if any, supplies its outcome. Neither
+// actor data nor an input/AI/movement/result field is changed by this observer.
+void rs3d_TestEscortAssignment(const char *writer,int flag,int c1,int c2)
+{
+    if (g_InFrontend || g_CurrentLevelId!=1 || (g_GameInfo.flags & GAMEF_DEMO)) return;
+    if (flag!=6 && c1!=13 && c2!=13) return;
+    re_Log("TEST escort writer %s frame %u flag6write %u counter13writes %u flag6 %u counter13 %d",
+           writer,g_RenderFrameCount,flag==6,(c1==13)+(c2==13),g_ScriptFlags[6],g_GameCounters[13]);
+}
+#endif
 #define k_mvPi            RE_GLOBAL(0x005BF31C, f32)  // 3.1415927
 #define k_mvTiny          RE_GLOBAL(0x005BF330, f32)  // 1e-4 degrees
 #define k_mvEps           RE_GLOBAL(0x005BF368, f32)  // 1e-5
@@ -429,6 +441,9 @@ static u8 Mv_PathEnd(AiRec* ai, AiPath* sp)
             Assert_Fail("l3dsp->EndReached_SetFlag_to == 0 || l3dsp->EndReached_SetFlag_to == 1", k_mvFile, 0x37a);
         g_ScriptFlags[l3dsp->EndReached_SetFlag] = (u8)l3dsp->EndReached_SetFlag_to;
     }
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+    rs3d_TestEscortAssignment("path-end",l3dsp->EndReached_SetFlag,l3dsp->EndReached_ModCount,0);
+#endif
     if (AiMove_PickBranch(ai, sp) == 0) {
         ai->ownsObject = 1;
         return 0;
@@ -930,6 +945,9 @@ u8 __cdecl AiMove_PathEvents(AiRec* ai, void* node)
         g_ScriptFlags[ev->flag] = (u8)ev->flagTo;
     if (ev->counter != 0)
         g_GameCounters[ev->counter] = g_GameCounters[ev->counter] + ev->delta;
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+    rs3d_TestEscortAssignment("path-event",ev->flag,ev->counter,0);
+#endif
     switch (ev->head.BaseType) {
     case PATHEV_NOTE:
         m.kind = NOTE_USER;

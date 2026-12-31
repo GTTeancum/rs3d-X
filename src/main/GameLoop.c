@@ -289,6 +289,9 @@ RE_FUNC(0x0040AB59, void, __cdecl,    Level_CallUpdate, (f32 dt));
 RE_FUNC(0x0046D80A, s32,  __cdecl,    msg_SendToList, (u16 list, s16 msg, void* data));
 RE_FUNC(0x004D92A3, void, __cdecl,    Water_Update, (f32 dt));
 RE_FUNC(0x00469C51, s32,  __cdecl,    GameEvents_Update, (f32 dt));
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+void rs3d_TestObjectivePhase(unsigned phase);
+#endif
 RE_FUNC(0x0048B717, void, __cdecl,    Speech_Update, (f32 dt));
 RE_FUNC(0x0048BE89, void, __cdecl,    Subtitles_Update, (f32 dt));
 RE_FUNC(0x00489A15, void, __cdecl,    SongMgr_Update, (f32 dt));
@@ -476,7 +479,13 @@ void __cdecl GameLoop_Run()
             for (int i = 0; i < 14; i++)
                 msg_SendToList(g_ObjListIds[kUpdateLists[i]], MSG_UPDATE, &upd);
             Water_Update(dt);
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+    rs3d_TestObjectivePhase(3);
+#endif
             GameEvents_Update(dt);
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+    rs3d_TestObjectivePhase(4);
+#endif
         } else {
             Water_Update(0.0f);
         }
@@ -503,6 +512,9 @@ void __cdecl GameLoop_Run()
         if (!editor_Editing())
 #endif
         L3d_UpdateTriggers();
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+    rs3d_TestObjectivePhase(5);
+#endif
         g_FrameCount++;
 
         hal_IsRenderReady();

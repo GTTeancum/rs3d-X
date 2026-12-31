@@ -72,6 +72,12 @@ u8 __cdecl Medal_CheckRequirements(MedalRequirement* r, MissionStats* s)
         met &= 0xf7;
     if (s->other < r->minOther)
         met &= 0xef;
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS)
+    // Inspect the values already computed. Calling Medal_GetRequirement a
+    // second time would overwrite the original's shared temporary record.
+    re_Log("TEST medal comparison time %u/%u score %u/%u pct %u/%u lives %u/%u other %u/%u mask %02x",
+           s->time,r->maxTime,s->score,r->minScore,pct,r->minPercent,s->lives,r->minLives,s->other,r->minOther,met);
+#endif
     return met;
 }
 RE_HOOK(0x0043E29F, Medal_CheckRequirements);
