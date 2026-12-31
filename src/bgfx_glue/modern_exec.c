@@ -845,6 +845,11 @@ static void ClipPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
     if (all)
         return;
     for (int p = 0; any && p < 6; p++) {
+#if defined(NXDK) && defined(RS3D_NV2A_SKIP_EMPTY_PLANES)
+        // An absent bit means this pass would only copy the same vertices.
+        // Keep the union conservative when a later Cut changes classification.
+        if (!(any & planes[p])) continue;
+#endif
         Vert* out = in == buf[0] ? buf[1] : buf[0];
         u32 m = 0;
         for (u32 i = 0; i < n; i++) {
@@ -852,10 +857,18 @@ static void ClipPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
             const u8 aOut = a->code & planes[p], bOut = b->code & planes[p];
             if (!aOut)
                 out[m++] = *a;
+#if defined(NXDK) && defined(RS3D_NV2A_SKIP_EMPTY_PLANES)
+            if (aOut != bOut) {
+                Cut(&out[m], aOut ? b : a, aOut ? a : b, planes[p], gouraud);
+                any |= out[m].code;
+                ++m;
+            }
+#else
             if (aOut && !bOut)
                 Cut(&out[m++], b, a, planes[p], gouraud);
             else if (bOut && !aOut)
                 Cut(&out[m++], a, b, planes[p], gouraud);
+#endif
         }
         in = out;
         n = m;
@@ -944,6 +957,11 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
     for (u32 i = 0; i < count; i++) {
         const Vert* c = &s_verts[idx[i] & (MAX_VERTS - 1)];
         all &= (c->code & OUT_NEAR) && g.depthScale > 0.0f && c->w > g.depthNear ? Sides(c) : c->code;
+#if defined(NXDK) && defined(RS3D_NV2A_COMMON_PLANE_STOP)
+        // This intersection alone is all this loop computes; zero is absorbing.
+        // Keep the earlier ordered scene observers and later fan/texture work.
+        if (!all) break;
+#endif
     }
     if (all)
         return;

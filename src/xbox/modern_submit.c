@@ -29,11 +29,18 @@ bool xbox_ModernSubmitDraws(const ModernVert *v,uint32_t count,
     // before any upload or GPU work. Runs from Reserve are contiguous.
     uint32_t first=0;
     for(uint32_t i=0;i<drawCount;++i){
-        const ModernDraw *d=&draws[i];XboxNvState state;
+        const ModernDraw *d=&draws[i];
+#if !defined(RS3D_NV2A_LEAN_PREFLIGHT)
+        XboxNvState state;
+#endif
         if(d->first!=first||!d->count||d->count%3||
             first>count||d->count>count-first||
+#if defined(RS3D_NV2A_LEAN_PREFLIGHT)
+            !xbox_ModernStatePreflight(d,resolve!=NULL))
+#else
             !xbox_ModernState(d,&state)||
             ((state.color!=XBOX_NV_VERTEX||state.alpha!=XBOX_NV_VERTEX)&&!resolve))
+#endif
             return false;
         first+=d->count;
     }

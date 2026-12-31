@@ -3,13 +3,15 @@
 #include <bgfx/c99/bgfx.h>
 #include <string.h>
 
-bool xbox_ModernState(const ModernDraw *d, XboxNvState *out)
+// The all-runs preflight only validates; actual submission always rechecks
+// the current draw and materializes full GPU state. Both use one decoder.
+static inline __attribute__((always_inline)) bool decodeState(const ModernDraw *d, XboxNvState *out, bool validate_only)
 {
     const uint64_t known = BGFX_STATE_WRITE_MASK | BGFX_STATE_DEPTH_TEST_MASK |
         BGFX_STATE_BLEND_MASK | BGFX_STATE_CULL_MASK;
     const uint32_t sampler_known = BGFX_SAMPLER_U_MASK | BGFX_SAMPLER_V_MASK |
         BGFX_SAMPLER_POINT;
-    if (!d || !out || (d->state & ~known) || (d->sampler & ~sampler_known) ||
+    if (!d || (!validate_only && !out) || (d->state & ~known) || (d->sampler & ~sampler_known) ||
         d->colorSource > XBOX_NV_MODULATE || d->alphaSource > XBOX_NV_MODULATE ||
         d->dropAlpha0 > 1 || d->fog > 1 || d->shadowed || d->shiny ||
         !d->scissor[2] || !d->scissor[3] ||
@@ -72,8 +74,23 @@ bool xbox_ModernState(const ModernDraw *d, XboxNvState *out)
         s.fog_argb = 0xff000000u | ((d->fogColor & 255u) << 16) |
                      (d->fogColor & 0xff00u) | ((d->fogColor >> 16) & 255u);
     }
-    memcpy(s.scissor, d->scissor, sizeof s.scissor);
-    *out = s;
+    if (!validate_only) {
+        memcpy(s.scissor, d->scissor, sizeof s.scissor);
+        *out = s;
+    }
     return true;
 }
+
+bool xbox_ModernState(const ModernDraw *d, XboxNvState *out)
+{
+    return decodeState(d, out, false);
+}
+
+#if defined(RS3D_NV2A_LEAN_PREFLIGHT)
+bool xbox_ModernStatePreflight(const ModernDraw *d, bool resolver_available)
+{
+    return decodeState(d, NULL, true) && (resolver_available ||
+        (d->colorSource == XBOX_NV_VERTEX && d->alphaSource == XBOX_NV_VERTEX));
+}
+#endif
 #endif

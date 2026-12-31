@@ -71,11 +71,13 @@ for p in sorted((root/'src').rglob('*.c')):
 PY
 export RS_ROOT="$root" RS_OUT="$out" RS_THIRD="$out/third_party"
 export RS_GOG=1
+export RS_LEAN_PREFLIGHT=${RS3D_NV2A_LEAN_PREFLIGHT:-0}
 export RS_ARENA_DMA=${RS3D_NV2A_ARENA_DMA:-1}
 # Xbox defaults to the existing console frontend, without changing PC gameplay tuning.
 export RS_N64_FRONTEND=${RS3D_N64_FRONTEND:-1}
 # Comparison builds can retain the original serialized vertex upload.
 export RS_SERIAL_RENDER=${RS3D_NV2A_SERIAL:-0}
+export RS_COMMON_PLANE_STOP=${RS3D_NV2A_COMMON_PLANE_STOP:-0}
 # Renderer comparison and timing; the validated state cache is default.
 export RS_STATE_CACHE=${RS3D_NV2A_STATE_CACHE:-1}
 export RS_PACKET_BATCH=${RS3D_NV2A_PACKET_BATCH:-1}
@@ -87,6 +89,7 @@ export RS_MORTON_UPLOAD=${RS3D_NV2A_MORTON_UPLOAD:-1}
 export RS_COMPACT_QUEUE=${RS3D_NV2A_COMPACT_QUEUE:-1}
 export RS_FAST_CLAMP=${RS3D_FAST_CLAMP:-1}
 export RS_PACKED_VERTEX=${RS3D_NV2A_PACKED_VERTEX:-1}
+export RS_SKIP_EMPTY_PLANES=${RS3D_NV2A_SKIP_EMPTY_PLANES:-0}
 export RS_PROFILE=${RS3D_NV2A_PROFILE:-0}
 export RS_XID_NO_WAIT=${RS3D_XID_NO_WAIT:-0}
 export RS_PALETTE_STORAGE=${RS3D_NV2A_PALETTE_STORAGE:-0}
@@ -117,6 +120,7 @@ fi
         if [[ "$RS_SILENT" == 1 ]]; then flags+=(-DRS3D_BOOT_SILENT=1); fi
         if [[ "$RS_N64_FRONTEND" == 1 ]]; then flags+=(-DRS3D_N64_FRONTEND=1); fi
         if [[ "$RS_SERIAL_RENDER" == 1 ]]; then flags+=(-DRS3D_NV2A_SERIAL=1); fi
+        if [[ "$RS_COMMON_PLANE_STOP" == 1 ]]; then flags+=(-DRS3D_NV2A_COMMON_PLANE_STOP=1); fi
         if [[ "$RS_STATE_CACHE" == 1 ]]; then flags+=(-DRS3D_NV2A_STATE_CACHE=1); fi
         if [[ "$RS_PACKET_BATCH" == 1 ]]; then flags+=(-DRS3D_NV2A_PACKET_BATCH=1); fi
         if [[ "$RS_SHELL_SCRATCH" == 1 ]]; then flags+=(-DRS3D_NV2A_SHARED_SHELL_SCRATCH=1); fi
@@ -127,9 +131,11 @@ fi
         if [[ "$RS_COMPACT_QUEUE" == 1 ]]; then flags+=(-DRS3D_NV2A_COMPACT_QUEUE=1); fi
         if [[ "$RS_FAST_CLAMP" == 1 ]]; then flags+=(-DRS3D_FAST_CLAMP=1); fi
         if [[ "$RS_PACKED_VERTEX" == 1 ]]; then flags+=(-DRS3D_NV2A_PACKED_VERTEX=1); fi
+        if [[ "$RS_SKIP_EMPTY_PLANES" == 1 ]]; then flags+=(-DRS3D_NV2A_SKIP_EMPTY_PLANES=1); fi
         if [[ "$RS_PROFILE" == 1 || "$RS_DETAIL_PROFILE" == 1 ]]; then flags+=(-DRS3D_NV2A_PROFILE=1); fi
         if [[ "$RS_XID_NO_WAIT" == 1 ]]; then flags+=(-DRS3D_XID_NO_WAIT=1); fi
         if [[ "$RS_PALETTE_STORAGE" == 1 ]]; then flags+=(-DRS3D_NV2A_PALETTE_STORAGE=1); fi
+        if [[ "$RS_LEAN_PREFLIGHT" == 1 ]]; then flags+=(-DRS3D_NV2A_LEAN_PREFLIGHT=1); fi
         if [[ "$RS_REPLAY" == 1 ]]; then flags+=(-DRS3D_TEST_PAD_REPLAY=1); fi
         if [[ "$RS_PROGRESS" == 1 ]]; then flags+=(-DRS3D_TEST_PROGRESS=1); fi
         if [[ "$RS_ARENA_DMA" == 1 ]]; then flags+=(-DRS3D_NV2A_ARENA_DMA=1); fi

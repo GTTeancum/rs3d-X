@@ -10,6 +10,9 @@
 enum { N=8196, STORED_VERTS=36000, D=40, E=256 };
 static ModernVert vert[N];
 static ModernDraw draw[D];
+#if defined(RS3D_PREFLIGHT_FIXTURE)
+static unsigned change_later,observed_change[2];
+#endif
 static D3DTLVERTEX expected[STORED_VERTS];
 typedef struct {uint32_t kind,n,pos,tex,w,gen;XboxNvState state;} Event;
 static Event trace[E];static unsigned used,point,readat,readv,phase,failed,where,killResolve,killDraw,ng,nd,parity;
@@ -28,6 +31,9 @@ static bool state_eq(const XboxNvState*a,const XboxNvState*b){
       a->fog_argb==b->fog_argb&&!memcmp(a->scissor,b->scissor,sizeof a->scissor);
 }
 static void record(Event e,const D3DTLVERTEX*v){
+#if defined(RS3D_PREFLIGHT_FIXTURE)
+ if(change_later==2&&e.kind!=1&&e.state.scissor[0]==61&&e.state.scissor[2]==400)++observed_change[phase];
+#endif
  if(!phase){
    if(used>=E||point+e.n>STORED_VERTS){VERIFY(false);return;}e.pos=point;trace[used++]=e;
    if(e.n){memcpy(expected+point,v,(size_t)e.n*sizeof *v);point+=e.n;}
@@ -38,6 +44,9 @@ static void record(Event e,const D3DTLVERTEX*v){
  }
 }
 static const XboxNvTexture *resolve(uint16_t id,void*ctx){
+#if defined(RS3D_PREFLIGHT_FIXTURE)
+ if(change_later&&!ng){if(change_later==1)draw[2].dropAlpha0=19;else {draw[2].scissor[0]=61;draw[2].scissor[2]=400;}}
+#endif
  VERIFY(ctx==pool);unsigned i=id&1u;pool[i]=(XboxNvTexture){.memory=pool+i,.width=16u+id,.height=32,.pitch=128,.swizzled=false};
  texgen[i]=++ng;Event e={.kind=1,.tex=id,.w=pool[i].width,.gen=ng};record(e,NULL);return ng==killResolve?NULL:pool+i;
 }
@@ -72,13 +81,22 @@ static void setup(unsigned dc,unsigned n,unsigned variant){
  }
 }
 static void compare_case(unsigned dc,unsigned n,bool want){
+#if defined(RS3D_PREFLIGHT_FIXTURE)
+ ModernDraw original2=draw[2];
+#endif
  XboxModernSubmitStats a,b;memset(&a,0x5a,sizeof a);memset(&b,0x5a,sizeof b);
  phase=0;point=used=ng=nd=0;bool x=rs3d_submit_ref(vert,n,draw,dc,resolve,pool,&a);
  unsigned nr=ng,dr=nd;if(!dr)++emptyRuns;if(!want)++negative;
  for(unsigned i=0;i<used;i++)if(trace[i].n){if(trace[i].n>largest)largest=trace[i].n;if(trace[i].n>=4074)++tailPackets;}
+#if defined(RS3D_PREFLIGHT_FIXTURE)
+ draw[2]=original2;
+#endif
  phase=1;readat=readv=ng=nd=0;bool y=rs3d_submit_direct(vert,n,draw,dc,resolve,pool,&b);
  VERIFY(x==want&&x==y&&readat==used&&readv==point&&ng==nr&&nd==dr&&!memcmp(&a,&b,sizeof a));
  if(!want){XboxModernSubmitStats z;memset(&z,0x5a,sizeof z);VERIFY(!memcmp(&a,&z,sizeof a));}
+#if defined(RS3D_PREFLIGHT_FIXTURE)
+ draw[2]=original2;
+#endif
  totalpackets+=dr;resolutions+=nr;parity+=point;++casecount;
 }
 static int suite(void){
@@ -92,7 +110,14 @@ static int suite(void){
  setup(1,N,3);killDraw=2;compare_case(1,N,false);killDraw=0;
  setup(12,7740,3);killResolve=3;compare_case(12,7740,false);killResolve=0;
  setup(2,399,1);for(unsigned j=0;j<399;j++)vert[j].tl.sx=4;compare_case(2,399,true);
+#if defined(RS3D_PREFLIGHT_FIXTURE)
+ // Both paths use the already-validated direct staging. Isolate the new first pass.
+ setup(6,96,0);change_later=1;compare_case(6,96,false);change_later=2;compare_case(6,96,true);change_later=0;
+ VERIFY(observed_change[0]>0&&observed_change[0]==observed_change[1]);
+ VERIFY(largest==4095&&tailPackets>3&&refcopy==fastcopy&&fastcopy>0&&refcalls==fastcalls&&fastcalls>0);
+#else
  VERIFY(largest==4095&&tailPackets>3&&refcopy>fastcopy&&fastcopy>0&&refcalls>fastcalls&&fastcalls>0);
+#endif
  rs3d_submit_receipt[1]=failed?2:1;rs3d_submit_receipt[2]=where;rs3d_submit_receipt[3]=casecount;rs3d_submit_receipt[4]=totalpackets;
  rs3d_submit_receipt[5]=parity;rs3d_submit_receipt[6]=refcopy;rs3d_submit_receipt[7]=fastcopy;rs3d_submit_receipt[8]=refcalls;rs3d_submit_receipt[9]=fastcalls;
  rs3d_submit_receipt[10]=negative;rs3d_submit_receipt[11]=resolutions;rs3d_submit_receipt[12]=tailPackets;rs3d_submit_receipt[13]=emptyRuns;rs3d_submit_receipt[14]=largest;

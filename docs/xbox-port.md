@@ -1039,3 +1039,31 @@ descriptor size is 32 bytes plus 0/48/768 palette bytes rather than
 800 bytes fixed. These remain separate default-off options pending
 a full original title regression; no title-resident allocation count
 or speed benefit has yet been measured.
+
+R83 independently passed all 4,096 real native baseline/candidate
+visibility fixture cases, with exact ordered state and projected
+triangle/clip output bytes, and exited normally through QMP.
+The two options change neither world cell traversal nor level
+visibility distances: the first stops the pure common-plane mask
+intersection when it is already zero; the second skips only a
+fixed-depth clipping pass absent from a conservative mask union
+and ORs in every newly created cut vertex's classification.
+The companion 16,000-case four-way host suite matched 6,033,044
+canonical bytes and 71,166 projected vertices. Its actual plane
+passes fell 43,682→19,712, edges 149,271→66,617, while all 32,522
+intersections remained exactly identical. The 2,597 previously
+absent bits introduced by cuts are why a static union is not used.
+These are fixture work counts, not measured game performance.
+
+R84 independently passed the actual native lean preflight variant:
+61 full ordered submission cases, 852 packets, 206,475 exact
+TL vertices, 581 resolver requests, late mutation refusal and
+valid-scissor replacement, and normal QMP exit. Direct-to-batch
+is enabled in both comparison arms. The first validation-only pass
+uses the same original state decoder without materializing unused
+output; the second still decodes the current live draw and
+observes late mutations. The independent host state oracle covered
+786,433 records, 1,572,866 preflight/resolver decisions, exact
+ordinary output and sanitizers. These three options remain
+separate and off by default until original-title tests, not an
+assumption of fewer game triangles or an FPS improvement.
