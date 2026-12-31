@@ -10,12 +10,15 @@ interfaces needed on the target.
 - **Frontend:** the original N64-style console frontend is the default.
   Native Xemu cold boots reach its title, pilot selection/letter wheel,
   level selection, original briefing and hangar, chapter and mission intro.
+  Its passcode wheel also accepts the original PC level-unlock code.
 - **Persistence:** a real pilot was committed to the native Xbox data
   partition; an independent cold launch loaded it through the original
   three-slot console interface.
 - **Flight:** an uninterrupted stock-64 MiB Xemu run completed the original
   opening and reached live Mos Eisley; over 1,440 mission frames and
-  successful steering in both directions were observed. Frame captures
+  successful yaw/pitch steering in both directions were observed. The actual
+  pause/Continue menu freezes and resumes the original player simulation.
+  Frame captures
   are the actual 640x480 Xbox guest framebuffer, not host previews.
 - **Rendering:** native NV2A screen-space depth, fog, blend, texture and
   clipping fixtures pass. The former terrain/ship cut-through was corrected
@@ -732,3 +735,14 @@ stock-memory depth/arena and broad native GPU fixtures passed the
 same color, alpha, mask, depth, texture and fog pixel receipts with
 the compact format. The original-title comparison is still underway;
 the packed format remains opt-in until that result.
+
+R54's actual title also reached the original N64 pilot, bridge, hangar
+and live mission with the compact attributes. Start froze the player and
+camera, A on Continue resumed the original simulation; a +499 steering
+input was then accepted for ten samples before the monitor quit.
+The complete rendered craft, terrain and HUD were observed in the actual
+guest framebuffer. The compact format is now enabled by default for its
+verified 393,120-byte arena storage saving and equivalent native pixels.
+The timed dynamic scene work varies; no uniform packed-format FPS
+improvement is claimed. Use `RS3D_NV2A_PACKED_VERTEX=0` to compare the
+previous float-attribute format.
