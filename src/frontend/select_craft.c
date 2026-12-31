@@ -1580,7 +1580,12 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
     Font_SetText(0, TextRes_GetString(0x38), 0, -0x140, -0xa3);
     g_HangarLabelFade = FontFade_Create(0, TextRes_GetString(HANGAR_ENTRY_KIND[g_HangarPlayerEntry] + 0x18), 0x10, 1, -0x140, 0x75);
     Font_SetLayerColour(2, 0, g_LabelColour);
+#ifdef NXDK
+    extern char *xbox_MenuDescriptionHint(bool,u8);
+    Font_SetText(2, xbox_MenuDescriptionHint(true,g_GameInfo.language), 0, -0x140, -0x82);
+#else
     Font_SetText(2, TextRes_GetString(0x35), 0, -0x140, -0x82);
+#endif
     Hangar_CreateLabel(index, HANGAR_ENTRY_KIND[g_HangarPlayerEntry]);
 }
 RE_HOOK(0x004413D5, Hangar_Init);

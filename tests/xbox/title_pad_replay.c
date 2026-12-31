@@ -47,7 +47,7 @@ static bool event_view(const char *view)
         return title_active&&state==title_state&&screen==title_screen;
     if(sscanf(view,"title:%u%c",&state,&suffix)==1)
         return title_active&&state==title_state;
-    if(!strncmp(view,"bridge:",7)||!strncmp(view,"hangar:",7))
+    if(!strncmp(view,"bridge:",7)||!strncmp(view,"hangar:",7)||!strncmp(view,"mission:",8))
         return strcmp(screen_observation,view)==0;
     return _stricmp(g_viewName,view)==0&&g_fettFrameCounter>=2;
 }

@@ -56,6 +56,31 @@ static u32 PadKeys(const GsysJoystickState* joy)
 }
 #endif
 
+#ifdef NXDK
+// The two original PC prompts name keyboard Space/Esc or joystick button
+// 4. Native Xbox Y is button 4 in the recovered menu map (C-right), and
+// B is cancel. Preserve the title's language and use its existing font.
+char *xbox_MenuDescriptionHint(bool craft,u8 language)
+{
+    static char level[5][80]={
+        "PRESS Y FOR LEVEL DESCRIPTION OR B TO CANCEL",
+        "Y: LEVELBESCHREIBUNG  B: ABBRECHEN",
+        "Y : DESCRIPTION DU NIVEAU  B : ANNULER",
+        "Y: DESCRIZIONE DEL LIVELLO  B: ANNULLA",
+        "Y: DESCRIPCI\xD3N DEL NIVEL  B: CANCELAR"
+    };
+    static char ship[5][80]={
+        "PRESS Y FOR CRAFT DESCRIPTION OR B TO CANCEL",
+        "Y: SCHIFFSBESCHREIBUNG  B: ABBRECHEN",
+        "Y : DESCRIPTION DE L'APPAREIL  B : ANNULER",
+        "Y: DESCRIZIONE DELLA NAVE  B: ANNULLA",
+        "Y: DESCRIPCI\xD3N DE LA NAVE  B: CANCELAR"
+    };
+    if(language>=5)language=0;
+    return craft?ship[language]:level[language];
+}
+#endif
+
 // 0043e5a7: current menu key mask from all devices (the player argument is ignored).
 // The mouse acts as a d-pad: a movement over 30 counts steps once, then repeats after 500 ms.
 u32 __cdecl Input_ReadDevices(u8 /*player*/)

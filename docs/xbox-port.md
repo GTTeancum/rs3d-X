@@ -408,3 +408,28 @@ The next regression exercises the original briefing and hangar
 states and an isolated persistent Xbox test disk to establish a
 save reload. No active mission or physical controller interaction
 is claimed yet.
+
+### First uninterrupted original mission in Xemu
+
+A fresh stock-memory Xbox guest run (R17) used only the original
+console state machines and private synthetic input through the
+production XID decoder, starting from the actual cold boot. It
+committed pilot AAA to the first console save slot on an isolated
+persistent FATX data disk, advanced through the briefing bridge and
+X-wing hangar, completed the authored chapter crawl and mission intro,
+and entered Ambush at Mos Eisley with the original HUD, terrain,
+other craft and camera. Six distinct actual guest framebuffer
+snapshots during the live mission confirmed continued scene updates;
+the emulator was then shut down via QMP. These are actual 640x480
+guest frames, not host previews. The initial mission flow is proven,
+but physical controls, speed, visual parity (including ship/terrain
+occlusion), sound, and completion of a mission remain unverified.
+
+The two native Xbox bridge/hangar instruction lines now identify Y
+(description) and B (cancel) in the existing five languages, following
+the original menu's C-right / cancel mapping. A subsequent private
+flight-input diagnostic observes original active player state and
+records the actual game loop's frame number, input, orientation and
+position; it does not alter the game's simulation. The pending
+flight and save-reload tests are separate from the completed R17
+cold-to-mission evidence.

@@ -740,7 +740,12 @@ void __cdecl Bridge_Init(u8 curLevel, u32 firstMask, u32 lastMask)
     g_BridgeTitleFade = FontFade_Create(0, TextRes_GetString(curr_level), 0x10, 0, -320, 0x75);
     g_BridgeStatus = FontFade_Create(0, TextRes_GetString(0x39), 0x10, 2, -320, -163);
     Font_SetLayerColour(0, 2, g_BridgeTextColour);
+#ifdef NXDK
+    extern char *xbox_MenuDescriptionHint(bool,u8);
+    Font_SetText(2, xbox_MenuDescriptionHint(false,g_GameInfo.language), 0, -320, 0x97);
+#else
     Font_SetText(2, TextRes_GetString(0x37), 0, -320, 0x97);
+#endif
     Font_SetLayerColour(6, 0, (u8*)g_CraftIconTint);
     g_BridgeGlowText = FontGlow_Create(6, 0x3c, 0, -212, -95, 0x96, 1.35f);
     char name[0x24];

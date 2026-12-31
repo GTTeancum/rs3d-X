@@ -421,6 +421,14 @@ void __cdecl GameLoop_Run()
         g_ShadowFadeStep = (s32)shadowFade;
         shadowFade -= (f32)g_ShadowFadeStep;
 #endif
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+        extern void rs3d_TestScreenObserve(const char *,unsigned);
+        // Observe actual normal player control, never intervene in the
+        // original state machine or force its camera/player state.
+        rs3d_TestScreenObserve("mission",
+            g_Players[0].active && (g_Players[0].craftVars.statusFlags & CRAFTST_PLAYER)
+                && !(g_GameInfo.flags & GAMEF_DEMO) ? g_LoopMode : 255);
+#endif
         gsys_PollInput();
         Ctrl_Update(dt);
 
@@ -603,6 +611,19 @@ void __cdecl GameLoop_Run()
         g_RenderFrameCount++;
         hal_TerminateFrameDL();
         hal_EndFrame();
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+        {
+            static s16 prev_x,prev_y;
+            const GsysJoystickState *j=&g_JoystickStates[g_SelectedJoystick];
+            const CraftVars *p=&g_Players[0].craftVars;
+            if(g_RenderFrameCount<=3 || g_RenderFrameCount%120==0 || prev_x!=j->x || prev_y!=j->y){
+                re_Log("TEST real mission frame %u level %u mode %u stick %d %d yaw %.3f pitch %.3f roll %.3f pos %.3f %.3f %.3f",
+                    g_RenderFrameCount,g_GameInfo.level,g_LoopMode,j->x,j->y,(double)p->yaw,(double)p->pitch,(double)p->roll,
+                    (double)p->orient.t.x,(double)p->orient.t.y,(double)p->orient.t.z);
+                prev_x=j->x;prev_y=j->y;
+            }
+        }
+#endif
 #ifdef RE_EDITOR
         if (editor_Enabled())
             editor_Frame(dt);
@@ -611,6 +632,10 @@ void __cdecl GameLoop_Run()
         Particle_AdaptDetailLevel(dt);
         Debug_SetDetail(-1);
     }
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+    extern void rs3d_TestScreenEnd(void);
+    rs3d_TestScreenEnd();
+#endif
 #ifdef __ANDROID__
     touch_inMission = 0;
 #endif
