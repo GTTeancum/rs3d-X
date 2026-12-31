@@ -50,12 +50,26 @@ bool xbox_ModernSubmitDraws(const ModernVert *v,uint32_t count,
         uint32_t n=0;
         for(uint32_t j=0;j<d->count;j+=3){
             D3DTLVERTEX tri[XBOX_MODERN_CLIPPED_MAX];uint32_t m;
-            if(!xbox_ModernClipTriangle(d,v+d->first+j,tri,&m))return false;
+            // Clip directly into the still-uncommitted end of this run when
+            // even the largest six-plane result fits. Near capacity we cannot
+            // decide whether the original would flush until clipping returns.
+#if defined(RS3D_SUBMIT_DIRECT_STAGE)
+            D3DTLVERTEX *dst = BATCH_VERTS-n>=XBOX_MODERN_CLIPPED_MAX ? batch+n : tri;
+#else
+            D3DTLVERTEX *dst = tri;
+#endif
+            if(!xbox_ModernClipTriangle(d,v+d->first+j,dst,&m))return false;
             ++result.inputTriangles;
             if(!m){++result.clippedAway;continue;}
             if(m%3||m>XBOX_MODERN_CLIPPED_MAX)return false;
             if(n>BATCH_VERTS-m&&!flush(&n,&state,tex,&result))return false;
-            memcpy(batch+n,tri,m*sizeof *tri);n+=m;result.outputTriangles+=m/3;
+            // If the tail was too short, keep the original exact flush
+            // boundary (including zero-output triangles) and then copy.
+#if defined(RS3D_SUBMIT_DIRECT_STAGE)
+            if(dst==tri)
+#endif
+                memcpy(batch+n,tri,m*sizeof *tri);
+            n+=m;result.outputTriangles+=m/3;
         }
         if(!flush(&n,&state,tex,&result))return false;
     }

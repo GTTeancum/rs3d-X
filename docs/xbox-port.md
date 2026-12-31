@@ -846,3 +846,15 @@ but did not reach the 12,000-byte two-wrap requirement over the
 bounded interval. It failed honestly at stage 8 and quit normally.
 The title remains silent; investigate native continuous-buffer
 completion separately without exercising title music.
+
+R67 independently ran the opt-in direct-to-batch staging variant in
+the native Xbox guest using synthetic geometry. Both original and
+candidate executed the actual clipping, state and submission code.
+The ordered trace matched all 59 cases, 844 packets, 206,349 complete
+32-byte TL vertices, 576 resolver calls, six matching rejection cases
+and the 4,095-vertex maximum packet. Copies into staging dropped from
+6,673,728 bytes across 69,369 calls to 7,968 bytes across 81 calls;
+these are instrumented fixture counters, not measured gameplay FPS.
+The exact guest receipt passed and QMP quit normally. The candidate
+remains default-off (RS3D_SUBMIT_DIRECT_STAGE=1) until a whole-title
+flight regression confirms it in context.
