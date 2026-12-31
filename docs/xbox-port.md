@@ -620,3 +620,33 @@ complete sentinel-initialized buffers and arbitrary alpha bytes.
 Guest fixture timing was 1,825 ms (reference) versus 1,760 ms
 (candidate). This is exact component parity, not a measured game
 frame-rate increase.
+
+### Reproducible private owner-data build
+
+A fresh R43 build compiled 333 standalone C source units and its pinned
+dependency objects from scratch, linked the owner-derived XBE and
+verified the ordinary entry point with no replay symbol or replay
+script. The actual Xemu framebuffer reached the N64-style START /
+OPTIONS menu with the original opening intact. This private regression
+uses the original SoundCard=FALSE option; title sound remains unverified.
+
+For the tested GOG 1.2 installation, use a dedicated NXDK checkout,
+LLVM 20.1.8, Python 3 with `pefile`, and the recursive source
+dependencies. The optional private silent build and owner-data staging
+can then be reproduced without extracting or downloading media:
+
+```sh
+RS3D_BOOT_SILENT=1 bash tools/xbox/build-native.sh \
+    /path/to/your/Rogue-Squadron.EXE /path/to/new-private-build
+bash tools/xbox/stage-owner-disc.sh \
+    /path/to/new-private-build/bin/default.xbe /path/to/your/installed-game \
+    /path/to/new-private-disc
+```
+
+The stage script checks the eight required opaque GOG files and their
+sizes, refuses an existing output directory, compares all staged files
+byte-for-byte and creates a private XISO with the pinned extract-xiso.
+The verified stage contained the same nine files and 69,031,223 bytes
+as the previously tested R43 disc (including the private XBE).
+Missing-file and existing-output refusal tests also passed. The XISO
+is for the owner only; never add it or any original game data to Git.
