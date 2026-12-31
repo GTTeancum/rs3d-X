@@ -306,3 +306,24 @@ initialization, including startup script and authored font resources.
 It entered the original game state loop. It later stopped on a native
 assertion; this is not yet a verified title menu or mission. The private
 boot remains sound-disabled, and game resources are not included here.
+
+### Original opening sequence on stock Xemu
+
+A real guest stack trace of the following stop identified the pinned
+NXDK PDCLib's unimplemented `lrintf` (the implementation asserts
+unconditionally). The renderer invokes it for vertex color conversion.
+The Xbox renderer now uses native i386 `FISTP` leaf routines for
+`lrintf` and `lrint`, honoring the current x87 rounding mode and
+returning the Win32 signed 32-bit long without changing the game-side
+render path. The x87 fixture has explicit independent expected results
+for all four rounding modes and range cases.
+
+With this change, an ordinary owner XBE boot continued into the
+original game state loop and the original title/opening sequence. Two
+genuine 640x480 guest framebuffer captures from the same cold boot
+showed the authored title logo and the opening 3D flight scene.
+They came from the actual native presented buffer, and were not
+manually entered test routines. Later polling found the original
+frontend title resource load and active Fett_Begin; an interactive
+menu, controller-driven flight and sustained performance are not yet
+verified. Sound remains disabled through the title's original config.

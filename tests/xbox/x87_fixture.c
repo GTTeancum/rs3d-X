@@ -12,7 +12,9 @@ double __cdecl re_sqrt(double);
 double __cdecl re_fmod(double, double);
 double __cdecl re_fabs(double);
 double __cdecl re_ceil(double);
-volatile uint32_t xbox_x87_receipt[5];
+long __cdecl xbox_lrint(double);
+long __cdecl xbox_lrintf(float);
+volatile uint32_t xbox_x87_receipt[6];
 
 static void fail(const char *what)
 {
@@ -86,6 +88,32 @@ int main(void)
     if (memcmp(actual, expected, sizeof actual))
         fail("extended ST(0) return");
     xbox_x87_receipt[2] = 1;
+    // Explicit current x87 rounding modes: ties-to-even, down, up,
+    // toward zero. Test the single and double entry points independently.
+    static const double values[] = {-2.5,-1.5,-0.5,-0.25,0.25,0.5,1.5,2.5};
+    static const long expectedRound[4][8] = {
+        {-2,-2,0,0,0,0,2,2},
+        {-3,-2,-1,-1,0,0,1,2},
+        {-2,-1,0,0,1,1,2,3},
+        {-2,-1,0,0,0,0,1,2}
+    };
+    for (unsigned mode=0; mode<4; ++mode) {
+        uint16_t cw=(uint16_t)(0x27f | (mode<<10));
+        writecw(cw);
+        for (unsigned i=0;i<8;++i) {
+            if (xbox_lrint(values[i])!=expectedRound[mode][i] ||
+                xbox_lrintf((float)values[i])!=expectedRound[mode][i] ||
+                readcw()!=cw)
+                fail("native lrint rounding/control word");
+            xbox_x87_receipt[5]+=2;
+        }
+    }
+    writecw(0x27f);
+    if (xbox_lrint(2147483648.0)!=INT32_MIN ||
+        xbox_lrintf(-2147483648.0f)!=INT32_MIN)
+        fail("native lrint integer range");
+    xbox_x87_receipt[5]+=2;
+    __asm__ volatile("fnclex");
     xbox_x87_receipt[3] = readcw();
     writecw(saved);
     xbox_x87_receipt[4] = 0x50415353;

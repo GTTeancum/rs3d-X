@@ -144,3 +144,22 @@ _re_ceil:
         fldcw (%esp)
         addl $4,%esp
         ret
+
+// C99 lrint: round according to current x87 control word; return 32-bit
+// Win32 long. FISTP naturally returns integer indefinite on invalid input
+// with masked exceptions and leaves the FPU stack balanced.
+        .globl _xbox_lrint
+_xbox_lrint:
+        fldl 4(%esp)
+        subl $4,%esp
+        fistpl (%esp)
+        popl %eax
+        ret
+
+        .globl _xbox_lrintf
+_xbox_lrintf:
+        flds 4(%esp)
+        subl $4,%esp
+        fistpl (%esp)
+        popl %eax
+        ret

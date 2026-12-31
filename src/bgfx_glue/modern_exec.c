@@ -24,6 +24,14 @@
 #include "dx_glue/menu_scale.h"
 #include "world/world_map.h"
 #include "vr/vr.h"
+#ifdef NXDK
+// The pinned NXDK libc's lrint/lrintf are unimplemented asserts.
+// Use the native i386 current-rounding-mode conversion for renderer colors.
+long __cdecl xbox_lrint(double x);
+long __cdecl xbox_lrintf(float x);
+#define lrint xbox_lrint
+#define lrintf xbox_lrintf
+#endif
 
 RE_VAR(0x0072B564, f32 *, g_hmapBufB);
 RE_VAR(0x0072B56C, f32 *, g_hmapBufC);
