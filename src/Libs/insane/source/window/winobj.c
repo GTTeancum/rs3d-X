@@ -79,6 +79,9 @@ s32 __cdecl Win_Create(GuiWindow **out, GuiWindow *parent, s32 x, s32 y, s32 w, 
     s32 err;
     GuiWindow *win;
 
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Win_Create %d x %d flags %x bitmap %p parent %p root %p",w,h,flags,bitmap,parent,g_guiRoot);
+#endif
     if ((void *)out == (void *)&g_guiRoot) // creating the desktop
         g_svcVideo->SetPalette(GUI_PALETTE);
     if (parent == 0)
@@ -87,6 +90,9 @@ s32 __cdecl Win_Create(GuiWindow **out, GuiWindow *parent, s32 x, s32 y, s32 w, 
     err = (win != 0) - 1;
     if (err != 0)
         return err;
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Win_Create allocated %p",win);
+#endif
     Mem_Set(win, 0, userSize + sizeof(GuiWindow));
     win->request.x = x;
     win->request.y = y;
@@ -109,6 +115,9 @@ s32 __cdecl Win_Create(GuiWindow **out, GuiWindow *parent, s32 x, s32 y, s32 w, 
             else
                 LecList_Insert(&win->node, (LecNode *)&parent->children, 0);
         }
+#ifdef RS3D_BOOT_SILENT
+        re_Log("Win_Create linked child %p",win);
+#endif
         LecList_Init(&win->children);
         win->classData = win + 1;
         win->parent = parent;
@@ -122,6 +131,9 @@ s32 __cdecl Win_Create(GuiWindow **out, GuiWindow *parent, s32 x, s32 y, s32 w, 
         win->bitmap = bitmap;
         *out = win;
         Win_Relayout(win, 0);
+#ifdef RS3D_BOOT_SILENT
+        re_Log("Win_Create layout done");
+#endif
         return 0;
     }
     g_guiHost->Error("Cannot allocate Window Object");
@@ -413,8 +425,14 @@ s32 __cdecl Win_ActivatePrevious(GuiWindow *win)
     g_guiFocus = nw;
     if (old != 0)
         Win_Invalidate(old, 0, 0);
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Win_ActivatePrevious focus %p old %p",g_guiFocus,old);
+#endif
     if (g_guiFocus != 0)
         Win_Invalidate(g_guiFocus, 0, 0);
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Win_ActivatePrevious invalidated");
+#endif
     if (old != 0 && g_guiFocus != 0) {
         InsaneRect u;
         Rect_Union(&u, &g_guiFocus->screenRect, &old->screenRect);

@@ -282,3 +282,27 @@ Use `none` in place of the owner EXE for a link-only diagnostic. A separate
 `RS3D_BOOT_SILENT=1` private test configuration uses the original title's
 sound-disabled setting and preserves the real exit/assertion log. It is
 not a production launch mode.
+
+### Frontend startup and native thread stack
+
+The next uninterrupted owner boot created and saved the actual high-score
+file on the writable Xbox data volume. The English GOG edition may omit
+the optional language table; initialize its empty-table fields on that
+failure path so the original inline default strings remain valid.
+
+Native logs confirmed that the four original embedded GUI font pages
+decode and enumerate their authored glyphs (256, 256, 256 and 127).
+The initial 8 KiB GSYS worker stack was insufficient: the original
+Win32 CreateThread argument is an initial commit size, while the
+supported PE reserves 1 MiB and the NXDK implementation passes the
+requested size directly to the fixed Xbox kernel stack. In particular
+the first Win_Update call uses a 10,000-byte automatic rectangle array.
+The native adapter now preserves the original 1 MiB reserve while
+retaining the original requested size in the GSYS record.
+
+A fresh stock-memory owner XBE launch with this change completed the
+previously failing menu-bar construction and the entire original Fett
+initialization, including startup script and authored font resources.
+It entered the original game state loop. It later stopped on a native
+assertion; this is not yet a verified title menu or mission. The private
+boot remains sound-disabled, and game resources are not included here.

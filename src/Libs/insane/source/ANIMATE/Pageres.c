@@ -4,6 +4,7 @@
 #include "Libs/insane/source/ANIMATE/video.h"
 
 #include <string.h>
+#include <stdlib.h>
 
 RE_FUNC(0x005506D0, void, __cdecl, Mem_Copy, (void *dst, const void *src, s32 n));
 RE_FUNC(0x00550B80, void, __cdecl, Rle_Decode, (u8 *dst, const u8 *src, s32 n));
@@ -110,8 +111,15 @@ RE_HOOK(0x0050AC3F, PageRes_Shutdown);
 static s32 CountCells(InsaneBitmap *bm)
 {
     s32 n = 0;
-    while (PageRes_FindCell(bm, n, 0) == 0)
+    while (PageRes_FindCell(bm, n, 0) == 0) {
         n++;
+#ifdef RS3D_BOOT_SILENT
+        if(n>bm->width*bm->height){
+            re_Log("PRes cell scan failed to terminate: x=%u y=%u",g_pageScanX,g_pageScanY);
+            abort();
+        }
+#endif
+    }
     return n;
 }
 
@@ -176,13 +184,22 @@ s32 __cdecl PageRes_LoadFromMemory(PageRes **out, const PageResFile *file)
     u32 width = (u32)file->widthBE[0] << 8 | file->widthBE[1];
     u32 height = (u32)file->heightBE[0] << 8 | file->heightBE[1];
     u32 dataSize = BE32(file->dataSizeBE);
+#ifdef RS3D_BOOT_SILENT
+    re_Log("PRes page %u x %u, %u decoded bytes",width,height,dataSize);
+#endif
 
     InsaneBitmap *bm;
     s32 err = g_pageResBitmapApi->Create(&bm, width, height, 0);
     if (err != 0)
         return err;
     Rle_Decode(bm->bits, (const u8 *)(file + 1), dataSize);
+#ifdef RS3D_BOOT_SILENT
+    re_Log("PRes decoded; count cells");
+#endif
     s32 cells = CountCells(bm);
+#ifdef RS3D_BOOT_SILENT
+    re_Log("PRes cells: %d",cells);
+#endif
     PageRes *page = (PageRes *)g_pageResMemory->Alloc(cells * sizeof(PageCell) + sizeof(PageRes), kSrc, 0xe0);
     err = (page != 0) - 1;
     if (err == 0) {

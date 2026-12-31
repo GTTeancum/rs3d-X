@@ -13,7 +13,7 @@
 unsigned char re_image[0x007e0274 - 0x005bf000] __asm__("re_image");
 extern GsysThread *g_ThreadList;
 extern CRITICAL_SECTION g_ThreadCS;
-volatile uint32_t xbox_thread_receipt[6];
+volatile uint32_t xbox_thread_receipt[7];
 static volatile LONG entered, stopped;
 
 RE_FUNC(0x005845B0, u8, __stdcall, init_memory, (u32));
@@ -69,6 +69,19 @@ RE_HOOK(0x00588CE0, fixture_unexpected_queue_put);
 static DWORD WINAPI fixture_waiter(void *arg)
 {
     GsysThread *self = arg;
+    // Match the original Win_Update automatic scratch size. A volatile
+    // array ensures this really occupies the native worker's stack.
+    volatile uint32_t rectangles[625][4];
+    uint32_t checksum = 0;
+    for (unsigned i = 0; i < 625; ++i)
+        for (unsigned j = 0; j < 4; ++j)
+            rectangles[i][j] = 4*i+j;
+    for (unsigned i = 0; i < 625; ++i)
+        for (unsigned j = 0; j < 4; ++j)
+            checksum += rectangles[i][j];
+    if (checksum != 3123750u)
+        fail("native worker stack scratch");
+    xbox_thread_receipt[6] = checksum;
     InterlockedIncrement(&entered);
     if (wait_msg(self->id) != NULL || !xbox_ThreadStopRequested(self))
         fail("wake must be a real stop, not a fabricated message");

@@ -211,7 +211,13 @@ s32 __cdecl Text_OpenFont(TextFont **font, const char *name, s32 index)
     *font = (TextFont *)g_textMemory->Alloc(sizeof(TextFont), kTextSrc, 0x150);
     if (*font == 0)
         return -1;
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Open font %d %s",index,name);
+#endif
     s32 err = g_textRenderer->Open(&(*font)->anim, name);
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Open font %d returned %d",index,err);
+#endif
     if (err != 0) {
         g_textHost->Error("Cannot open font %s.", name);
         if (*font != 0)

@@ -332,9 +332,18 @@ s32 __cdecl FettGui_BuildMenuBar(InsaneBitmap *screen, s32 editorFlags)
     ((void(__cdecl *)(void *, s32, void *, ...))g_fettTextSvc[0])(&g_menuFonts, 4, (void *)RE_ADDR(0x0061A648),
                                                                                 (void *)RE_ADDR(0x0061EE50), (void *)RE_ADDR(0x006240A0),
                                                                                 (void *)RE_ADDR(0x00629B60));
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Menu bar font set returned");
+#endif
     ((void(__cdecl *)(void *))g_guiSlots[2])(g_menuFonts);
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Menu bar font set installed");
+#endif
     r = ((WinCreateFn)g_guiSlots[0x44 / 4])(&g_menuBackdrop, 1, 0, 0, 0, width, height, (void *)RE_CODE(0x004EB2D4), 0, 0x40021, 0,
                                             screen, (const char *)RE_ADDR(0x006B064C));
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Menu backdrop returned %d",r);
+#endif
     if (r == 0) {
         r = ((WinCreateFn)g_guiSlots[0x44 / 4])(&g_menuBar, 1, g_menuBackdrop, width, 0, width, 0x12, (void *)RE_CODE(0x004EB2D4), 0,
                                                 0x10000, 0, 0, (const char *)RE_ADDR(0x006B0650));
@@ -352,7 +361,13 @@ s32 __cdecl FettGui_BuildMenuBar(InsaneBitmap *screen, s32 editorFlags)
                  g_menuConfigTexts, 0x13, (void *)RE_ADDR(0x0061A5F8));
         }
     }
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Menu bar show");
+#endif
     Win_Show(0);
+#ifdef RS3D_BOOT_SILENT
+    re_Log("Menu bar show returned");
+#endif
     return r;
 }
 RE_HOOK(0x005081D0, FettGui_BuildMenuBar);

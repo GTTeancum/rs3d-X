@@ -280,10 +280,16 @@ s32 __cdecl Win_CreateDialog(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x
     wf |= (flags & 0x1000) ? GWF_X_FROM_RIGHT : 0;
     wf |= (flags & 0x2000) ? GWF_Y_FROM_BOTTOM : 0;
     wf |= (flags & 0x40000) ? GWF_BACK : 0;
+#ifdef RS3D_BOOT_SILENT
+    re_Log("CreateDialog %d %d x %d flags %x bitmap %p parent %p",kind,w,h,flags,bitmap,parent);
+#endif
     GuiWindow *win;
     s32 ret = Win_Create(&win, parent, x, y, w, h, GUI_PROC_DIALOG, 0, wf, bitmap, sizeof(GuiDialogCtl));
     if (ret != 0)
         return ret;
+#ifdef RS3D_BOOT_SILENT
+    re_Log("CreateDialog Win_Create returned %p",win);
+#endif
     GuiDialogCtl *ctl = win->classData;
     if (out != 0)
         *out = win;
@@ -306,12 +312,21 @@ s32 __cdecl Win_CreateDialog(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x
         }
         ctl->titleBarH = v + 5;
     }
+#ifdef RS3D_BOOT_SILENT
+    re_Log("CreateDialog metrics done: %d",ctl->titleBarH);
+#endif
     ctl->borderBottom = 4;
     ctl->borderLeft = 4;
     ctl->borderRight = 4;
     Win_SetMargins(win, ctl->titleBarH + 2, ctl->borderBottom + 2, ctl->borderLeft + 2, ctl->borderRight + 2);
+#ifdef RS3D_BOOT_SILENT
+    re_Log("CreateDialog margins done");
+#endif
     if ((flags & 1) != 0)
         Win_ActivatePrevious(win);
+#ifdef RS3D_BOOT_SILENT
+    re_Log("CreateDialog activate done");
+#endif
     if ((flags & 0x80000) != 0)
         Win_CreateButton(&ctl->closeButton, GCK_PUSH_BUTTON, win, -6, 5, ctl->titleBarH - 9, ctl->titleBarH - 9,
                          GUI_NOTIFY_DIALOG_CLOSE, (intptr_t)win, 0x1010, colors, (const char *)RE_ADDR(0x006D00FC), 0);

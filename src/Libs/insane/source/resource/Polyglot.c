@@ -110,8 +110,15 @@ s32 __cdecl Polyglot_Load(PolyglotTable **table, const char *fileName)
 #ifdef RS3D_BOOT_SILENT
     re_Log("Polyglot open returned: %s",f?"yes":"no");
 #endif
-    if (!f)
+    if (!f) {
+#ifdef NXDK
+        // English owner release contains no language.tab by design. Preserve
+        // the original allocated table and existing inline-default behavior,
+        // rather than dereferencing debug heap fill bytes after open failed.
+        t->data=NULL;t->lines=NULL;t->count=0;
+#endif
         return 1;
+    }
     u32 magic;
     g_polyFile->Read(f, &magic, 4);
     g_polyFile->Seek(f, 0, 2);

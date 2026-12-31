@@ -133,7 +133,18 @@ u32 __stdcall gsys_CreateThread(u16 msgSlots, u32 stackSize, u8 priority, void* 
                 last->next = t;
             }
 #ifdef NXDK
-            t->hThread = CreateThread(NULL, t->stackSize, xbox_GsysThreadStart, t,
+            // The original Win32 call specifies INITIAL commitment, not the
+            // reservation. The supported PE reserves 0x100000 bytes per
+            // thread; NXDK passes the requested size directly to an Xbox
+            // fixed kernel stack. In particular Win_Update alone places
+            // 625 16-byte rectangles on its stack, larger than the game's
+            // nominal 0x2000-byte initial commitment. Preserve the original
+            // reserve rather than silently shrinking the usable stack.
+            SIZE_T xboxStackSize = t->stackSize < 0x100000u ? 0x100000u : t->stackSize;
+#ifdef RS3D_BOOT_SILENT
+            re_Log("GSYS native fixed stack: %u (original commitment %u)",(unsigned)xboxStackSize,t->stackSize);
+#endif
+            t->hThread = CreateThread(NULL, xboxStackSize, xbox_GsysThreadStart, t,
                                       CREATE_SUSPENDED, ((LPDWORD)(&t->threadId)));
             id = t->id;
             int prio = gsys_MapPriority(t->priority);
