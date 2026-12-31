@@ -787,6 +787,10 @@ __attribute__((noipa)) void __cdecl Hangar_Draw(u8 index)
             goto enter5;
         if (g_HangarPicked == 0 && (HD_KEYS & MENUKEYS_SELECT)) {
             if (!(g_HangarCraftMask & (1u << g_HangarCraftLabel[HD_SEL]))) {
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY) && defined(RS3D_TEST_PROGRESS)
+                if (index==LEVEL_CORELLIA) re_Log("TEST hangar select rejected level %u state %u slot %u label %u mask %08x",
+                    (unsigned)index,(unsigned)HD_STATE,(unsigned)HD_SEL,(unsigned)g_HangarCraftLabel[HD_SEL],g_HangarCraftMask);
+#endif
                 sndFXStart(0x19, 0x5f, 0x40);
             } else if (HD_STATE != 3) {
                 sndFXStart(0x18, 0x5f, 0x40);
@@ -981,6 +985,10 @@ __attribute__((noipa)) void __cdecl Hangar_Draw(u8 index)
     }
     // ---- shared tails of the states above ----
 enter5:   // 00443be2 .. leave the craft pick: fly the camera to the craft, switch the music, drop the other engines
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY) && defined(RS3D_TEST_PROGRESS)
+    if (index==LEVEL_CORELLIA) re_Log("TEST hangar select accepted level %u state %u slot %u label %u kind %u mask %08x",
+        (unsigned)index,(unsigned)HD_STATE,(unsigned)HD_SEL,(unsigned)g_HangarCraftLabel[HD_SEL],(unsigned)HANGAR_ENTRY_KIND[HD_PLAYER],g_HangarCraftMask);
+#endif
     Hangar_SetCamera((u32*)g_HangarCamPos, (u32*)g_HangarCamTarget);
     HD_BITS(&g_HangarFlyT) = 0;
     Model_SetDrawFlags(HD_ENT(g_HangarXwingEntry)->Inst, NULL, 0x10000000, 0x20000000);
@@ -1157,6 +1165,19 @@ u32 __cdecl Hangar_Run(u8 index)
 #if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
     extern void rs3d_TestScreenObserve(const char *,unsigned);
     rs3d_TestScreenObserve("hangar",HD_STATE);
+#if defined(RS3D_TEST_PROGRESS)
+    // Read the settled original selection. The script never uses this row to choose an input.
+    {
+        static u8 lastSlot=255;
+        if (HD_STATE != 3 || index != LEVEL_CORELLIA) lastSlot=255;
+        else if (lastSlot!=HD_SEL && HD_SEL<8 && HD_PLAYER<9) {
+            lastSlot=HD_SEL;
+            re_Log("TEST hangar settled level %u slot %u shown %u label %u kind %u mask %08x",
+                (unsigned)index,(unsigned)HD_SEL,(unsigned)g_HangarShownIndex,(unsigned)g_HangarCraftLabel[HD_SEL],
+                (unsigned)HANGAR_ENTRY_KIND[HD_PLAYER],g_HangarCraftMask);
+        }
+    }
+#endif
 #endif
     gsys_PollInput();
     Input_PollMenu();

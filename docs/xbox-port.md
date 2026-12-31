@@ -1249,3 +1249,21 @@ dither causality). This is real device-state and synthetic-pixel
 evidence, not a claim of ordinary title demand or visual parity.
 The option remains off by default. Reproducible fixture source:
 `tests/xbox/original-dither/`.
+
+R93 ordinary N64 frontend Corellia route passed on stock 64 MiB
+Xemu, with a fresh original passcode entry, rank-0 pilot and three
+normal bridge RIGHT presses. The original hangar default mask 0x10
+showed snowspeeder ID 4 in slot 5; the next available displayed craft
+was Y-wing ID 1 in slot 3, whose original state-3 A handler explicitly
+rejected the selection. LEFT returned to slot 5, A accepted, and
+real `Frontend_SelectCraft` returned the snowspeeder. The original
+handler/model bound live player object 47 with secondary type 6.
+A normal +LX report decoded to 499 and drove five consecutive
+original Speeder_Control updates (frames 45–49, turn +0.487305),
+changing actual yaw/roll; release returned turn to zero and the
+ship/camera continued through frame 90. Original mission update
+also revealed a goal (hidden mask 0xf→0xe, completed 0).
+The terminal event and normal QMP quit passed the independent
+route verifier. Secondary type configuration is not cable deployment;
+no physical-pad input, victory, medal or save advance is claimed.
+Reproducible replay and verifier: `tests/xbox/campaign-craft/`.

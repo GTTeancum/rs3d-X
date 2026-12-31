@@ -56,6 +56,7 @@ void rs3d_TestObjectivePhase(unsigned phase)
     static const struct { unsigned level; unsigned char flags[3], counters[5]; } specs[] = {
         {0,  {0,0,0}, {2,3,10,0}},    // Mos Eisley
         {1,  {6,7,0}, {13,0,0,0}},    // Barkhesh: finish and convoy start
+        {3,  {4,18,21}, {22,27,28,0}}, // Corellia: fail flags, win counter, end-score counters
         {8,  {5,6,8}, {3,5,6,0}},     // Kessel 1 (+ original objective/tally signals)
         {9,  {13,0,0},{5,0,0,0}},     // Kessel 2
         {12, {81,97,0},{20,31,10,30,32}} // Chandrila

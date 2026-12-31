@@ -37,6 +37,11 @@ struct SpeederVars {
     u8 pad_11d[3];
 };
 RE_LAYOUT32(SpeederVars, 0x120);
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY) && defined(RS3D_TEST_PROGRESS)
+// The original named global is defined below; use its existing C symbol
+// instead of requesting duplicate raw image storage for the observer.
+extern SpeederVars *g_SpeederVars;
+#endif
 
 // 0x0041b57b: as Naboo_AnimFlap, but it takes the node's matrix itself.
 void __cdecl Speeder_AnimFlap(HalMatrix* m, NodeAnimInfo* info, f32 pitchDeg)
@@ -183,6 +188,16 @@ void __cdecl Speeder_Control(SpeederVars* vars, f32 dt)
     Craft_Fly(cv, dt);
     Camera_UpdateCraft(vars->player, 0.046875f, 0.046875f, &Player_Craft(vars->player)->orient,
                        vars->slow ? 0.75f : 1.0f, dt);
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY) && defined(RS3D_TEST_PROGRESS)
+    if (vars->player==0 && g_GameInfo.level==LEVEL_CORELLIA && !(g_GameInfo.flags & GAMEF_DEMO) && g_LoopMode==LOOPMODE_PLAY &&
+        g_Players[0].active && (cv->statusFlags & CRAFTST_PLAYER) &&
+        (g_RenderFrameCount<3 || (g_RenderFrameCount>=44 && g_RenderFrameCount<=60) || g_RenderFrameCount==29 || g_RenderFrameCount==89)) {
+        f32 turn=g_CtrlAxes[0][1];
+        re_Log("TEST original speeder control level %u frame %u id %u vars %u turn %08x yaw %08x roll %08x",
+               (unsigned)g_GameInfo.level,g_RenderFrameCount,(unsigned)cv->objId,vars==g_SpeederVars,
+               *(const u32*)&turn,*(const u32*)&cv->yaw,*(const u32*)&cv->roll);
+    }
+#endif
 }
 RE_HOOK(0x0041A9C4, Speeder_Control);
 
@@ -263,6 +278,14 @@ s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
             u16 soundParams[2] = {obj->id, cv->craftType};
             Obj_Create(((void*)(EngineSound_Handler)), soundParams, OBJF_SMALL_MEM, 100);
             Obj_Create(((void*)(Glow_Handler)), &obj->id, OBJF_SMALL_MEM, 100);
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY) && defined(RS3D_TEST_PROGRESS)
+            if (g_GameInfo.level==LEVEL_CORELLIA && data[0]==0.0f && !(g_GameInfo.flags & GAMEF_DEMO))
+                re_Log("TEST original speeder created level %u id %u playerid %u cvobj %u vars %u frame %u model %u craft %u/%u secondary %u/%u",
+                    (unsigned)g_GameInfo.level,(unsigned)obj->id,(unsigned)g_Players[0].objId,(unsigned)cv->objId,
+                    obj->data!=NULL && obj->data==sv && sv==g_SpeederVars,obj->frame==&cv->body,
+                    obj->inst!=NULL && obj->inst==cv->inst,(unsigned)cv->craftSel,(unsigned)cv->craftType,
+                    (unsigned)g_GameInfo.secondaryWeapon,(unsigned)cv->secondaryType);
+#endif
         }
         break;
     case MSG_DESTROY:

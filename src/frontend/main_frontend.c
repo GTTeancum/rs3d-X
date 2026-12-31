@@ -326,6 +326,9 @@ RE_HOOK(0x0043C97E, Frontend_SelectLevel);
 bool __cdecl Frontend_SelectCraft(GameInfo* info, u8 level, u32 index)
 {
     u32 mask = Level_GetCraftMask(index);
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY) && defined(RS3D_TEST_PROGRESS)
+    if (index == LEVEL_CORELLIA) re_Log("TEST hangar entry level %u default %u mask %08x highest %u",index,g_LevelDefaultCraft[index],mask,g_HighestLevel);
+#endif
     Hangar_Init(level, (s8)g_LevelDefaultCraft[index], mask, (u8)index);
     u32 r;
     do {
@@ -339,6 +342,9 @@ bool __cdecl Frontend_SelectCraft(GameInfo* info, u8 level, u32 index)
     Hangar_Shutdown();
     if (r != 0xfffffe)
         info->craft = (u8)r;
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY) && defined(RS3D_TEST_PROGRESS)
+    if (index == LEVEL_CORELLIA) re_Log("TEST hangar returned level %u raw %u installed %u",index,r,(unsigned)info->craft);
+#endif
     return r != 0xfffffe;
 }
 RE_HOOK(0x0043CAB5, Frontend_SelectCraft);
