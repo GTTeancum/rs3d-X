@@ -663,3 +663,27 @@ NaN/Inf, subnormal, signed-zero and finite extreme inputs. The full
 native NV2A draw-state fixture passed with state caching, packet
 batching and the classifier enabled. A direct original-title flight comparison is running;
 the classifier remains opt-in until the combined title result.
+
+### Combined original-flight regression
+
+R45 cold-started the original saved N64 pilot and mission with the
+validated state cache, grouped packets, byte-color clip path, finite
+classifier and fresh USB receipt handling enabled. The actual original
+player accepted both horizontal pulses (+/-641, 24/27 delivered
+samples) and both vertical pulses (+/-641, 15 samples each).
+The first pitch pulse changed pitch from approximately -47.5 to
+-17.7 degrees; the opposite changed it back to -49.6 degrees.
+An actual Start report entered original loop mode 5 and the authored
+pause menu. Position, heading and camera remained unchanged across
+subsequent paused frames. Original Continue selection is a separate
+pending regression; Start alone did not resume.
+
+The dense early-flight 30-flip sample in R45 submitted 81,466 input
+triangles and 15,948 GPU packets over 4,633 guest ms, of which 3,139
+were submission. The prior baseline's similar sample submitted
+84,753 triangles and 17,000 packets over 6,367 ms, including 4,800
+submission ms. These are similar, not identical, dynamic flight
+workloads; the exact matched menu comparison above is the stricter
+performance control. Both grouped packets and the finite classifier
+are now enabled in the ordinary build, with
+`RS3D_NV2A_PACKET_BATCH=0` and `RS3D_FAST_FINITE=0` reference switches.
