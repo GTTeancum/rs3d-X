@@ -188,3 +188,14 @@ NV2A presented colors (receipt 0x52534456 ... 0x50415353).
 Run `bash tests/xbox/build-modern-device-fixture.sh /path/to/output`.
 Full original display-list executor integration and title startup still
 need verification.
+
+The original display-list executor now links with the native HAL device,
+original light/heightmap/math implementations, texture converter and
+native x87 adapter. A stock-memory boot ran genuine DLOP_CLEAR commands
+through the executor, ordered run submission and NV2A; the same red,
+green, blue and 0x123456 framebuffer values survived the real shell/game
+swap and logical 16/32-bit mode transitions. The synthetic fixture counted
+three render starts and finishes; unneeded world queries trap. This is an
+actual original-executor component test (receipt 0x5253444c ...
+0x50415353), not a game boot or mission. Run
+`bash tests/xbox/build-modern-dl-fixture.sh /path/to/output`.
