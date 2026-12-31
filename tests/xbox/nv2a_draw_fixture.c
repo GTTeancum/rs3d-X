@@ -1,0 +1,219 @@
+// Genuine NV2A raster diagnostic from synthetic XYZRHW vertices.
+#include <windows.h>
+#include <hal/debug.h>
+#include <stdlib.h>
+#include "xbox/nv2a_draw.h"
+
+volatile uint32_t xbox_nv_receipt[24];
+
+static void fail(const char *what)
+{
+    debugPrint("NV2A DRAW FAIL: %s\n", what);
+    abort();
+}
+
+static D3DTLVERTEX vertex(float x, float y, float z, uint32_t color, float u, float v)
+{
+    return (D3DTLVERTEX){x, y, z, 1.0f, color, 0xff000000, u, v};
+}
+
+static void tri(D3DTLVERTEX out[3], float z, uint32_t color)
+{
+    out[0] = vertex(64,64,z,color,0,0);
+    out[1] = vertex(256,64,z,color,1,0);
+    out[2] = vertex(64,256,z,color,0,1);
+}
+
+static uint32_t sample(unsigned x, unsigned y)
+{
+    uint32_t pitch;
+    const uint32_t *fb = xbox_NvReadBack(&pitch);
+    if (!fb || pitch < 640*4)
+        fail("native framebuffer");
+    return *(const volatile uint32_t*)((const uint8_t*)fb + y*pitch + x*4);
+}
+
+static bool close_color(uint32_t a, uint32_t expected, unsigned tolerance)
+{
+    for (unsigned shift=0; shift<24; shift+=8) {
+        int d = (int)((a>>shift)&255) - (int)((expected>>shift)&255);
+        if (d < -(int)tolerance || d > (int)tolerance)
+            return false;
+    }
+    return true;
+}
+
+int main(void)
+{
+    xbox_nv_receipt[0] = 0x52534e56; // RSNV, real guest entry
+    if (!xbox_NvInit() || !xbox_NvBegin(0xff000000))
+        fail("real NV2A begin");
+    D3DTLVERTEX v[3];
+    XboxNvState state = {.color=XBOX_NV_VERTEX, .alpha=XBOX_NV_VERTEX,
+        .depth=XBOX_NV_DEPTH_LESS, .blend=XBOX_NV_BLEND_OFF, .cull=XBOX_NV_CULL_OFF,
+        .rgba_write_mask=15, .depth_write=true, .linear_filter=false,
+        .clamp_u=true, .clamp_v=true, .scissor={0,0,640,480}};
+    tri(v,0.2f,0xffff0000);
+    if (!xbox_NvDrawTL(v,3,&state,NULL))
+        fail("red triangle submit");
+    xbox_nv_receipt[1] = sample(96,96);
+    if (!close_color(xbox_nv_receipt[1],0xffff0000,2))
+        fail("red raster");
+    xbox_nv_receipt[2] = sample(400,350);
+    if (!close_color(xbox_nv_receipt[2],0xff000000,2))
+        fail("background");
+    tri(v,0.8f,0xff0000ff);
+    if (!xbox_NvDrawTL(v,3,&state,NULL))
+        fail("far blue triangle submit");
+    xbox_nv_receipt[3] = sample(96,96);
+    if (!close_color(xbox_nv_receipt[3],0xffff0000,2))
+        fail("depth ordering");
+    state.depth = XBOX_NV_DEPTH_OFF;
+    state.depth_write = false;
+    state.blend = XBOX_NV_BLEND_ALPHA;
+    tri(v,0.2f,0x8000ff00);
+    if (!xbox_NvDrawTL(v,3,&state,NULL))
+        fail("alpha triangle submit");
+    xbox_nv_receipt[4] = sample(96,96);
+    if (!close_color(xbox_nv_receipt[4],0xff7f8000,4))
+        fail("alpha equation");
+
+    uint8_t data[4*4*4];
+    for (unsigned i=0;i<16;++i) {
+        data[i*4]=0; data[i*4+1]=(i%4<2)?255:0;
+        data[i*4+2]=(i%4<2)?0:255; data[i*4+3]=255;
+    }
+    XboxNvTexture texture={0};
+    if (!xbox_NvTextureCreate(&texture,4,4,data,16))
+        fail("texture upload");
+    D3DTLVERTEX quad[6] = {
+        vertex(320,64,0.5f,0xffffffff,0,0),
+        vertex(576,64,0.5f,0xffffffff,1,0),
+        vertex(320,256,0.5f,0xffffffff,0,1),
+        vertex(576,64,0.5f,0xffffffff,1,0),
+        vertex(576,256,0.5f,0xffffffff,1,1),
+        vertex(320,256,0.5f,0xffffffff,0,1)
+    };
+    state.color=state.alpha=XBOX_NV_TEXTURE; state.blend=XBOX_NV_BLEND_OFF;
+    if (!xbox_NvDrawTL(quad,6,&state,&texture))
+        fail("textured quad submit");
+    xbox_nv_receipt[5]=sample(360,112);
+    xbox_nv_receipt[6]=sample(536,112);
+    if (!close_color(xbox_nv_receipt[5],0xff00ff00,4) ||
+        !close_color(xbox_nv_receipt[6],0xff0000ff,4))
+        fail("texture sampling");
+    for (unsigned i=0;i<6;++i) {
+        quad[i].sy += 200;
+        quad[i].color=0xff808080;
+    }
+    state.color=state.alpha=XBOX_NV_MODULATE;
+    if (!xbox_NvDrawTL(quad,6,&state,&texture))
+        fail("texture modulation submit");
+    xbox_nv_receipt[7]=sample(360,312);
+    xbox_nv_receipt[8]=sample(536,312);
+    if (!close_color(xbox_nv_receipt[7],0xff008000,4) ||
+        !close_color(xbox_nv_receipt[8],0xff000080,4))
+        fail("texture modulation");
+    if (!xbox_NvPresent())
+        fail("first native present");
+    xbox_nv_receipt[9]=1;
+
+    // Actual state tests on a fresh frame. The original HAL requires
+    // rectangular scissoring, culling, depth-only and additive writes.
+    if (!xbox_NvBegin(0xff000000))
+        fail("second begin");
+    state.color=state.alpha=XBOX_NV_VERTEX;
+    state.blend=XBOX_NV_BLEND_OFF;
+    state.scissor[0]=64; state.scissor[1]=64; state.scissor[2]=32; state.scissor[3]=32;
+    tri(v,0.2f,0xffff0000);
+    if (!xbox_NvDrawTL(v,3,&state,NULL))
+        fail("scissor draw");
+    xbox_nv_receipt[10]=sample(80,80);
+    xbox_nv_receipt[11]=sample(112,80);
+    if (!close_color(xbox_nv_receipt[10],0xffff0000,2) ||
+        !close_color(xbox_nv_receipt[11],0xff000000,2))
+        fail("native scissor");
+    state.scissor[0]=state.scissor[1]=0;state.scissor[2]=640;state.scissor[3]=480;
+    state.cull=XBOX_NV_CULL_CW;
+    tri(v,0.2f,0xff00ff00);
+    if (!xbox_NvDrawTL(v,3,&state,NULL))
+        fail("cull draw");
+    xbox_nv_receipt[12]=sample(112,80);
+    if (!close_color(xbox_nv_receipt[12],0xff000000,2))
+        fail("native clockwise cull");
+    state.cull=XBOX_NV_CULL_OFF;
+    state.rgba_write_mask=1;
+    tri(v,0.2f,0xffffffff);
+    if (!xbox_NvDrawTL(v,3,&state,NULL))
+        fail("mask draw");
+    xbox_nv_receipt[13]=sample(112,80);
+    if (!close_color(xbox_nv_receipt[13],0xffff0000,2))
+        fail("native color mask");
+    state.rgba_write_mask=15; state.alpha_test=true;
+    tri(v,0.2f,0x000000ff);
+    if (!xbox_NvDrawTL(v,3,&state,NULL))
+        fail("alpha test draw");
+    xbox_nv_receipt[14]=sample(112,80);
+    if (!close_color(xbox_nv_receipt[14],0xffff0000,2))
+        fail("native alpha test");
+    state.alpha_test=false; state.blend=XBOX_NV_BLEND_ADD;
+    tri(v,0.2f,0x40000080);
+    if (!xbox_NvDrawTL(v,3,&state,NULL))
+        fail("additive draw");
+    xbox_nv_receipt[15]=sample(112,80);
+    if (!close_color(xbox_nv_receipt[15],0xffff0080,3))
+        fail("native additive one-one");
+    state.blend=XBOX_NV_BLEND_OFF; state.depth_write=true; state.rgba_write_mask=0;
+    tri(v,0.1f,0xff00ff00);
+    if (!xbox_NvDrawTL(v,3,&state,NULL))
+        fail("depth-only draw");
+    state.depth_write=false; state.depth=XBOX_NV_DEPTH_LESS; state.rgba_write_mask=15;
+    tri(v,0.8f,0xff00ff00);
+    if (!xbox_NvDrawTL(v,3,&state,NULL))
+        fail("far after depth-only");
+    xbox_nv_receipt[16]=sample(112,80);
+    if (!close_color(xbox_nv_receipt[16],0xffff0080,3))
+        fail("native depth-only color preservation");
+
+    state.depth=XBOX_NV_DEPTH_OFF; state.color=state.alpha=XBOX_NV_TEXTURE;
+    state.clamp_u=false;
+    for (unsigned i=0;i<6;++i) {
+        quad[i].sy-=200;
+        quad[i].tu*=2;
+        quad[i].color=0xffffffff;
+    }
+    if (!xbox_NvDrawTL(quad,6,&state,&texture))
+        fail("power of two repeat draw");
+    xbox_nv_receipt[17]=sample(360,112);
+    xbox_nv_receipt[18]=sample(488,112);
+    xbox_nv_receipt[19]=sample(440,112);
+    if (!close_color(xbox_nv_receipt[17],0xff00ff00,4) ||
+        !close_color(xbox_nv_receipt[18],0xff00ff00,4) ||
+        !close_color(xbox_nv_receipt[19],0xff0000ff,4))
+        fail("native swizzled repeat");
+
+    for (unsigned i=0;i<16;++i) {
+        data[i*4]=0; data[i*4+1]=255; data[i*4+2]=0; data[i*4+3]=128;
+    }
+    if (!xbox_NvTextureUpdate(&texture,0,0,4,4,data,16))
+        fail("native texture update");
+    for (unsigned i=0;i<6;++i) {
+        quad[i].tu*=0.5f;
+        quad[i].sy+=200;
+        quad[i].color=0x00808080;
+    }
+    state.color=XBOX_NV_MODULATE; state.alpha=XBOX_NV_TEXTURE;
+    state.clamp_u=true; state.blend=XBOX_NV_BLEND_ALPHA;
+    if (!xbox_NvDrawTL(quad,6,&state,&texture))
+        fail("mixed color alpha draw");
+    xbox_nv_receipt[20]=sample(360,312);
+    if (!close_color(xbox_nv_receipt[20],0xff004000,4))
+        fail("native independent color alpha");
+    xbox_NvTextureDestroy(&texture);
+    xbox_nv_receipt[21]=1;
+    if (!xbox_NvPresent() || !xbox_NvShutdown())
+        fail("native present and shutdown");
+    xbox_nv_receipt[22]=1;
+    xbox_nv_receipt[23]=0x50415353;
+    for (;;) Sleep(1000);
+}

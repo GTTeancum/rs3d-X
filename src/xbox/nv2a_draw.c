@@ -1,0 +1,392 @@
+#if defined(NXDK)
+#include "xbox/nv2a_draw.h"
+#include <hal/video.h>
+#include <pbkit/pbkit.h>
+#include <xboxkrnl/xboxkrnl.h>
+#include <math.h>
+#include <stddef.h>
+#include <string.h>
+
+// Native vertex program consumes post-transform XYZ (in screen/depth units),
+// homogeneous W, float RGBA, and linear-rectangle texel coordinates.
+typedef struct NativeVertex {
+    float position[4], color[4], tex[4];
+} NativeVertex;
+enum { VERTICES_PER_DRAW = 4095, NV2A_ADDRESS_LIMIT = 0x03ffb000 };
+static NativeVertex *vertices_gpu;
+static bool initialized, frame_open;
+static uint32_t live_textures;
+
+static void finish_gpu(void)
+{
+    while (pb_busy()) {}
+    pb_wait_until_gr_not_busy();
+}
+
+static uint32_t physical(const void *p)
+{
+    return (uint32_t)MmGetPhysicalAddress((void*)p);
+}
+
+static void upload_vertex_program(void)
+{
+    static const uint32_t code[] = {
+#include "tl_vs.inl"
+    };
+    uint32_t *p = pb_begin();
+    p = pb_push1(p, NV097_SET_TRANSFORM_PROGRAM_START, 0);
+    p = pb_push1(p, NV097_SET_TRANSFORM_EXECUTION_MODE,
+                 NV097_SET_TRANSFORM_EXECUTION_MODE_MODE_PROGRAM |
+                 (NV097_SET_TRANSFORM_EXECUTION_MODE_RANGE_MODE_PRIV << 2));
+    p = pb_push1(p, NV097_SET_TRANSFORM_PROGRAM_CXT_WRITE_EN, 0);
+    p = pb_push1(p, NV097_SET_TRANSFORM_PROGRAM_LOAD, 0);
+    pb_end(p);
+    for (size_t i = 0; i < sizeof code / sizeof code[0]; i += 4) {
+        p = pb_begin();
+        pb_push(p++, NV097_SET_TRANSFORM_PROGRAM, 4);
+        memcpy(p, code + i, 4 * sizeof *p);
+        p += 4;
+        pb_end(p);
+    }
+}
+
+static void pixel_program(XboxNvColorSource color, XboxNvColorSource alpha)
+{
+    uint32_t *p = pb_begin();
+    // A color-only fp20 program does not emit texture-stage commands.
+    // Clear the previous program before selecting any new combiner.
+    p = pb_push1(p, NV097_SET_SHADER_STAGE_PROGRAM, 0);
+    p = pb_push1(p, NV097_SET_SHADER_OTHER_STAGE_INPUT, 0);
+    // Independent original texture-stage RGB and alpha equations.
+    switch (color * 3 + alpha) {
+    case 0:
+#include "tl_vertex.inl"
+        break;
+    case 1:
+#include "tl_ca01.inl"
+        break;
+    case 2:
+#include "tl_ca02.inl"
+        break;
+    case 3:
+#include "tl_ca10.inl"
+        break;
+    case 4:
+#include "tl_texture.inl"
+        break;
+    case 5:
+#include "tl_ca12.inl"
+        break;
+    case 6:
+#include "tl_ca20.inl"
+        break;
+    case 7:
+#include "tl_ca21.inl"
+        break;
+    case 8:
+#include "tl_modulate.inl"
+        break;
+    }
+    pb_end(p);
+}
+
+bool xbox_NvInit(void)
+{
+    if (initialized)
+        return false;
+    if (!XVideoSetMode(640, 480, 32, REFRESH_DEFAULT))
+        return false;
+    if (pb_init() != 0)
+        return false;
+    vertices_gpu = MmAllocateContiguousMemoryEx(sizeof *vertices_gpu * VERTICES_PER_DRAW,
+        0, NV2A_ADDRESS_LIMIT, 0, PAGE_READWRITE | PAGE_WRITECOMBINE);
+    if (!vertices_gpu) {
+        pb_kill();
+        return false;
+    }
+    initialized = true;
+    pb_show_front_screen();
+    upload_vertex_program();
+    finish_gpu();
+    return true;
+}
+
+bool xbox_NvShutdown(void)
+{
+    if (!initialized || live_textures)
+        return false;
+    finish_gpu();
+    MmFreeContiguousMemory(vertices_gpu);
+    vertices_gpu = NULL;
+    pb_show_debug_screen();
+    pb_kill();
+    initialized = frame_open = false;
+    return true;
+}
+
+bool xbox_NvBegin(uint32_t clear_argb)
+{
+    if (!initialized || frame_open)
+        return false;
+    pb_wait_for_vbl();
+    pb_reset();
+    pb_target_back_buffer();
+    pb_erase_depth_stencil_buffer(0, 0, 640, 480);
+    pb_fill(0, 0, 640, 480, clear_argb);
+    finish_gpu();
+    frame_open = true;
+    return true;
+}
+
+static bool power_of_two(uint32_t n)
+{
+    return n && !(n & (n - 1));
+}
+
+// Rectangular power-of-two Morton layout: interleave bits while both axes
+// exist, then append the remaining bits of the longer axis.
+static uint32_t swizzled_index(uint32_t x, uint32_t y, uint32_t w, uint32_t h)
+{
+    uint32_t result = 0, dst = 1;
+    for (uint32_t bit = 1; bit < w || bit < h; bit <<= 1) {
+        if (bit < w) {
+            if (x & bit) result |= dst;
+            dst <<= 1;
+        }
+        if (bit < h) {
+            if (y & bit) result |= dst;
+            dst <<= 1;
+        }
+    }
+    return result;
+}
+
+bool xbox_NvTextureUpdate(XboxNvTexture *t, uint32_t x, uint32_t y,
+                          uint32_t width, uint32_t height, const uint8_t *rgba,
+                          uint32_t source_pitch)
+{
+    if (!initialized || !t || !t->memory || !rgba || !width || !height ||
+        x >= t->width || y >= t->height || width > t->width - x ||
+        height > t->height - y || source_pitch < width * 4 ||
+        source_pitch > UINT32_MAX / height)
+        return false;
+    finish_gpu();
+    for (uint32_t row = 0; row < height; ++row) {
+        const uint8_t *src = rgba + row * source_pitch;
+        for (uint32_t col = 0; col < width; ++col) {
+            const uint8_t *c = src + col * 4;
+            uint32_t argb = ((uint32_t)c[3] << 24) | ((uint32_t)c[0] << 16) |
+                            ((uint32_t)c[1] << 8) | c[2];
+            uint32_t index = t->swizzled ?
+                swizzled_index(x + col, y + row, t->width, t->height) :
+                ((y + row) * t->pitch / 4 + x + col);
+            ((uint32_t*)t->memory)[index] = argb;
+        }
+    }
+    __asm__ volatile("sfence" ::: "memory");
+    return true;
+}
+
+bool xbox_NvTextureCreate(XboxNvTexture *t, uint32_t width, uint32_t height,
+                          const uint8_t *rgba, uint32_t source_pitch)
+{
+    if (!initialized || !t || t->memory || !width || !height ||
+        width > 1024 || height > 1024 ||
+        (rgba && (source_pitch < width * 4 || source_pitch > UINT32_MAX / height)))
+        return false;
+    const bool swizzled = power_of_two(width) && power_of_two(height);
+    const uint32_t pitch = swizzled ? width * 4 : (width * 4 + 63) & ~63u;
+    void *memory = MmAllocateContiguousMemoryEx(pitch * height, 0,
+        NV2A_ADDRESS_LIMIT, 0, PAGE_READWRITE | PAGE_WRITECOMBINE);
+    if (!memory)
+        return false;
+    *t = (XboxNvTexture){memory, width, height, pitch, swizzled};
+    memset(memory, 0, pitch * height);
+    ++live_textures;
+    if (rgba && !xbox_NvTextureUpdate(t, 0, 0, width, height, rgba, source_pitch)) {
+        xbox_NvTextureDestroy(t);
+        return false;
+    }
+    __asm__ volatile("sfence" ::: "memory");
+    return true;
+}
+
+void xbox_NvTextureDestroy(XboxNvTexture *t)
+{
+    if (!initialized || !t || !t->memory)
+        return;
+    finish_gpu();
+    MmFreeContiguousMemory(t->memory);
+    memset(t, 0, sizeof *t);
+    --live_textures;
+}
+
+static uint32_t log2pow2(uint32_t n)
+{
+    uint32_t r = 0;
+    while (n > 1) { n >>= 1; ++r; }
+    return r;
+}
+
+static void set_texture(const XboxNvTexture *t, const XboxNvState *s)
+{
+    uint32_t *p = pb_begin();
+    if (t) {
+        p = pb_push1(p, NV097_SET_TEXTURE_OFFSET, physical(t->memory));
+        if (t->swizzled) {
+            uint32_t format = 0x0001062a | (log2pow2(t->width) << 20) |
+                              (log2pow2(t->height) << 24);
+            p = pb_push1(p, NV097_SET_TEXTURE_FORMAT, format);
+        } else {
+            // Native DMA 2, 2D, border color, one-level linear ARGB texture.
+            p = pb_push1(p, NV097_SET_TEXTURE_FORMAT, 0x0001122a);
+            p = pb_push1(p, NV097_SET_TEXTURE_CONTROL1, t->pitch << 16);
+            p = pb_push1(p, NV097_SET_TEXTURE_IMAGE_RECT, (t->width << 16) | t->height);
+        }
+        p = pb_push1(p, NV097_SET_TEXTURE_ADDRESS,
+            0x00030000 | ((s->clamp_v ? 3u : 1u) << 8) | (s->clamp_u ? 3u : 1u));
+        p = pb_push1(p, NV097_SET_TEXTURE_CONTROL0, 0x4003ffc0);
+        p = pb_push1(p, NV097_SET_TEXTURE_FILTER, s->linear_filter ? 0x02022000 : 0x01012000);
+    } else {
+        p = pb_push1(p, NV097_SET_TEXTURE_CONTROL0, 0x0003ffc0);
+    }
+    for (unsigned i = 1; i < 4; ++i)
+        p = pb_push1(p, NV097_SET_TEXTURE_CONTROL0 + i * 0x40, 0x0003ffc0);
+    pb_end(p);
+}
+
+static void set_state(const XboxNvState *s)
+{
+    uint32_t *p = pb_begin();
+    p = pb_push1(p, NV097_SET_CULL_FACE_ENABLE, s->cull != XBOX_NV_CULL_OFF);
+    p = pb_push1(p, NV097_SET_FRONT_FACE, NV097_SET_FRONT_FACE_V_CCW);
+    p = pb_push1(p, NV097_SET_CULL_FACE,
+        s->cull == XBOX_NV_CULL_CW ? NV097_SET_CULL_FACE_V_BACK : NV097_SET_CULL_FACE_V_FRONT);
+    p = pb_push1(p, NV097_SET_ALPHA_TEST_ENABLE, s->alpha_test);
+    if (s->alpha_test) {
+        p = pb_push1(p, NV097_SET_ALPHA_FUNC, NV097_SET_ALPHA_FUNC_V_GREATER);
+        p = pb_push1(p, NV097_SET_ALPHA_REF, 0);
+    }
+    p = pb_push1(p, NV097_SET_DEPTH_TEST_ENABLE, s->depth != XBOX_NV_DEPTH_OFF || s->depth_write);
+    p = pb_push1(p, NV097_SET_DEPTH_FUNC,
+        s->depth == XBOX_NV_DEPTH_LESS ? NV097_SET_DEPTH_FUNC_V_LESS :
+        s->depth == XBOX_NV_DEPTH_LEQUAL ? NV097_SET_DEPTH_FUNC_V_LEQUAL :
+        NV097_SET_DEPTH_FUNC_V_ALWAYS);
+    p = pb_push1(p, NV097_SET_DEPTH_MASK, s->depth_write);
+    uint32_t mask = 0;
+    if (s->rgba_write_mask & 1) mask |= NV097_SET_COLOR_MASK_RED_WRITE_ENABLE;
+    if (s->rgba_write_mask & 2) mask |= NV097_SET_COLOR_MASK_GREEN_WRITE_ENABLE;
+    if (s->rgba_write_mask & 4) mask |= NV097_SET_COLOR_MASK_BLUE_WRITE_ENABLE;
+    if (s->rgba_write_mask & 8) mask |= NV097_SET_COLOR_MASK_ALPHA_WRITE_ENABLE;
+    p = pb_push1(p, NV097_SET_COLOR_MASK, mask);
+    p = pb_push1(p, NV097_SET_BLEND_ENABLE, s->blend != XBOX_NV_BLEND_OFF);
+    if (s->blend != XBOX_NV_BLEND_OFF) {
+        p = pb_push1(p, NV097_SET_BLEND_EQUATION, NV097_SET_BLEND_EQUATION_V_FUNC_ADD);
+        p = pb_push1(p, NV097_SET_BLEND_FUNC_SFACTOR, s->blend == XBOX_NV_BLEND_ADD ?
+            NV097_SET_BLEND_FUNC_SFACTOR_V_ONE : NV097_SET_BLEND_FUNC_SFACTOR_V_SRC_ALPHA);
+        p = pb_push1(p, NV097_SET_BLEND_FUNC_DFACTOR, s->blend == XBOX_NV_BLEND_ADD ?
+            NV097_SET_BLEND_FUNC_DFACTOR_V_ONE : NV097_SET_BLEND_FUNC_DFACTOR_V_ONE_MINUS_SRC_ALPHA);
+    }
+    p = pb_push1(p, NV097_SET_WINDOW_CLIP_TYPE, 0);
+    const uint32_t x = s->scissor[0], y = s->scissor[1];
+    const uint32_t right = x + s->scissor[2] - 1, bottom = y + s->scissor[3] - 1;
+    for (unsigned i = 0; i < 8; ++i) {
+        p = pb_push1(p, NV097_SET_WINDOW_CLIP_HORIZONTAL + 4*i, (right << 16) | x);
+        p = pb_push1(p, NV097_SET_WINDOW_CLIP_VERTICAL + 4*i, (bottom << 16) | y);
+    }
+    pb_end(p);
+}
+
+static void attribute(unsigned index, unsigned size, const void *data)
+{
+    uint32_t *p = pb_begin();
+    p = pb_push1(p, NV097_SET_VERTEX_DATA_ARRAY_FORMAT + index * 4,
+        NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F | (size << 4) | (sizeof(NativeVertex) << 8));
+    p = pb_push1(p, NV097_SET_VERTEX_DATA_ARRAY_OFFSET + index * 4, physical(data));
+    pb_end(p);
+}
+
+bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
+                   const XboxNvState *s, const XboxNvTexture *t)
+{
+    if (!initialized || !frame_open || !v || !s || !count || count % 3 ||
+        count > VERTICES_PER_DRAW || (unsigned)s->color > XBOX_NV_MODULATE ||
+        (unsigned)s->alpha > XBOX_NV_MODULATE || (unsigned)s->cull > XBOX_NV_CULL_CCW ||
+        (unsigned)s->depth > XBOX_NV_DEPTH_LEQUAL || (unsigned)s->blend > XBOX_NV_BLEND_ADD ||
+        (s->rgba_write_mask & ~15u) || !s->scissor[2] || !s->scissor[3] ||
+        s->scissor[0] + s->scissor[2] > 640 || s->scissor[1] + s->scissor[3] > 480 ||
+        ((s->color != XBOX_NV_VERTEX || s->alpha != XBOX_NV_VERTEX) &&
+         (!t || !t->memory || (!t->swizzled && (!s->clamp_u || !s->clamp_v)))))
+        return false;
+    // Validate all input before touching the GPU. No silent proxy for a
+    // clipped/non-finite original vertex.
+    for (uint32_t i = 0; i < count; ++i)
+        if (!isfinite(v[i].sx) || !isfinite(v[i].sy) || !isfinite(v[i].sz) ||
+            !isfinite(v[i].rhw) || v[i].rhw <= 0 || v[i].sz < 0 || v[i].sz > 1 ||
+            !isfinite(v[i].tu) || !isfinite(v[i].tv))
+            return false;
+    finish_gpu();
+    for (uint32_t i = 0; i < count; ++i) {
+        NativeVertex *o = &vertices_gpu[i];
+        o->position[0] = v[i].sx;
+        o->position[1] = v[i].sy;
+        o->position[2] = v[i].sz * 16777215.0f;
+        o->position[3] = 1.0f / v[i].rhw;
+        const uint32_t c = v[i].color;
+        o->color[0] = ((c >> 16) & 255) / 255.0f;
+        o->color[1] = ((c >> 8) & 255) / 255.0f;
+        o->color[2] = (c & 255) / 255.0f;
+        o->color[3] = (c >> 24) / 255.0f;
+        o->tex[0] = t ? v[i].tu * (t->swizzled ? 1 : t->width) : 0;
+        o->tex[1] = t ? v[i].tv * (t->swizzled ? 1 : t->height) : 0;
+        o->tex[2] = 0; o->tex[3] = 1;
+    }
+    __asm__ volatile("sfence" ::: "memory");
+    pixel_program(s->color, s->alpha);
+    set_state(s);
+    set_texture(s->color == XBOX_NV_VERTEX && s->alpha == XBOX_NV_VERTEX ? NULL : t, s);
+
+    uint32_t *p = pb_begin();
+    pb_push(p++, NV097_SET_VERTEX_DATA_ARRAY_FORMAT, 16);
+    for (unsigned i = 0; i < 16; ++i)
+        *p++ = NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F;
+    pb_end(p);
+    attribute(0, 4, vertices_gpu[0].position);
+    attribute(3, 4, vertices_gpu[0].color);
+    attribute(9, 4, vertices_gpu[0].tex);
+
+    // Hardware draw-array packets encode at most 256 vertices. Keep each
+    // packet a whole number of triangles within the begin/end primitive.
+    for (uint32_t first = 0; first < count;) {
+        uint32_t n = count - first;
+        if (n > 255)
+            n = 255;
+        p = pb_begin();
+        p = pb_push1(p, NV097_SET_BEGIN_END, NV097_SET_BEGIN_END_OP_TRIANGLES);
+        p = pb_push1(p, 0x40000000 | NV097_DRAW_ARRAYS, ((n - 1) << 24) | first);
+        p = pb_push1(p, NV097_SET_BEGIN_END, NV097_SET_BEGIN_END_OP_END);
+        pb_end(p);
+        first += n;
+    }
+    return true;
+}
+
+const uint32_t *xbox_NvReadBack(uint32_t *pitch)
+{
+    if (!initialized || !frame_open || !pitch)
+        return NULL;
+    finish_gpu();
+    *pitch = pb_back_buffer_pitch();
+    return (const uint32_t*)(const void*)pb_back_buffer();
+}
+
+bool xbox_NvPresent(void)
+{
+    if (!initialized || !frame_open)
+        return false;
+    finish_gpu();
+    while (pb_finished()) {}
+    frame_open = false;
+    return true;
+}
+#endif

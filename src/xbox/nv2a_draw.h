@@ -1,0 +1,50 @@
+// Bounded original Xbox screen-space primitive: native NV2A, not a CPU preview.
+#pragma once
+#if defined(NXDK)
+#include <stdbool.h>
+#include <stdint.h>
+#include "gsys/base.h"
+#include "dx_glue/dx.h"
+
+typedef enum XboxNvColorSource {
+    XBOX_NV_VERTEX = 0, XBOX_NV_TEXTURE = 1, XBOX_NV_MODULATE = 2
+} XboxNvColorSource;
+typedef enum XboxNvDepth {
+    XBOX_NV_DEPTH_OFF = 0, XBOX_NV_DEPTH_LESS = 1, XBOX_NV_DEPTH_LEQUAL = 2
+} XboxNvDepth;
+typedef enum XboxNvBlend {
+    XBOX_NV_BLEND_OFF = 0, XBOX_NV_BLEND_ALPHA = 1, XBOX_NV_BLEND_ADD = 2
+} XboxNvBlend;
+typedef enum XboxNvCull {
+    XBOX_NV_CULL_OFF = 0, XBOX_NV_CULL_CW = 1, XBOX_NV_CULL_CCW = 2
+} XboxNvCull;
+typedef struct XboxNvTexture {
+    void *memory;
+    uint32_t width, height, pitch;
+    bool swizzled;
+} XboxNvTexture;
+typedef struct XboxNvState {
+    XboxNvColorSource color, alpha;
+    XboxNvDepth depth;
+    XboxNvBlend blend;
+    XboxNvCull cull;
+    uint8_t rgba_write_mask; // R=1,G=2,B=4,A=8
+    bool depth_write, linear_filter, clamp_u, clamp_v, alpha_test;
+    uint16_t scissor[4]; // pixel x, y, width, height (nonempty)
+} XboxNvState;
+
+// 640x480 stock-memory target. Ownership is single render-thread only.
+bool xbox_NvInit(void);
+bool xbox_NvShutdown(void);
+bool xbox_NvBegin(uint32_t clear_argb);
+bool xbox_NvDrawTL(const D3DTLVERTEX *vertices, uint32_t count,
+                   const XboxNvState *state, const XboxNvTexture *texture);
+bool xbox_NvPresent(void);
+const uint32_t *xbox_NvReadBack(uint32_t *pitch);
+bool xbox_NvTextureCreate(XboxNvTexture *texture, uint32_t width, uint32_t height,
+                          const uint8_t *rgba, uint32_t source_pitch);
+bool xbox_NvTextureUpdate(XboxNvTexture *texture, uint32_t x, uint32_t y,
+                          uint32_t width, uint32_t height, const uint8_t *rgba,
+                          uint32_t source_pitch);
+void xbox_NvTextureDestroy(XboxNvTexture *texture);
+#endif

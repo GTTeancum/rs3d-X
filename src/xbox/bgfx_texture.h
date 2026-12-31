@@ -1,0 +1,9 @@
+#pragma once
+#if defined(NXDK) && defined(RE_MODERN_RENDERER)
+#include "xbox/nv2a_draw.h"
+#include <bgfx/c99/bgfx.h>
+
+// The existing modern texture converter owns numeric handles. Resolve a
+// valid handle to the real target texture for render-thread submission.
+const XboxNvTexture *xbox_BgfxTexture(uint16_t handle);
+#endif

@@ -1,0 +1,19 @@
+// D3D XYZRHW vertices are already in screen space; preserve their color/UV.
+struct Input {
+    float4 position : POSITION;
+    float4 color : DIFFUSE;
+    float4 tex : TEXCOORD0;
+};
+struct Output {
+    float4 position : POSITION;
+    float4 color : COLOR;
+    float4 tex : TEXCOORD0;
+};
+Output main(Input i)
+{
+    Output o;
+    o.position = i.position;
+    o.color = i.color;
+    o.tex = i.tex;
+    return o;
+}

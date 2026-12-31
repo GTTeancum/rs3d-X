@@ -94,3 +94,32 @@ from the guest itself. These are component results, not game boot evidence.
 Do not commit an installer, game data, extracted media, donor executable,
 private firmware, generated donor data, or an XBE/ISO containing game data.
 Owners must supply their own game files.
+
+## Native GPU checkpoint
+
+The independent NV2A/pbkit backend in `src/xbox/nv2a_draw.c` uses real
+contiguous GPU buffers, native shaders, depth, scissor, culling, channel
+write masks, alpha test/blend, swizzled textures, and explicit presentation.
+It accepts the existing transformed/lit D3D vertex ABI. Texture upload
+and update convert RGBA8 to the Xbox's native memory format.
+
+The donor-free diagnostic passed a normal stock-64-MiB Xemu boot with
+two real presentations and a clean shutdown. Its guest readback verified
+triangle/background pixels, depth rejection, alpha and additive blending,
+scissor, winding culling, individual channel masks, alpha rejection,
+swizzled repeat sampling, modulation, independent RGB/alpha selection,
+texture update and destruction. The receipt ends in `0x50415353` (PASS).
+This is a component fixture, not evidence of a title frame or menu.
+
+To build the private fixture, install the pinned NXDK toolchain (including
+its Cg assemblers) and host bison, flex and m4, then run:
+
+```sh
+bash tests/xbox/build-nv2a-draw-fixture.sh /path/to/new-gpu-output
+```
+
+The narrow Xbox bgfx texture bridge and the existing modern texture,
+blit and executor source units compile as native Xbox i386 objects.
+The title's texture conversion, render-state adapter, fog, clipping and
+full submission route remain to be integrated and verified. A full
+title link, normal launch and mission are not yet established.
