@@ -14,7 +14,8 @@ typedef struct NativeVertex {
 } NativeVertex;
 enum { VERTICES_PER_DRAW = 4095, NV2A_ADDRESS_LIMIT = 0x03ffb000 };
 static NativeVertex *vertices_gpu;
-static bool initialized, frame_open;
+static bool initialized, frame_open, have_extra, extra_target, extra_valid;
+static const uint32_t *presented;
 static uint32_t live_textures;
 
 static void finish_gpu(void)
@@ -126,12 +127,13 @@ static void pixel_program(XboxNvColorSource color, XboxNvColorSource alpha, bool
     pb_end(p);
 }
 
-bool xbox_NvInit(void)
+static bool init(bool extra)
 {
     if (initialized)
         return false;
     if (!XVideoSetMode(640, 480, 32, REFRESH_DEFAULT))
         return false;
+    pb_extra_buffers(extra ? 1 : 0);
     if (pb_init() != 0)
         return false;
     vertices_gpu = MmAllocateContiguousMemoryEx(sizeof *vertices_gpu * VERTICES_PER_DRAW,
@@ -140,12 +142,16 @@ bool xbox_NvInit(void)
         pb_kill();
         return false;
     }
+    have_extra = extra;
     initialized = true;
     pb_show_front_screen();
     upload_vertex_program();
     finish_gpu();
     return true;
 }
+
+bool xbox_NvInit(void) { return init(false); }
+bool xbox_NvInitWithExtra(void) { return init(true); }
 
 bool xbox_NvShutdown(void)
 {
@@ -156,21 +162,36 @@ bool xbox_NvShutdown(void)
     vertices_gpu = NULL;
     pb_show_debug_screen();
     pb_kill();
-    initialized = frame_open = false;
+    initialized = frame_open = have_extra = extra_target = extra_valid = false;
+    presented = NULL;
     return true;
 }
 
-bool xbox_NvBegin(uint32_t clear_argb)
+static bool begin(uint32_t clear_argb, bool extra)
 {
-    if (!initialized || frame_open)
+    if (!initialized || frame_open || (extra && !have_extra))
         return false;
-    pb_wait_for_vbl();
+    if (!extra) pb_wait_for_vbl();
     pb_reset();
-    pb_target_back_buffer();
+    if (extra) { pb_target_extra_buffer(0); extra_valid = false; }
+    else pb_target_back_buffer();
+    extra_target = extra;
     pb_erase_depth_stencil_buffer(0, 0, 640, 480);
     pb_fill(0, 0, 640, 480, clear_argb);
     finish_gpu();
     frame_open = true;
+    return true;
+}
+
+bool xbox_NvBegin(uint32_t clear_argb) { return begin(clear_argb, false); }
+bool xbox_NvBeginExtra(uint32_t clear_argb) { return begin(clear_argb, true); }
+
+bool xbox_NvEndExtra(void)
+{
+    if (!initialized || !frame_open || !extra_target) return false;
+    finish_gpu();
+    frame_open = extra_target = false;
+    extra_valid = true;
     return true;
 }
 
@@ -415,14 +436,46 @@ const uint32_t *xbox_NvReadBack(uint32_t *pitch)
         return NULL;
     finish_gpu();
     *pitch = pb_back_buffer_pitch();
-    return (const uint32_t*)(const void*)pb_back_buffer();
+    return (const uint32_t*)(const void*)(extra_target ? pb_extra_buffer(0) : pb_back_buffer());
+}
+
+const uint32_t *xbox_NvReadExtra(uint32_t *pitch)
+{
+    if (!initialized || !have_extra || !extra_valid || !pitch || frame_open) return NULL;
+    finish_gpu();
+    *pitch = pb_back_buffer_pitch();
+    return (const uint32_t*)(const void*)pb_extra_buffer(0);
+}
+
+const uint32_t *xbox_NvReadPresented(uint32_t *pitch)
+{
+    if (!initialized || !presented || !pitch || frame_open) return NULL;
+    finish_gpu();
+    *pitch = pb_back_buffer_pitch();
+    return presented;
+}
+
+bool xbox_NvCopyExtraToBack(void)
+{
+    if (!initialized || !frame_open || extra_target || !extra_valid) return false;
+    // The GPU-owned extra surface is borrowed, never freed as a texture.
+    XboxNvTexture t = {pb_extra_buffer(0), 640, 480, pb_back_buffer_pitch(), false};
+    XboxNvState s = {.color=XBOX_NV_TEXTURE, .alpha=XBOX_NV_TEXTURE,
+        .rgba_write_mask=15, .clamp_u=true, .clamp_v=true, .scissor={0,0,640,480}};
+    const D3DTLVERTEX v[] = {
+        {0,0,0,1,0xffffffff,0,0,0}, {640,0,0,1,0xffffffff,0,1,0},
+        {0,480,0,1,0xffffffff,0,0,1}, {640,0,0,1,0xffffffff,0,1,0},
+        {640,480,0,1,0xffffffff,0,1,1}, {0,480,0,1,0xffffffff,0,0,1}
+    };
+    return xbox_NvDrawTL(v,6,&s,&t);
 }
 
 bool xbox_NvPresent(void)
 {
-    if (!initialized || !frame_open)
+    if (!initialized || !frame_open || extra_target)
         return false;
     finish_gpu();
+    presented = (const uint32_t*)(const void*)pb_back_buffer();
     while (pb_finished()) {}
     frame_open = false;
     return true;

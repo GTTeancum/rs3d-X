@@ -164,3 +164,13 @@ and shutdown passed (receipt 0x52535458 ... 0x50415353).
 The fixture uses synthetic pixels only, not title assets. Run
 `bash tests/xbox/build-modern-texture-fixture.sh /path/to/output`.
 Normal title mode and frame-lifecycle integration remain open.
+
+The native frame backend can reserve a separate GPU render target for the
+pending game picture. A real Xemu fixture verified that an independent
+shell presentation left that picture intact, then copied the pending
+surface through native GPU texturing into the rotating display buffers.
+Nine exact red, green and blue readbacks confirmed the ownership and
+presentation sequence; invalid target transitions were refused and
+shutdown succeeded (receipt 0x52534652 ... 0x50415353).
+Run `bash tests/xbox/build-nv2a-frame-fixture.sh /path/to/output`.
+This is the frame-ownership primitive, not the title HAL integration.

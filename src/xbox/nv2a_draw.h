@@ -36,11 +36,19 @@ typedef struct XboxNvState {
 
 // 640x480 stock-memory target. Ownership is single render-thread only.
 bool xbox_NvInit(void);
+// Reserve one independent game back picture before pbkit initialization.
+bool xbox_NvInitWithExtra(void);
 bool xbox_NvShutdown(void);
 bool xbox_NvBegin(uint32_t clear_argb);
 bool xbox_NvDrawTL(const D3DTLVERTEX *vertices, uint32_t count,
                    const XboxNvState *state, const XboxNvTexture *texture);
+bool xbox_NvBeginExtra(uint32_t clear_argb);
+bool xbox_NvEndExtra(void);
+bool xbox_NvCopyExtraToBack(void);
 bool xbox_NvPresent(void);
+// Borrowed read-only pointers, valid until the next mutation/rotation.
+const uint32_t *xbox_NvReadExtra(uint32_t *pitch);
+const uint32_t *xbox_NvReadPresented(uint32_t *pitch);
 const uint32_t *xbox_NvReadBack(uint32_t *pitch);
 bool xbox_NvTextureCreate(XboxNvTexture *texture, uint32_t width, uint32_t height,
                           const uint8_t *rgba, uint32_t source_pitch);
