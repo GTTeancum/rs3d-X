@@ -26,16 +26,37 @@ interfaces needed on the target.
   stable, aligned blocks, zero initialization and real allocation failure.
 - Memory, file, resource and input translation units compile for i386 COFF
   (64 existing address aliases, standalone compile checks without SDL3). Generic allocation tests pass 5,120 cases.
-  The thread unit still needs the actual Xbox thread/semaphore boundary.
   The donor-free upstream image-layout audit passes with 3,021 data, 1,045
   function and 119 library pointers. This is not a native game link.
+- Native thread cancellation uses a real stop request, semaphore wake and
+  join, not a fabricated Win32 TerminateThread. The resource worker remains
+  cdecl at its original address and has a native stdcall entry wrapper. On
+  shutdown the worker is joined before its resources are released.
+- Native HAL timer hooks use a real 10 ms Xbox worker, kernel semaphore and
+  events instead of a desktop WinMM DLL. The actual HAL diagnostic started
+  and joined two workers in stock-64 MiB Xemu, recording 19 callbacks in
+  each 200 ms collection interval and no callbacks after either join.
+- A separate native GSYS thread/memory diagnostic in the same emulator
+  verified deletion of a suspended record without entering its procedure,
+  actual running worker entry and semaphore wake, successful join, and
+  exact recovery of the 64 KiB synthetic allocation budget.
+- Current compile inventory: 24 of 29 GSYS/HAL C units compile to i386 COFF
+  with 298 address aliases (standalone, no SDL3). Remaining failures are in
+  desktop command-line, system/window initialization and log UI boundaries.
 
 With the verified NXDK and LLVM command-line tools on PATH:
 
 ```sh
 bash tests/xbox/check-aliases.sh
 bash tests/xbox/check-global-memory.sh
+bash tests/xbox/build-hal-timer-fixture.sh /path/to/new-timer-output
+bash tests/xbox/build-gsys-thread-fixture.sh /path/to/new-thread-output
 ```
+
+The two fixture builders only produce private diagnostics. They do not
+run Xemu or include original EXE data. In a normal fresh Xemu launch, the
+diagnostic receipt symbols in their linker maps record the worker results
+from the guest itself. These are component results, not game boot evidence.
 
 ## Integration order
 

@@ -8,6 +8,9 @@
 #include "bgfx_glue/modern.h"
 #endif
 #include <windows.h>
+#ifdef NXDK
+#include "xbox/win32_compat.h"
+#endif
 #include <string.h>
 #ifndef _WIN32
 #include "linux/linux.h"

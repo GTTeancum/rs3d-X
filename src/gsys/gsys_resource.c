@@ -10,6 +10,9 @@
 #endif
 
 #include <windows.h>
+#ifdef NXDK
+#include "xbox/gsys_thread.h"
+#endif
 
 #define g_ResCacheSize   RE_GLOBAL(0x006DEDF0, u32)
 enum { RESJOB_LOAD = 0, RESJOB_UNLOAD = 1, RESJOB_GET_DATA = 2 };    // GsysResJob.type, and the low byte of the message
@@ -313,8 +316,23 @@ u32 __cdecl gsys_ResourceThreadProc(GsysThread* self)
 
     bool busy = false;
     for (;;) {
+#ifdef NXDK
+        if (xbox_ThreadStopRequested(self))
+            return 0;
+#endif
         if (!busy) {
+#ifdef NXDK
+            GsysResRequest *request = (GsysResRequest*)gsys_WaitMsg(self->id);
+            if (xbox_ThreadStopRequested(self))
+                return 0;
+            if (!request) {
+                gsys_ErrorPrintf("Xbox GSYS resource worker wait failed!\n");
+                return 1;
+            }
+            EvalMsg(request);
+#else
             EvalMsg(((GsysResRequest*)(gsys_WaitMsg(self->id))));
+#endif
             busy = true;
             continue;
         }
@@ -361,6 +379,15 @@ u32 __cdecl gsys_ResourceThreadProc(GsysThread* self)
 }
 RE_HOOK(0x00586320, gsys_ResourceThreadProc);
 
+#ifdef NXDK
+// Original resource proc is cdecl and never returned on Windows. Keep
+// its original alias ABI; this platform entry can safely return to NXDK.
+static DWORD WINAPI xbox_ResourceThreadStart(void *arg)
+{
+    return gsys_ResourceThreadProc((GsysThread*)arg);
+}
+#endif
+
 // 00586230: allocate the cache and start the data thread. Returns the thread start result.
 u8 __stdcall gsys_SetupResourceManager(u32 cacheSize, u32 unused)
 {
@@ -382,7 +409,11 @@ u8 __stdcall gsys_SetupResourceManager(u32 cacheSize, u32 unused)
     gsys_InitArena(g_ResCache, g_ResCacheSize);
     g_ResRootDir = g_ResHeader;
     g_ResRootCount = g_ResHeaderSize >> 5;
+#ifdef NXDK
+    g_ResThreadId = gsys_CreateThread(8, 0x2000, 0x20, (void*)xbox_ResourceThreadStart);
+#else
     g_ResThreadId = gsys_CreateThread(8, 0x2000, 0x20, ((void*)(gsys_ResourceThreadProc)));
+#endif
     if (g_ResThreadId == 0) {
         gsys_ErrorPrintf("gsys_SetupResourceManager(): Cannot create data thread!\n");
         return 0;
@@ -440,11 +471,21 @@ RE_HOOK(0x00586A00, gsys_SetupPCResourceManager);
 // 00586b50: shutdown (always succeeds).
 u8 __cdecl gsys_ShutdownResourceManager()
 {
+#ifdef NXDK
+    // Native cooperative shutdown: join before freeing group/cache data.
+    // A failed join cannot safely release resources the worker may access.
+    if (!gsys_DeleteThread(g_ResThreadId))
+        return 0;
+    gsys_UnregisterResource(-1);
+    gsys_Nop();
+    g_ResUnused = 0;
+#else
     gsys_UnregisterResource(-1);
     gsys_Nop();
     u32 thread = g_ResThreadId;
     g_ResUnused = 0;
     gsys_DeleteThread(thread);
+#endif
     if (g_ResCache != NULL)
         gsys_free(g_ResCache);
     DeleteCriticalSection(&g_ResCS);

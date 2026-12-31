@@ -8,6 +8,9 @@
 #include <stdarg.h>
 #include <string.h>
 #include <windows.h>
+#ifdef NXDK
+#include "xbox/win32_compat.h"
+#endif
 
 RE_VAR(0x00796620, HINSTANCE, g_hInstance);
 RE_VAR_DEF(0x00796620, 0x4, HINSTANCE, g_hInstance);

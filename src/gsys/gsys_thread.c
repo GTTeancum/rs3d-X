@@ -6,6 +6,10 @@
 #include "gsys/gsys.h"
 
 #include <windows.h>
+#ifdef NXDK
+#include "xbox/win32_compat.h"
+#include "xbox/gsys_thread.h"
+#endif
 
 RE_VAR(0x006DFBA8, GsysThread*, g_ThreadList);
 RE_VAR_DEF(0x006DFBA8, 0x4, GsysThread*, g_ThreadList);
@@ -34,6 +38,55 @@ static GsysThread* FindThread(u32 id)
         t = t->next;
     return t;
 }
+
+#ifdef NXDK
+// A suspended thread can be cancelled safely without entering its game proc.
+static DWORD WINAPI xbox_GsysThreadStart(void *arg)
+{
+    GsysThread *t = arg;
+    if (xbox_ThreadStopRequested(t))
+        return 0;
+    return ((LPTHREAD_START_ROUTINE)t->proc)(t);
+}
+
+// Called once by the deletion owner with a live record. Wake the normal
+// queue wait; the worker observes state 0 before dequeuing a fictitious item.
+// If the queue semaphore is already full it is already signaled.
+static bool xbox_RequestGsysStop(GsysThread *t, u8 previous)
+{
+    xbox_ThreadSetState(t, 0);
+    if (!t->hThread)
+        return true;
+    if (previous == 1)
+        return ResumeThread(t->hThread) != WAIT_FAILED;
+    ReleaseSemaphore(t->hMsgSem, 1, NULL);
+    return true;
+}
+
+static bool xbox_JoinGsysThread(GsysThread *t)
+{
+    return !t->hThread || WaitForSingleObject(t->hThread, 5000) == WAIT_OBJECT_0;
+}
+
+// The native thread must have terminated first. No other thread may still
+// use its queue/record. The caller holds the original list lock.
+static bool xbox_ReleaseGsysRecord(GsysThread *t)
+{
+    GsysThread **link = &g_ThreadList;
+    while (*link && *link != t)
+        link = &(*link)->next;
+    if (*link != t)
+        return false;
+    *link = t->next;
+    bool ok = !t->hThread || CloseHandle(t->hThread);
+    if (!CloseHandle(t->hAccessSem))
+        ok = false;
+    if (!CloseHandle(t->hMsgSem))
+        ok = false;
+    gsys_free(t);
+    return ok;
+}
+#endif
 
 // 005887d0: create a suspended thread with a message queue of `msgSlots` entries. Returns the id, 0 on error.
 // (Quirk kept: when SetThreadPriority fails the record is freed but stays linked in the list.)
@@ -79,6 +132,23 @@ u32 __stdcall gsys_CreateThread(u16 msgSlots, u32 stackSize, u8 priority, void* 
                     last = last->next;
                 last->next = t;
             }
+#ifdef NXDK
+            t->hThread = CreateThread(NULL, t->stackSize, xbox_GsysThreadStart, t,
+                                      CREATE_SUSPENDED, ((LPDWORD)(&t->threadId)));
+            id = t->id;
+            int prio = gsys_MapPriority(t->priority);
+            if (!t->hThread || !SetThreadPriority(t->hThread, prio)) {
+                gsys_ErrorPrintf(STR(RE_ADDR(0x0063E714)));
+                if (xbox_RequestGsysStop(t, 1) && xbox_JoinGsysThread(t)) {
+                    if (!xbox_ReleaseGsysRecord(t))
+                        gsys_ErrorPrintf("Xbox GSYS thread cleanup failure!\n");
+                } else {
+                    // Keep the record and handles alive; never free a live worker.
+                    gsys_ErrorPrintf("Xbox GSYS suspended thread could not be joined!\n");
+                }
+                id = 0;
+            }
+#else
             t->hThread = CreateThread(NULL, t->stackSize, ((LPTHREAD_START_ROUTINE)(t->proc)), t,
                                       CREATE_SUSPENDED, ((LPDWORD)(&t->threadId)));
             id = t->id;
@@ -89,6 +159,7 @@ u32 __stdcall gsys_CreateThread(u16 msgSlots, u32 stackSize, u8 priority, void* 
                 gsys_free(t);
                 id = 0;
             }
+#endif
             LeaveCriticalSection(&g_ThreadCS);
             return id;
         }
@@ -109,9 +180,15 @@ u8 __stdcall gsys_StartThread(u32 id)
     const char* fmt;
     if (t == NULL) {
         fmt = STR(RE_ADDR(0x0063E8A4));
+#ifdef NXDK
+    } else if (xbox_ThreadState(t) == 1) {
+        if (ResumeThread(t->hThread) != 0xffffffff) {
+            xbox_ThreadSetState(t, 2);
+#else
     } else if (t->state == 1) {
         if (ResumeThread(t->hThread) != 0xffffffff) {
             t->state = 2;
+#endif
             LeaveCriticalSection(&g_ThreadCS);
             return 1;
         }
@@ -128,6 +205,31 @@ RE_HOOK(0x005889E0, gsys_StartThread);
 // 00588a70: kill a thread and release its record.
 u8 __stdcall gsys_DeleteThread(u32 id)
 {
+#ifdef NXDK
+    EnterCriticalSection(&g_ThreadCS);
+    GsysThread *t = FindThread(id);
+    if (!t || xbox_ThreadStopRequested(t) || t->threadId == GetCurrentThreadId()) {
+        LeaveCriticalSection(&g_ThreadCS);
+        gsys_ErrorPrintf("Xbox GSYS invalid or already stopping thread (%u)!\n", id);
+        return 0;
+    }
+    u8 previous = xbox_ThreadState(t);
+    bool requested = xbox_RequestGsysStop(t, previous);
+    LeaveCriticalSection(&g_ThreadCS);
+
+    // The worker can finish its current original operation without holding
+    // the list lock. If it cannot exit, keep all resources; report failure.
+    if (!requested || !xbox_JoinGsysThread(t)) {
+        gsys_ErrorPrintf("Xbox GSYS thread did not exit (%u)!\n", id);
+        return 0;
+    }
+    EnterCriticalSection(&g_ThreadCS);
+    bool ok = xbox_ReleaseGsysRecord(t);
+    LeaveCriticalSection(&g_ThreadCS);
+    if (!ok)
+        gsys_ErrorPrintf("Xbox GSYS thread cleanup failure (%u)!\n", id);
+    return ok;
+#else
     EnterCriticalSection(&g_ThreadCS);
     GsysThread* prev = g_ThreadList;
     GsysThread* t = g_ThreadList;
@@ -163,6 +265,7 @@ u8 __stdcall gsys_DeleteThread(u32 id)
     gsys_ErrorPrintf(STR(RE_ADDR(0x0063E974)), id);
     LeaveCriticalSection(&g_ThreadCS);
     return 0;
+#endif
 }
 RE_HOOK(0x00588A70, gsys_DeleteThread);
 
@@ -191,6 +294,12 @@ u8 __stdcall gsys_SendMsg(u32 from, u32 to, GsysMsg* msg, u32 flags)
         gsys_ErrorPrintf(STR(RE_ADDR(0x0063EA20)), from);
         return 0;
     }
+#ifdef NXDK
+    if (xbox_ThreadStopRequested(dst)) {
+        gsys_ErrorPrintf("Xbox GSYS message target stopping (%u)!\n", to);
+        return 0;
+    }
+#endif
     msg->flag = 0;
     msg->serial = g_MsgSerial;
     g_MsgSerial++;
@@ -254,7 +363,16 @@ GsysMsg* __stdcall gsys_WaitMsg(u32 id)
         gsys_ErrorPrintf(STR(RE_ADDR(0x0063EAF4)), id);
         return NULL;
     }
+#ifdef NXDK
+    if (WaitForSingleObject(t->hMsgSem, 0xffffffff) != WAIT_OBJECT_0) {
+        gsys_ErrorPrintf("Xbox GSYS message wait failed (%u)!\n", id);
+        return NULL;
+    }
+    if (xbox_ThreadStopRequested(t))
+        return NULL;
+#else
     WaitForSingleObject(t->hMsgSem, 0xffffffff);
+#endif
     u32 head = t->queue.head;
     GsysMsg* m = t->queue.slots[head];
     t->queue.count--;
