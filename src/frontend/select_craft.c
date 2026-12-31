@@ -1154,6 +1154,10 @@ RE_HOOK(0x00443B88, Hangar_Draw);
 u32 __cdecl Hangar_Run(u8 index)
 {
     g_HangarDt = Frontend_GetFrameDelta();
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+    extern void rs3d_TestScreenObserve(const char *,unsigned);
+    rs3d_TestScreenObserve("hangar",HD_STATE);
+#endif
     gsys_PollInput();
     Input_PollMenu();
     g_HangarClock = g_HangarDt * 30.0f + g_HangarClock;

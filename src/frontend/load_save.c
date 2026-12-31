@@ -39,8 +39,13 @@ u8 __cdecl Cheat_IsSavable(u8 cheat);   // cheats.c
 static bool native_save_ready;
 void __cdecl Save_Commit(void)
 {
-    if(native_save_ready&&!xbox_N64SaveWrite((const u8*)RE_ADDR(0x006477F0)))
-        re_Log("Xbox console save write failed; previous file preserved");
+    if(native_save_ready) {
+        if(!xbox_N64SaveWrite((const u8*)RE_ADDR(0x006477F0)))
+            re_Log("Xbox console save write failed; previous file preserved");
+#ifdef RS3D_BOOT_SILENT
+        else re_Log("Xbox console save committed mask %x current %u",g_SaveSlotUsedMask,g_CurrentSaveSlot);
+#endif
+    }
 }
 #else
 void __cdecl Save_Commit(void) {}

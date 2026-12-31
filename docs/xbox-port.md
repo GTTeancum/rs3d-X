@@ -393,3 +393,18 @@ The independent save-format fixture passed three-slot round-trip,
 all 1,060 single-byte corruptions, and malformed bounds. This change
 compiles and links in the native build; full in-game new-pilot,
 save/reload and mission entry are being tested in Xemu.
+
+The follow-up Xemu regression entered Start with a synthetic A report,
+reached the original Select Game cards, selected the empty first card,
+entered three letters using the original letter wheel, accepted the
+original confirmation, and entered the real 3D Select Level screen
+for Ambush at Mos Eisley. Actual 640x480 guest frames confirmed all
+three screens. The path used the original state transitions and
+normal native input decoder, not manually-entered functions.
+The console save initialization was moved to the actual
+`InitFettDefaults` service-start path: `PC_StartShell` enters the
+game loop and therefore does not return to its caller at startup.
+The next regression exercises the original briefing and hangar
+states and an isolated persistent Xbox test disk to establish a
+save reload. No active mission or physical controller interaction
+is claimed yet.

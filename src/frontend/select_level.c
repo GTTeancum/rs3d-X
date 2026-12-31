@@ -501,6 +501,10 @@ static void Bridge_QueueNode(HalNode* node)
 s32 __cdecl Bridge_Run(void)
 {
     g_BridgeDt = Frontend_GetFrameDelta();
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+    extern void rs3d_TestScreenObserve(const char *,unsigned);
+    rs3d_TestScreenObserve("bridge",g_BridgeStateA);
+#endif
     gsys_PollInput();
     Input_PollMenu();
     g_BridgeClock = g_BridgeDt * 30.0f + g_BridgeClock;

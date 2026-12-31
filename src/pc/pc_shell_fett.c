@@ -399,7 +399,19 @@ void __cdecl InitFettDefaults(void)
     if (Shell_IsFastMachine() && g_CurrentPlayer > -1)   // the same test, written out here in 1.0
         g_Settings.vsync = 0;
 #endif
-#if !defined(NXDK) || !defined(RS3D_N64_FRONTEND)
+#if defined(NXDK) && defined(RS3D_N64_FRONTEND)
+    // PC_StartShell enters ApplicationRun and the original game loop; it does
+    // not return to App_GameThreadMain until the title exits. Initialize here,
+    // after the genuine input metadata and module service bindings are ready.
+    static bool console_initialized;
+    if(!console_initialized) {
+        extern void Settings_EditorDefaults(void);
+        extern void xbox_N64FrontendInit(void);
+        Settings_EditorDefaults();
+        xbox_N64FrontendInit();
+        console_initialized=true;
+    }
+#else
     if (!HighScores_Load()) {
         HighScores_InitDefaults();
         HighScores_Save();

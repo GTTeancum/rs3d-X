@@ -139,13 +139,6 @@ void __stdcall App_GameThreadMain(GsysThread* self)
     g_HudVariant = 0;
     g_OpkgType = (u16)g_OptOpkgType;
     PC_StartShell();
-#if defined(NXDK) && defined(RS3D_N64_FRONTEND)
-    // Reuse the existing default-binding setup without creating a PC pilot.
-    extern void Settings_EditorDefaults(void);
-    extern void xbox_N64FrontendInit(void);
-    Settings_EditorDefaults();
-    xbox_N64FrontendInit();
-#endif
 }
 RE_HOOK(0x0046CC00, App_GameThreadMain);
 

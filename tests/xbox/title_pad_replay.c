@@ -22,6 +22,7 @@ static unsigned count,next;
 static bool loaded,armed,reported,finished;
 static DWORD entered;
 static bool title_active;
+static char screen_observation[32];
 static unsigned title_state,title_screen,title_selected;
 void rs3d_TestTitleObserve(unsigned state,unsigned screen,unsigned selected)
 {
@@ -30,6 +31,13 @@ void rs3d_TestTitleObserve(unsigned state,unsigned screen,unsigned selected)
     title_active=true;title_state=state;title_screen=screen;title_selected=selected;
 }
 void rs3d_TestTitleEnd(void){title_active=false;}
+void rs3d_TestScreenObserve(const char *name,unsigned state)
+{
+    char now[32];
+    snprintf(now,sizeof now,"%s:%u",name,state);
+    if(strcmp(screen_observation,now)){strcpy(screen_observation,now);re_Log("TEST original screen %s",now);}
+}
+void rs3d_TestScreenEnd(void){screen_observation[0]=0;}
 static bool event_view(const char *view)
 {
     // The title state is only observed by the original loop; it is never set
@@ -39,6 +47,8 @@ static bool event_view(const char *view)
         return title_active&&state==title_state&&screen==title_screen;
     if(sscanf(view,"title:%u%c",&state,&suffix)==1)
         return title_active&&state==title_state;
+    if(!strncmp(view,"bridge:",7)||!strncmp(view,"hangar:",7))
+        return strcmp(screen_observation,view)==0;
     return _stricmp(g_viewName,view)==0&&g_fettFrameCounter>=2;
 }
 
@@ -78,7 +88,14 @@ void rs3d_TestPadReplay(GsysJoystickState *pads)
     }
     ReplayEvent *e=&events[next];
     if(!event_view(e->view)){
-        if(armed){armed=false;reported=false;re_Log("TEST PAD REPLAY view changed; waiting for %s",e->view);}
+        if(armed){
+            // A completed test report may cause the original screen to
+            // change before its hold time expires. End that pulse on the
+            // transition; never resend it on some later return to the view.
+            if(reported){re_Log("TEST PAD REPLAY event %u ended at observed view change",next);++next;}
+            else re_Log("TEST PAD REPLAY view changed; waiting for %s",e->view);
+            armed=false;reported=false;
+        }
         return;
     }
     if(!armed){armed=true;reported=false;entered=GetTickCount();}

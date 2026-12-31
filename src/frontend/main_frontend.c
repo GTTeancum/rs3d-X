@@ -309,6 +309,10 @@ bool __cdecl Frontend_SelectLevel(u8* info, u8 bridgeArg)
         r = Bridge_Run();
         Debug_ScreenshotKey();
     } while (r == 0xffffff);
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+    extern void rs3d_TestScreenEnd(void);
+    rs3d_TestScreenEnd();
+#endif
     Bridge_Shutdown();
     if (r != 0xfffffe) {
         *info = (u8)r;
@@ -328,6 +332,10 @@ bool __cdecl Frontend_SelectCraft(GameInfo* info, u8 level, u32 index)
         r = Hangar_Run((u8)index);
         Debug_ScreenshotKey();
     } while (r == 0xffffff);
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+    extern void rs3d_TestScreenEnd(void);
+    rs3d_TestScreenEnd();
+#endif
     Hangar_Shutdown();
     if (r != 0xfffffe)
         info->craft = (u8)r;
