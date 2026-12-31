@@ -38,7 +38,7 @@ static ClipVertex intersect(const ClipVertex *a,const ClipVertex *b,float da,flo
 
 static unsigned quant(float v)
 {
-    return (unsigned)floorf(fminf(255.0f,fmaxf(0.0f,v))+0.5f);
+    return xbox_QuantizeByte(v);
 }
 
 static bool project_position(const ClipVertex *v,D3DTLVERTEX *out)
@@ -49,8 +49,8 @@ static bool project_position(const ClipVertex *v,D3DTLVERTEX *out)
     if(!xbox_Finite32(x)||!xbox_Finite32(y)||!xbox_Finite32(z)||!xbox_Finite32(inv)||
         x<-0.001f||x>640.001f||y<-0.001f||y>480.001f||z<-0.00001f||z>1.00001f)
         return false;
-    D3DTLVERTEX d={.sx=fminf(640.0f,fmaxf(0.0f,x)),
-        .sy=fminf(480.0f,fmaxf(0.0f,y)),.sz=fminf(1.0f,fmaxf(0.0f,z)),
+    D3DTLVERTEX d={.sx=xbox_ClampFinite(x,640.0f),
+        .sy=xbox_ClampFinite(y,480.0f),.sz=xbox_ClampFinite(z,1.0f),
         .rhw=inv,.tu=v->u,.tv=v->v};
     *out=d;
     return true;

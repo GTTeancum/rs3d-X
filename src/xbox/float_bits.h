@@ -19,3 +19,28 @@ static inline bool xbox_Finite32(float f)
     return isfinite(f);
 #endif
 }
+
+// For already finite coordinates and positive, finite bounds, PDCLib's
+// fminf(hi,fmaxf(0,x)) yields +0 for either signed zero and otherwise
+// the bounded value. The explicit finite admission remains at the caller.
+static inline float xbox_ClampFinite(float x,float hi)
+{
+#if defined(RS3D_FAST_CLAMP)
+    return x<=0.0f?0.0f:x>=hi?hi:x;
+#else
+    return fminf(hi,fmaxf(0.0f,x));
+#endif
+}
+// Original interpolated color/fog quantization. PDCLib max(0,NaN) is 0;
+// the positive-range cast has the same result as floor. Force binary32
+// rounding of the addition, just as the original floorf argument does.
+static inline unsigned xbox_QuantizeByte(float x)
+{
+#if defined(RS3D_FAST_CLAMP)
+    const float clamped=!(x>0.0f)?0.0f:x>=255.0f?255.0f:x;
+    volatile float rounded=clamped+0.5f;
+    return (unsigned)rounded;
+#else
+    return (unsigned)floorf(fminf(255.0f,fmaxf(0.0f,x))+0.5f);
+#endif
+}

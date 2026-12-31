@@ -761,3 +761,31 @@ through frame 30. The actual guest framebuffer shows the distinct
 terrain, sky and X-wing; the emulator quit through the monitor.
 This is original title selection and live second-mission execution,
 not a manually injected level or a claim that the mission was won.
+
+R58 then rebuilt the entire current default configuration in a fresh
+directory, using the source-only build and owner-disc staging scripts.
+Its link map contained no replay entry point, and the private ordinary
+silent disc reached the original N64-style START/OPTIONS menu in Xemu.
+The framebuffer was read directly from the real contiguous Xbox guest
+memory (the validated pbkit display pointer and 2,560-byte pitch),
+rather than a simulated or host-rendered screenshot. QMP stopped the
+emulator normally after the capture.
+
+### Bounded coordinate clamp and byte quantization
+
+The optional `RS3D_FAST_CLAMP=1` preserves the pinned PDCLib's
+coordinate clamp (after the existing finite admission) and positive
+byte quantization without repeatedly calling `fminf`, `fmaxf` and
+`floorf`. It explicitly preserves positive zero on either zero sign,
+the original NaN/Inf clamp behavior, and forces the same binary32
+rounding of the addition before the nonnegative integer conversion.
+
+A native i386 fixture checked all four x87 rounding modes, 417,408
+quantization results and 1,247,241 finite clamp results against the
+actual pinned library: every result matched exactly. The extended
+50,000-case original six-plane reference also agreed byte-for-byte
+with the candidate, including input refusals, exceptional values and
+untouched output sentinels. The guest synthetic clip fixture measured
+1,843 ms (reference) versus 793 ms (candidate, about 57% lower interval).
+The original-title flight test is queued; the option is not yet
+enabled by default or claimed as a measured game FPS increase.
