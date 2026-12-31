@@ -9,6 +9,9 @@
 #include "gsys/input.h"
 #include "main/game.h"
 #include "frontend/cheats.h"
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+#include "main/actions.h"
+#endif
 #include <string.h>
 RE_VAR(0x007ACFAC, GsysJoystick[4], g_Joysticks);
 
@@ -798,6 +801,29 @@ void __cdecl Ctrl_Update(f32 dt)
     CtrlDeadZone(&a0[3]);
 
     Ctrl_CheckBindingConflicts();
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+    {
+        static u32 last=~0u;
+        static unsigned last_buttons;
+        static int last_shots,last_hits;
+        if (!g_InFrontend && !(g_GameInfo.flags & GAMEF_DEMO)
+            && g_GameInfo.level==1 && g_LoopMode==0 && g_SelectedJoystick<4) {
+            const GsysJoystickState *pad=&g_JoystickStates[g_SelectedJoystick];
+            const unsigned bits=(unsigned)pad->buttons;
+            const unsigned fr=g_RenderFrameCount;
+            const int shots=g_PlayerShotCount,hits=g_PlayerHitCount;
+            if (last==~0u || fr<last || (fr!=last && (fr%120u==0 || (fr<=180u && fr%30u==0)))
+                || bits!=last_buttons || shots!=last_shots || hits!=last_hits) {
+                re_Log("TEST ordinary escort controls frame %u selected %u valid %d joyenabled %u primary %x secondary %x filtered %x shotcount %d hitcount %d",
+                       fr,(unsigned)g_SelectedJoystick,(int)pad->valid,(unsigned)g_CtrlJoystickEnabled,
+                       (unsigned)g_CtrlBindings[0][ACT_FIRE],(unsigned)g_CtrlBindings[0][ACT_SECONDARY],
+                       bits,shots,hits);
+                last=fr;last_buttons=bits;last_shots=shots;last_hits=hits;
+            }
+        }
+    }
+#endif
+
     if ((g_GameInfo.flags & GAMEF_DEMO) != 0) {
         g_CtrlJoystickEnabled = savedJoy;
         g_CtrlMouseEnabled = savedMouse;

@@ -1117,3 +1117,24 @@ native clip unit and six of twelve in NV2A draw, without changing
 the floating-point classification rules. The option
 RS3D_NV2A_INLINE_FINITE_BITS=1 remains default-off until the
 separate matched full-title trial; no physical FPS claim.
+
+R89 independently verified actual primary-fire input and object
+admission in original active Barkhesh flight from the normal cold
+N64 route. One short ordinary X-pressure replay delivered three
+XID polls, selected valid controller zero, original installed
+primary mask 0x4 (X), and filtered original X at frames 90 and 91.
+Original gameplay accepted two player shot requests, and the
+actual unmodified object factory returned bound player primary
+objects (frame 90 object ID 234, frame 92 object ID 72). The
+unaltered original hit counter remained zero. The filtered input
+was neutral at frame 93 and through frame 150; no unbound primary
+objects were observed. The native guest ended normally via QMP.
+The chronological verifier in `tests/xbox/escort-control-audit`
+independently requires the exact pinned controller replay, original
+binding, ordered shot sequence, allocated/bound objects, and final
+neutral recovery. This is authentic controller-to-shot/object
+admission proof; it is not evidence of a rendered laser pixel,
+target acknowledgement, damage, a hit, objective win or medal.
+All added witnesses are read-only, test-only, and require the
+silent progress/replay build. No automated target search or firing
+based on a radar blip is used.

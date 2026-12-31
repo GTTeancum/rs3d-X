@@ -763,6 +763,26 @@ void __cdecl Radar_Update(Radar* r, f32 dt)
     Radar_UpdateMarker(r, &f->pos, &f->fwd, alpha);
     Radar_DrawPointer(r, f, f->fwd.x / len, f->fwd.z / len);
     Radar_CollectBlips(r, f);
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+    {
+        static u32 observed_frame=~0u;
+        if (!g_InFrontend && !(g_GameInfo.flags & GAMEF_DEMO)
+            && g_GameInfo.level==1 && g_LoopMode==0 && observed_frame!=g_RenderFrameCount
+            && g_RenderFrameCount%120u==0) {
+            observed_frame=g_RenderFrameCount;
+            unsigned c=0,d=0,e=0;
+            // Source terrain shades are 0..11. Count final C/D/E indices
+            // after the original blip painter, only on an enabled HUD. Texture
+            // coverage is not a sightline, a crosshair match, or an object ID.
+            if(alpha>0.f) for(unsigned i=0;i<0x800;i++) {
+                unsigned b=r->image[i],lo=b&15u,hi=b>>4;
+                c+=(lo==12u)+(hi==12u);d+=(lo==13u)+(hi==13u);e+=(lo==14u)+(hi==14u);
+            }
+            re_Log("TEST ordinary escort radar frame %u enabled %u palette CDE %u/%u/%u",
+                   g_RenderFrameCount,(unsigned)(alpha>0.f),c,d,e);
+        }
+    }
+#endif
     rad_MaterialReload(r->material, &r->matTmpl, &r->tex, 0);
 }
 RE_HOOK(0x0047617B, Radar_Update);

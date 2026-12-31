@@ -218,6 +218,18 @@ s32 __cdecl Weapon_Fire(s32 type, s16 ownerId, ObjFrame* frame, const f32* param
     }
     if (tmp_id == NODE_NIL)
         Assert_Fail("tmp_id != NODE_NIL", "D:\\Scoundrel\\Code\\RoguePC\\src\\weapons\\weapons.c", 0x500);
+#if defined(NXDK) && defined(RS3D_TEST_PROGRESS) && defined(RS3D_TEST_PAD_REPLAY)
+    // Observe only a fictional player-primary game object after the normal
+    // allocator has returned and sent MSG_CREATE. Never alter its creation,
+    // aim or results. This is not proof of rasterization, impact or damage.
+    if (!g_InFrontend && !(g_GameInfo.flags & GAMEF_DEMO) && g_GameInfo.level==1 && g_LoopMode==0
+        && type==SHOT_LASER && tmp_id!=NODE_NIL && (u16)ownerId==Player_GetObjId(0)) {
+        const GameObj *created=Obj_Get(tmp_id);
+        const unsigned bound=created && created->id==tmp_id && created->handler==(void*)Laser_Handler;
+        re_Log("TEST ordinary primary object frame %u id %u bound %u shotcount %d hitcount %d",
+               g_RenderFrameCount,(unsigned)tmp_id,bound,(int)g_PlayerShotCount,(int)g_PlayerHitCount);
+    }
+#endif
     return tmp_id;
 }
 RE_HOOK(0x004C3D33, Weapon_Fire);
