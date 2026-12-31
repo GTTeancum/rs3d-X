@@ -18,12 +18,23 @@ cp "$root/src/bgfx_glue/modern_shade.c" "$out/"
 cp "$root/tests/xbox/modern_dl_fixture.c" "$out/main.c"
 compact=""
 if [[ "${RS3D_NV2A_COMPACT_QUEUE:-0}" == 1 ]];then compact="-DRS3D_NV2A_COMPACT_QUEUE=1";fi
+detail=""
+detail_source=""
+if [[ "${RS3D_NV2A_DETAIL_PROFILE:-0}" == 1 ]];then
+  cp "$root/src/xbox/render_detail.c" "$out/"
+  detail="-DRS3D_NV2A_DETAIL_PROFILE=1 -DRS3D_NV2A_PROFILE=1"
+  detail_source="$out/render_detail.c"
+fi
+renderer_flags=""
+for option in RS3D_SUBMIT_DIRECT_STAGE RS3D_NV2A_ARENA_DMA RS3D_NV2A_MORTON_UPLOAD RS3D_NV2A_STATE_CACHE RS3D_NV2A_PACKET_BATCH RS3D_FAST_FINITE RS3D_FAST_CLAMP RS3D_NV2A_PACKED_VERTEX;do
+  if [[ "${!option:-0}" == 1 ]];then renderer_flags+=" -D$option=1";fi
+done
 cat > "$out/Makefile" <<MAKEFILE
 XBE_TITLE = Native_DL_Fixture
 GEN_XISO = modern-dl-fixture.iso
-SRCS = $out/main.c $out/nv2a_draw.c $out/modern_state.c $out/modern_clip.c $out/modern_submit.c $out/bgfx_texture.c $out/modern_tex.c $out/d3d_blit.c $out/hmap.c $out/modern_device.c $out/light.c $out/modern_exec.c $out/modern_rt.c $out/modern_shade.c $out/hal_misc.c $out/legacy_x87.S
+SRCS = $detail_source $out/main.c $out/nv2a_draw.c $out/modern_state.c $out/modern_clip.c $out/modern_submit.c $out/bgfx_texture.c $out/modern_tex.c $out/d3d_blit.c $out/hmap.c $out/modern_device.c $out/light.c $out/modern_exec.c $out/modern_rt.c $out/modern_shade.c $out/hal_misc.c $out/legacy_x87.S
 SHADER_OBJS = tl_vs.inl tl_vertex.inl tl_texture.inl tl_modulate.inl tl_ca01.inl tl_ca02.inl tl_ca10.inl tl_ca12.inl tl_ca20.inl tl_ca21.inl tl_fog00.inl tl_fog01.inl tl_fog02.inl tl_fog10.inl tl_fog11.inl tl_fog12.inl tl_fog20.inl tl_fog21.inl tl_fog22.inl
-CFLAGS += $compact -std=gnu23 -O2 -fwrapv -fno-strict-aliasing -DRE_STANDALONE -DRE_MODERN_RENDERER -I"$root/src/s30/include" -I"$root/third_party/bgfx/include" -I"$root/src" -I"$root/types" -I"$out" -include "$root/src/re/prelude.h"
+CFLAGS += $compact $detail $renderer_flags -std=gnu23 -O2 -fwrapv -fno-strict-aliasing -DRE_STANDALONE -DRE_MODERN_RENDERER -I"$root/src/s30/include" -I"$root/third_party/bgfx/include" -I"$root/src" -I"$root/types" -I"$out" -include "$root/src/re/prelude.h"
 LDFLAGS += -map:"$out/fixture.map"
 include \$(NXDK_DIR)/Makefile
 MAKEFILE

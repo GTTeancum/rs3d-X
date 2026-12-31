@@ -5,6 +5,9 @@
 #include <xboxkrnl/xboxkrnl.h>
 #include <math.h>
 #include "xbox/float_bits.h"
+#if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
+#include "xbox/render_detail.h"
+#endif
 #if defined(RS3D_NV2A_MORTON_UPLOAD)
 #include "xbox/morton_upload.h"
 #endif
@@ -326,7 +329,13 @@ bool xbox_NvTextureUpdate(XboxNvTexture *t, uint32_t x, uint32_t y,
         height > t->height - y || source_pitch < width * 4 ||
         source_pitch > UINT32_MAX / height)
         return false;
+#if defined(RS3D_NV2A_DETAIL_PROFILE)
+    uint64_t wait_begin=xbox_RdetailNow();
+#endif
     finish_gpu();
+#if defined(RS3D_NV2A_DETAIL_PROFILE)
+    uint64_t write_begin=xbox_RdetailNow();
+#endif
 #if defined(RS3D_NV2A_MORTON_UPLOAD)
     // Linear textures and any unqualified descriptor retain their exact path.
     if(!t->swizzled || !xbox_MortonUpload(t->memory,t->width,t->height,x,y,width,height,rgba,source_pitch))
@@ -344,6 +353,9 @@ bool xbox_NvTextureUpdate(XboxNvTexture *t, uint32_t x, uint32_t y,
         }
     }
     __asm__ volatile("sfence" ::: "memory");
+#if defined(RS3D_NV2A_DETAIL_PROFILE)
+    xbox_RdetailUpload(t->swizzled,width*height*4,write_begin-wait_begin,xbox_RdetailNow()-write_begin);
+#endif
     return true;
 }
 
@@ -363,6 +375,9 @@ bool xbox_NvTextureCreate(XboxNvTexture *t, uint32_t width, uint32_t height,
     *t = (XboxNvTexture){memory, width, height, pitch, swizzled};
     memset(memory, 0, pitch * height);
     ++live_textures;
+#if defined(RS3D_NV2A_DETAIL_PROFILE)
+    xbox_RdetailResidency(1,pitch*height);
+#endif
     if (rgba && !xbox_NvTextureUpdate(t, 0, 0, width, height, rgba, source_pitch)) {
         xbox_NvTextureDestroy(t);
         return false;
@@ -377,6 +392,9 @@ void xbox_NvTextureDestroy(XboxNvTexture *t)
         return;
     finish_gpu();
     MmFreeContiguousMemory(t->memory);
+#if defined(RS3D_NV2A_DETAIL_PROFILE)
+    xbox_RdetailResidency(0,t->pitch*t->height);
+#endif
     memset(t, 0, sizeof *t);
     --live_textures;
 }

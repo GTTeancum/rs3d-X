@@ -10,6 +10,9 @@
 #include "bgfx_glue/modern.h"
 #include "dx_glue/menu_scale.h"
 #include "xbox/modern_submit.h"
+#if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
+#include "xbox/render_detail.h"
+#endif
 #include "xbox/bgfx_texture.h"
 
 enum { W=640,H=480,N=W*H };
@@ -127,6 +130,9 @@ void modern_Flip(void)
             (uint32_t)now,(uint32_t)(now-profile.window_start),profile.frames,profile.submits,profile.draws,
             profile.packets,profile.input,profile.output,profile.clipped,profile.begin_ms,
             profile.submit_ms,profile.end_ms,profile.flip_ms);
+#if defined(RS3D_NV2A_DETAIL_PROFILE)
+        xbox_RdetailEmit((uint32_t)now);
+#endif
         memset(&profile,0,sizeof profile);
         profile.window_start=now;
     }

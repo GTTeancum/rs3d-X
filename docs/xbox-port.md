@@ -856,8 +856,8 @@ and the 4,095-vertex maximum packet. Copies into staging dropped from
 6,673,728 bytes across 69,369 calls to 7,968 bytes across 81 calls;
 these are instrumented fixture counters, not measured gameplay FPS.
 The exact guest receipt passed and QMP quit normally. The candidate
-remains default-off (RS3D_SUBMIT_DIRECT_STAGE=1) until a whole-title
-flight regression confirms it in context.
+was initially default-off (RS3D_SUBMIT_DIRECT_STAGE=1) until the
+whole-title flight regression documented below.
 
 R68 qualified the optional native vertex arena DMA window against
 the actual Xbox kernel physical-address service. It passed 28
@@ -870,7 +870,7 @@ packed/grouped NV2A rendering fixture: all expected sampled depth,
 scissor, texture, alpha, blend and fog pixel values agreed and the
 guest PASS/normal QMP exit were observed. This scope does not cover
 unrelated DMA addresses or prove a live-title speedup. The option
-remains default-off (RS3D_NV2A_ARENA_DMA=1).
+was initially default-off (RS3D_NV2A_ARENA_DMA=1).
 
 R72 and R72b independently ran the compact and full original
 display-list producer through the genuine native graphics pipeline.
@@ -882,7 +882,7 @@ canonical TL/row/key/clip bytes: 140,217 queued vertices, 19,215 keys,
 stride falls from 76 to 36 bytes: initial 65,536-vertex allocation
 from 4,980,736 to 2,359,296 bytes. The removed fields are PC-only
 shader inputs, not original transforms or lighting admission.
-RS3D_NV2A_COMPACT_QUEUE=1 is still default-off pending actual
+RS3D_NV2A_COMPACT_QUEUE=1 was initially default-off pending actual
 whole-title performance/regression evidence.
 
 R74 ran the real native texture lifecycle fixture with optional
@@ -894,8 +894,8 @@ unqualified-swizzle fallback and in-place alias cases. Exact output,
 write order and retirement fence counts matched. The option replaces
 repeated bit-by-bit Morton address construction inside actual dirty
 power-of-two texture uploads, not texture ownership or lifetime.
-RS3D_NV2A_MORTON_UPLOAD=1 remains default-off pending the matched
-whole-title run; dirty-upload frequency has not yet been measured.
+RS3D_NV2A_MORTON_UPLOAD=1 was initially default-off pending the matched
+whole-title run; dirty-upload frequency was not yet measured.
 
 R69/R70 compared the N64 Elite Rogues gallery's actual sole Back row
 using the same six-event controller route on disposable disk snapshots.
@@ -951,3 +951,41 @@ checks the exact pinned MIT HAL hash, preserves notices and writes
 an isolated copy. It does not change normal title builds or claim
 physical-hardware S/PDIF/audio parity. Title-media playback has not
 been exercised.
+
+### Whole-title paired native rendering regression
+
+The baseline and A+B+C+D builds used the same owner EXE, data, stock
+64 MiB Xemu configuration, saved-pilot snapshot, original N64 frontend,
+and 15-event controller replay, both with coarse detail profiling.
+Both launched through the original menu, briefing, hangar and intro to
+Mos Eisley; horizontal and vertical inputs were observed, real original
+Pause and Continue were exercised, and further steering took place after
+resume. Both QMP quits were normal. The combined flight also went through
+the original mode-1 respawn before pause/resume; input timing and flight
+positions were not identical, so these are not identical game-physics
+trajectories or a controlled combat FPS comparison.
+
+The exact static selected-pilot menu workload repeated 6,450 ordered
+packets and 13,860 input/output triangles, 30 submissions/30 flips
+with no rejected triangles. Across five baseline and six combined
+windows, the median complete guest interval was 1,475 → 1,087 ms
+(26.3% lower), submission 196 → 133 ms (32.1% lower), and the
+original display-list gather 195 → 81.5 ms (58.2% lower).
+The maximum CPU producer queue allocation fell from 4,980,736 to
+2,359,296 bytes (2.5 MiB saved at this actual stock-64 MiB run);
+the peak live GPU texture bytes remained 3,917,824 for both.
+The actual rendered dense flight workloads were not identical; example
+baseline 75,536 input triangles/15,473 packets in 2,833 ms vs
+combined 73,048/13,512 in 2,889 ms. No controlled dense-flight gain
+or physical-hardware FPS is claimed. Individual exact component
+fixtures plus the combined original-title regression and direct queue
+memory reduction support the default native optimization stack.
+Every optimization can be independently disabled with its flag = 0.
+
+`RS3D_NV2A_DETAIL_PROFILE=1` is an optional diagnostic (off by
+default) that adds coarse display-list gather/pre-submit, queue, dirty
+texture upload, GPU-retirement, and residency fields to the existing
+30-flip profile. It measures real completed work, not every individual
+triangle or an assumed world-culling interval. Because the boundary
+flip presents the previous buffer, compare equivalent workload counts
+and window ordering rather than associating a tick with a screenshot.

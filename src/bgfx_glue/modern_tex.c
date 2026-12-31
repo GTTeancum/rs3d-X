@@ -7,6 +7,9 @@
 #include <string.h>
 #include <bgfx/c99/bgfx.h>
 #include "bgfx_glue/modern.h"
+#if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
+#include "xbox/render_detail.h"
+#endif
 
 enum { MAX_TEXTURES = 0x800 };
 
@@ -389,7 +392,14 @@ u16 modern_TexBind(u16 tex)
     if (t->dirty && t->handle != UINT16_MAX) {
         Upload(t);
         t->dirty = 0;
+#if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
+        xbox_RdetailMaterial(t->paletted?3:(t->flags&HALTEXF_COLOURKEY)?2:1,
+                             t->mips,(uint32_t)t->w*t->h*4);
+#endif
     }
+#if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
+    else if(t->handle!=UINT16_MAX)xbox_RdetailMaterial(0,0,0);
+#endif
     return t->handle;
 }
 

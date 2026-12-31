@@ -21,6 +21,9 @@
 #include <string.h>
 #include <bgfx/c99/bgfx.h>
 #include "bgfx_glue/modern.h"
+#if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
+#include "xbox/render_detail.h"
+#endif
 #include "dx_glue/menu_scale.h"
 #include "world/world_map.h"
 #include "vr/vr.h"
@@ -1810,6 +1813,9 @@ static void RtShade(ModernRt* rt)
 
 u8 modern_RenderFrame(u8* dl)
 {
+#if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
+    uint64_t detail_begin=xbox_RdetailNow();
+#endif
     const double statsStart = RtStatsOn() ? StatsNow() : 0.0;
     struct { u8* ret; HalDLBlock* block; } stack[9];
     u32 depth = 0;
@@ -2096,6 +2102,9 @@ u8 modern_RenderFrame(u8* dl)
         }
     }
 done:;
+#if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
+    uint64_t detail_gathered=xbox_RdetailNow();
+#endif
     const double statsGathered = RtStatsOn() ? StatsNow() : 0.0;
     ModernRt rt;
     if (!s_rtView || !modern_RtBuild(&rt, s_lightMode == MODERN_LIGHT_DYNAMIC))
@@ -2154,6 +2163,10 @@ done:;
     rt.ao = s_lens[0] != 0.0f ? s_frameAo : MODERN_AO_OFF;
     memcpy(rt.lens, s_lens, sizeof rt.lens);
     Surround(rt.surround);
+#if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
+    xbox_RdetailGeometry(detail_gathered-detail_begin,xbox_RdetailNow()-detail_gathered,
+                         s_outCount,sizeof *s_out,s_outMax*(uint32_t)sizeof *s_out);
+#endif
     modern_Submit(s_out, s_outCount, s_draws, s_drawCount, s_lightRows, s_lightRowCount, s_lightMode, &rt);
     if (RtStatsOn())
         RtStatsFrame(statsGathered - statsStart, statsBuilt - statsGathered, StatsNow() - statsBuilt,

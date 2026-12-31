@@ -1,0 +1,67 @@
+#if defined(RS3D_NV2A_DETAIL_PROFILE)
+#include "xbox/render_detail.h"
+#include <limits.h>
+#if !defined(RS3D_DETAIL_HOST)
+#include <xboxkrnl/xboxkrnl.h>
+uint64_t xbox_RdetailNow(void){return KeQueryPerformanceCounter();}
+void re_Log(const char *fmt,...);
+#endif
+static XboxRenderDetail s;
+static uint32_t add(uint32_t a,uint32_t b){return b>UINT32_MAX-a?UINT32_MAX:a+b;}
+void xbox_RdetailGeometry(uint64_t gather,uint64_t prep,uint32_t vertices,uint32_t stride,uint32_t capacity)
+{
+    s.gather_count=add(s.gather_count,1);s.vertices=add(s.vertices,vertices);
+    s.gather_ticks+=gather;s.prep_ticks+=prep;s.stride=stride;
+    s.arena_bytes=capacity;if(capacity>s.arena_peak)s.arena_peak=capacity;
+}
+void xbox_RdetailMaterial(unsigned kind,unsigned mips,uint32_t bytes)
+{
+    if(!kind){s.clean=add(s.clean,1);return;}
+    if(kind==1)s.plain=add(s.plain,1);
+    else if(kind==2)s.keyed=add(s.keyed,1);
+    else s.paletted=add(s.paletted,1);
+    if(mips)s.mips=add(s.mips,1);
+    s.material_bytes=add(s.material_bytes,bytes);
+}
+void xbox_RdetailResidency(unsigned create,uint32_t bytes)
+{
+    if(create){
+        s.created=add(s.created,1);s.live_n=add(s.live_n,1);s.live_bytes=add(s.live_bytes,bytes);
+        if(s.live_bytes>s.live_peak)s.live_peak=s.live_bytes;
+    }else{
+        s.destroyed=add(s.destroyed,1);
+        if(s.live_n)s.live_n--;
+        s.live_bytes=s.live_bytes<bytes?0:s.live_bytes-bytes;
+    }
+}
+void xbox_RdetailUpload(unsigned swizzled,uint32_t bytes,uint64_t fence,uint64_t write)
+{
+    if(swizzled)s.swizzled=add(s.swizzled,1);else s.linear=add(s.linear,1);
+    s.upload_bytes=add(s.upload_bytes,bytes);s.fence_ticks+=fence;s.write_ticks+=write;
+}
+XboxRenderDetail xbox_RdetailTake(void)
+{
+    XboxRenderDetail r=s;
+    s=(XboxRenderDetail){.live_n=r.live_n,.live_bytes=r.live_bytes,.live_peak=r.live_bytes};
+    return r;
+}
+#if !defined(RS3D_DETAIL_HOST)
+static uint32_t ms(uint64_t ticks,uint64_t frequency)
+{
+    if(!frequency)return UINT32_MAX;
+    uint64_t seconds=ticks/frequency;
+    if(seconds>=UINT32_MAX/1000u)return UINT32_MAX;
+    return (uint32_t)(seconds*1000u+((ticks%frequency)*1000u)/frequency);
+}
+void xbox_RdetailEmit(uint32_t epoch)
+{
+    XboxRenderDetail v=xbox_RdetailTake();
+    uint64_t hz=KeQueryPerformanceFrequency();
+    re_Log("TEST CPU GATHER tick %u samples %u vertices %u stride %u lastArenaBytes %u peakArenaBytes %u gatherMs %u preSubmitMs %u",
+        epoch,v.gather_count,v.vertices,v.stride,v.arena_bytes,v.arena_peak,ms(v.gather_ticks,hz),ms(v.prep_ticks,hz));
+    re_Log("TEST TEXTURE WORK tick %u clean %u dirty plain/key/pal %u %u %u mip %u sourceUploadBytes %u nativeSw/linear %u %u writesBytes %u waitMs %u copyMs %u",
+        epoch,v.clean,v.plain,v.keyed,v.paletted,v.mips,v.material_bytes,v.swizzled,v.linear,v.upload_bytes,ms(v.fence_ticks,hz),ms(v.write_ticks,hz));
+    re_Log("TEST TEXTURE RESIDENCY tick %u create/free %u %u live %u bytes %u peakBytes %u",epoch,v.created,v.destroyed,v.live_n,v.live_bytes,v.live_peak);
+}
+#endif
+#endif
