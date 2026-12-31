@@ -477,7 +477,23 @@ RE_FUNC(0x0043BAA8, void, __cdecl, Settings_Store, (void));
 void __cdecl Passcode_Submit(const char* code)
 {
     u32 savable = 0;
+#if defined(NXDK) && defined(RS3D_N64_FRONTEND)
+    // The retained PC console wheel supplies eight characters, while the
+    // matched PC executable's Cheat_Apply hashes ten dash-padded bytes.
+    // Its eight-byte backing array has zero padding, not two dashes.
+    // Keep the original wheel and PC cheat table; adapt only the input
+    // width at this frontend boundary (no N64 ROM table or new cheats).
+    char pcCode[11];
+    memcpy(pcCode,code,8);
+    pcCode[8]=pcCode[9]='-';
+    pcCode[10]='\0';
+    s8 r = Cheat_Apply(pcCode, 0, (u8*)&savable);
+#else
     s8 r = Cheat_Apply(code, 0, (u8*)&savable);
+#endif
+#if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
+    re_Log("TEST original passcode result %d progress %08x",r,g_ProgressWords[0]);
+#endif
     if (r == 0)
         sndFXStart(0x67, 0x6e, 0x40);
     else if (r == 1)
@@ -4807,6 +4823,11 @@ void __cdecl Title_Run(u8 a, u8 b)
 #if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
         extern void rs3d_TestTitleObserve(unsigned,unsigned,unsigned);
         rs3d_TestTitleObserve(state,menu->screen,menu->selected);
+        extern void rs3d_TestWheelObserve(unsigned,unsigned,bool,const u8*);
+        if(state==0xd && menu->screen==7 && menu->selected==0)
+            rs3d_TestWheelObserve(codeLen,g_TitleText->current,g_TitleText->speed==0.0f,g_WheelLetters);
+        else
+            rs3d_TestWheelObserve(0,255,false,NULL);
 #endif
         gsys_PollInput();
         Input_PollMenu();

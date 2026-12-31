@@ -687,3 +687,21 @@ workloads; the exact matched menu comparison above is the stricter
 performance control. Both grouped packets and the finite classifier
 are now enabled in the ordinary build, with
 `RS3D_NV2A_PACKET_BATCH=0` and `RS3D_FAST_FINITE=0` reference switches.
+
+### Original console passcode wheel with the PC code table
+
+The retained eight-character console wheel in the matched PC executable
+has a zero-padded backing string, while its original PC passcode
+checker hashes ten dash-filled characters. The N64-style Xbox frontend
+therefore pads only the two missing bytes before calling the original
+PC checker. No new codes, N64 ROM data or progression rules are added.
+
+R50 used the actual cold-booted title, selected OPTIONS and PASSCODES
+using normal decoded directional/button input, rotated the real
+original wheel and accepted each stationary letter of WIMPAMI using A.
+The original ENTER CODE action returned success (1) and set original
+progress bit 0, the PC level-selection unlock. The guest then exited
+via QMP. This is an actual menu-input and original checksum-table
+result, not a substituted profile, direct level selection or N64
+passcode-table emulation. The private regression observes the real
+wheel and typed length; it does not write either.

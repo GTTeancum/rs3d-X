@@ -25,6 +25,13 @@ static unsigned pulse_samples;
 static bool title_active;
 static char screen_observation[32];
 static unsigned title_state,title_screen,title_selected;
+static unsigned wheel_length,wheel_index;
+static bool wheel_stationary;
+static const uint8_t *wheel_chars;
+void rs3d_TestWheelObserve(unsigned length,unsigned index,bool stationary,const uint8_t *letters)
+{
+    wheel_length=length;wheel_index=index;wheel_stationary=stationary;wheel_chars=letters;
+}
 void rs3d_TestTitleObserve(unsigned state,unsigned screen,unsigned selected)
 {
     if(!title_active||state!=title_state||screen!=title_screen||selected!=title_selected)
@@ -43,7 +50,9 @@ static bool event_view(const char *view)
 {
     // The title state is only observed by the original loop; it is never set
     // by this test. The optional suffix matches the original menu screen.
-    unsigned state,screen;char suffix;
+    unsigned state,screen,selected;char suffix;
+    if(sscanf(view,"title:%u:%u:%u%c",&state,&screen,&selected,&suffix)==3)
+        return title_active&&state==title_state&&screen==title_screen&&selected==title_selected;
     if(sscanf(view,"title:%u:%u%c",&state,&screen,&suffix)==2)
         return title_active&&state==title_state&&screen==title_screen;
     if(sscanf(view,"title:%u%c",&state,&suffix)==1)
@@ -89,6 +98,53 @@ void rs3d_TestPadReplay(GsysJoystickState *pads)
         finished=true;re_Log("TEST PAD REPLAY real nonneutral input; disabled");return;
     }
     ReplayEvent *e=&events[next];
+    if(!strncmp(e->view,"passcode:",9)){
+        // Closed-loop, test-only controller driver. Read the real wheel
+        // and length; send ordinary directional or A reports and let the
+        // original inertia, settling and menu logic do all actual editing.
+        // One neutral report separates commands; no direct state mutation.
+        static unsigned active_event=UINT32_MAX,last_length,last_index,attempts;
+        static bool neutral_next;
+        static int polarity=1,last_direction;
+        if(!title_active||title_state!=13||title_screen!=7||title_selected!=0||!wheel_chars)return;
+        const char *want=e->view+9;unsigned n=(unsigned)strlen(want);
+        if(!n||n>8){finished=true;return;}
+        if(active_event!=next){
+            active_event=next;last_length=wheel_length;last_index=255;attempts=0;
+            neutral_next=false;polarity=1;last_direction=0;
+        }
+        if(wheel_length>=n){
+            re_Log("TEST PAD REPLAY wheel entered %u observed letters",wheel_length);
+            ++next;armed=false;reported=false;return;
+        }
+        if(neutral_next){neutral_next=false;return;}
+        if(!wheel_stationary||wheel_index>=29)return;
+        if(++attempts>400){finished=true;re_Log("TEST PAD REPLAY wheel timeout");return;}
+        unsigned target=0;while(target<29&&wheel_chars[target]!=(uint8_t)want[wheel_length])++target;
+        if(target==29){finished=true;return;}
+        if(last_length!=wheel_length){last_length=wheel_length;last_direction=0;}
+        if(last_direction && last_index<29 && last_index!=wheel_index){
+            int diff=(int)wheel_index-(int)last_index;
+            if(diff>14)diff-=29;else if(diff<-14)diff+=29;
+            if((diff>0)!=(last_direction>0))polarity=-polarity;
+        }
+        uint8_t report[20]={0,20};
+        if(wheel_index==target){
+            report[4]=255;
+            last_direction=0;
+            re_Log("TEST PAD REPLAY observed wheel letter %c at length %u",wheel_chars[wheel_index],wheel_length);
+        }else{
+            int diff=(int)target-(int)wheel_index;
+            if(diff>14)diff-=29;else if(diff<-14)diff+=29;
+            int raw=diff>0?polarity:-polarity;
+            // Direction sign in the observed wheel index, for calibration.
+            last_direction=diff>0?1:-1;
+            put16(report+12,raw*22000);
+        }
+        last_index=wheel_index;neutral_next=true;
+        if(!xbox_XidDecode(report,sizeof report,&pads[0]))finished=true;
+        return;
+    }
     if(!event_view(e->view)){
         if(armed){
             // A completed test report may cause the original screen to
