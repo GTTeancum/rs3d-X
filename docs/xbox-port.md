@@ -705,3 +705,12 @@ via QMP. This is an actual menu-input and original checksum-table
 result, not a substituted profile, direct level selection or N64
 passcode-table emulation. The private regression observes the real
 wheel and typed length; it does not write either.
+
+R51 verified the actual original Continue row: Start entered mode 5,
+the captured player position and camera were unchanged between paused
+frames 30 and 60, and A selected Continue. The original loop then
+returned to mode 0; a subsequent horizontal +499 input was processed
+for seven samples, changing heading and advancing position again.
+The guest quit through the monitor after this receipt. This is the
+normal pause/continue transition and actual simulation resumption,
+not a manually set loop mode.
