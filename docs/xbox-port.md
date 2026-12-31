@@ -152,3 +152,15 @@ Xemu fixture passed real clip-space yellow and RGBA8 texture green/alpha
 pixel samples through this bridge (two submissions, one fully clipped
 triangle, one native texture binding), plus non-contiguous-run refusal.
 The full original texture converter and title frame lifecycle remain open.
+
+The original texture conversion pipeline now has a separate stock-memory
+Xemu component fixture. The existing D3D converter and modern texture
+implementation produced RGBA32, animated RGBA32 updates and indexed
+palette rotation; the native bridge uploaded each result and the ordered
+draw-list bridge rendered it to the guest framebuffer. Eight actual
+readback samples matched the original colors and alpha, both textures
+were released through the real deferred-destruction path, and presentation
+and shutdown passed (receipt 0x52535458 ... 0x50415353).
+The fixture uses synthetic pixels only, not title assets. Run
+`bash tests/xbox/build-modern-texture-fixture.sh /path/to/output`.
+Normal title mode and frame-lifecycle integration remain open.
