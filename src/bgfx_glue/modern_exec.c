@@ -589,6 +589,9 @@ static void Fan(const ModernDraw* key, const D3DTLVERTEX* v, u32 count, const Li
         const u32 corner[3] = {0, i - 1, i};
         for (int k = 0; k < 3; k++, out++) {
             out->tl = v[corner[k]];
+#if defined(MODERN_NATIVE_TL_QUEUE)
+            out->row = lit ? (f32)row : -1.0f;
+#else
             if (lit) {
                 memcpy(out->pos, lit[corner[k]].pos, sizeof out->pos);
                 memcpy(out->normal, lit[corner[k]].normal, sizeof out->normal);
@@ -603,6 +606,7 @@ static void Fan(const ModernDraw* key, const D3DTLVERTEX* v, u32 count, const Li
             else
                 memset(out->view, 0, 3 * sizeof *out->view);
             out->view[3] = (f32)s_object;
+#endif
         }
     }
 }
@@ -988,7 +992,9 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
         for (int k = 0; k < 3; k++)   // y is down in the world
             key.up[k] = s_viewHasCamera ? -s_viewLens[k * 3 + 1] : k == 1 ? -1.0f : 0.0f;
     key.shadowed = (u8)(group + 1 > 0 ? (group + 1) | (s_terrain ? 0x80 : 0) : 0);
+#if !defined(MODERN_NATIVE_TL_QUEUE)
     f32 view[4][3];
+#endif
     D3DTLVERTEX t[4];
     for (u32 i = 0; i < count; i++) {
         const Vert* c = &s_verts[idx[i] & (MAX_VERTS - 1)];
@@ -1014,10 +1020,19 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
         }
         if (!gouraud)
             t[i].color = g.flatColor;
+#if !defined(MODERN_NATIVE_TL_QUEUE)
         memcpy(view[i], c->view, sizeof view[i]);
+#endif
     }
     if (hidden == count)                        // else it would hide what is behind it
         return;
+#if defined(MODERN_NATIVE_TL_QUEUE)
+    // Native admission rejects shadowed and lit GPU rows; keep the same
+    // keys and row values, but no unused PC-only position/normal/view copies.
+    // The terrain-only branch below can enter only with s_polyRow < 0
+    // and explicitly emits row -1, identical to an unlit Fan here.
+    Fan(&key, t, count, s_polyRow >= 0 ? s_lit : NULL, s_polyRow, NULL);
+#else
     // Terrain under ray-traced shadows is lit by the sun here (game_fs.sh): its smooth normals go with it, unlit (row -1).
     LitCorner ground[4];
     if (GROUND_SHADOWS && s_terrain && group >= 0 && s_polyRow < 0) {
@@ -1030,6 +1045,7 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
         return;
     }
     Fan(&key, t, count, s_polyRow >= 0 ? s_lit : NULL, s_polyRow, s_needView ? (const f32 (*)[3])view : NULL);
+#endif
 }
 
 static void DrawPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)

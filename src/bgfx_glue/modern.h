@@ -123,12 +123,24 @@ u16  modern_TexBind(u16 tex);              // render thread: the bgfx handle; up
 void modern_TexDestroyPending(void);                               // render thread
 // What vs_game.sc gets: the Direct3D 6 vertex, and for lighting on the GPU the position and normal in the object's space and
 // the row of the light texture (light_PackForGpu) with the lights; row -1: not lit there, the colour is final.
+#if defined(NXDK) && defined(RS3D_NV2A_COMPACT_QUEUE)
+#define MODERN_NATIVE_TL_QUEUE 1
+#endif
 typedef struct ModernVert {
     D3DTLVERTEX tl;
+#if defined(MODERN_NATIVE_TL_QUEUE)
+    // The native consumer reads exactly the TL vertex and this lighting
+    // admission sentinel. Unsupported GPU lighting must still be rejected.
+    f32 row;
+#else
     f32 pos[3], row;
     f32 normal[3];
     f32 view[4];              // position in view space and object (modern_RtAddTri), for the shadow rays (ModernDraw.shadowed)
+#endif
 } ModernVert;
+#if defined(MODERN_NATIVE_TL_QUEUE)
+_Static_assert(sizeof(ModernVert)==36,"native compact CPU queue stride");
+#endif
 enum { MODERN_LIGHT_ROWS = 1024 };        // sets of lights in a frame; beyond them the CPU lights
 
 // Ray-traced sun shadows (modern_rt.c). The solid triangles of views seen through one camera make a group, with a

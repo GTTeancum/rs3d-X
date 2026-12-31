@@ -871,3 +871,16 @@ scissor, texture, alpha, blend and fog pixel values agreed and the
 guest PASS/normal QMP exit were observed. This scope does not cover
 unrelated DMA addresses or prove a live-title speedup. The option
 remains default-off (RS3D_NV2A_ARENA_DMA=1).
+
+R72 and R72b independently ran the compact and full original
+display-list producer through the genuine native graphics pipeline.
+Both returned identical 16-word guest receipts including all original
+texture lock, draw, and pixel assertions, and quit normally. The
+independent host comparison used 4,096 synthetic frames and exact
+canonical TL/row/key/clip bytes: 140,217 queued vertices, 19,215 keys,
+46,739 triangles and 14,219 matching rejections. Native-only queue
+stride falls from 76 to 36 bytes: initial 65,536-vertex allocation
+from 4,980,736 to 2,359,296 bytes. The removed fields are PC-only
+shader inputs, not original transforms or lighting admission.
+RS3D_NV2A_COMPACT_QUEUE=1 is still default-off pending actual
+whole-title performance/regression evidence.
