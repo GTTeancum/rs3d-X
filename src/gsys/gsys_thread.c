@@ -10,7 +10,13 @@
 RE_VAR(0x006DFBA8, GsysThread*, g_ThreadList);
 RE_VAR_DEF(0x006DFBA8, 0x4, GsysThread*, g_ThreadList);
 RE_VAR(0x006DFBB0, CRITICAL_SECTION, g_ThreadCS);
+#if defined(NXDK) && defined(RE_STANDALONE)
+// This standalone variable owns a native lock, not original-image storage.
+// Keep RE_VAR_DEF below so the image tool still marks the original 24 bytes.
+CRITICAL_SECTION g_ThreadCS;
+#else
 RE_VAR_DEF(0x006DFBB0, 0x18, CRITICAL_SECTION, g_ThreadCS);
+#endif
 
 RE_FUNC(0x00588F60, int,   __cdecl,   gsys_ErrorPrintf, (const char* fmt, ...));
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));

@@ -11,11 +11,22 @@
 
 #include <windows.h>
 #include <string.h>
+#ifdef NXDK
+#include "xbox/global_memory.h"
+#endif
 
 RE_VAR(0x006DE578, GsysMemState, g_GsysMem);
 RE_VAR_DEF(0x006DE578, 0x34, GsysMemState, g_GsysMem);
+#ifdef NXDK
+// Keep the exact original 0x34-byte state; NXDK's 28-byte critical section
+// cannot live in the original 24-byte field. All lock operations in this
+// translation unit use one native-owned recursive critical section.
+static CRITICAL_SECTION xbox_GsysCS;
+#define g_GsysCS (&xbox_GsysCS)
+#else
 _Static_assert(sizeof(g_GsysMem.cs) >= sizeof(CRITICAL_SECTION), "lock");
 #define g_GsysCS  (((CRITICAL_SECTION*)(&g_GsysMem.cs)))
+#endif
 
 RE_FUNC(0x00588F60, int, __cdecl, gsys_ErrorPrintf, (const char* fmt, ...));
 

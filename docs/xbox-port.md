@@ -18,15 +18,23 @@ interfaces needed on the target.
 - Three existing source translation units (math, camera utilities, HAL view)
   compiled as COFF-i386 objects after the alias change, with 63 address
   aliases in total. No gameplay result or native title link is claimed.
-- The next observed ABI mismatch is in the memory manager: the original
-  inline lock has 24 bytes whereas NXDK's native critical section needs 28.
-  Preserve the original layout; use a platform-owned lock rather than
-  expanding or casting the original storage.
+- NXDK's native critical section is 28 bytes, not the original 24-byte
+  inline GSYS lock. The memory manager keeps its exact 0x34-byte state and
+  uses a separate native lock. The four standalone file, resource, thread
+  and input lock variables similarly own native locks while keeping their
+  original-image annotations. The bounded GlobalAlloc adapter supplies
+  stable, aligned blocks, zero initialization and real allocation failure.
+- Memory, file, resource and input translation units compile for i386 COFF
+  (64 existing address aliases, standalone compile checks without SDL3). Generic allocation tests pass 5,120 cases.
+  The thread unit still needs the actual Xbox thread/semaphore boundary.
+  The donor-free upstream image-layout audit passes with 3,021 data, 1,045
+  function and 119 library pointers. This is not a native game link.
 
 With the verified NXDK and LLVM command-line tools on PATH:
 
 ```sh
 bash tests/xbox/check-aliases.sh
+bash tests/xbox/check-global-memory.sh
 ```
 
 ## Integration order

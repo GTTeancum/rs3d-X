@@ -11,7 +11,13 @@
 
 #define g_FileError          RE_GLOBAL(0x006E03E8, u32)
 RE_VAR(0x006E03F0, CRITICAL_SECTION, g_FileLock);
+#if defined(NXDK) && defined(RE_STANDALONE)
+// This standalone variable owns a native lock, not original-image storage.
+// Keep RE_VAR_DEF below so the image tool still marks the original 24 bytes.
+CRITICAL_SECTION g_FileLock;
+#else
 RE_VAR_DEF(0x006E03F0, 0x18, CRITICAL_SECTION, g_FileLock);
+#endif
 #define g_FileCS             (&g_FileLock)
 RE_VAR(0x006E0510, GsysFile[8], g_Files);  // [8]
 RE_VAR_DEF(0x006E0510, 0x880, GsysFile[8], g_Files);

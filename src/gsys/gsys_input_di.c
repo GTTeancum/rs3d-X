@@ -64,7 +64,13 @@ RE_VAR_DEF(0x006DEDDC, 0x4, GsysMouseState *, g_MouseStateBuf);
 RE_VAR(0x006DEDE4, GsysKeyboardState *, g_KeyboardStateBuf);
 RE_VAR_DEF(0x006DEDE4, 0x4, GsysKeyboardState *, g_KeyboardStateBuf);
 RE_VAR(0x006DE5B0, CRITICAL_SECTION, g_KeyCharCS);
+#if defined(NXDK) && defined(RE_STANDALONE)
+// This standalone variable owns a native lock, not original-image storage.
+// Keep RE_VAR_DEF below so the image tool still marks the original 24 bytes.
+CRITICAL_SECTION g_KeyCharCS;
+#else
 RE_VAR_DEF(0x006DE5B0, 0x18, CRITICAL_SECTION, g_KeyCharCS);
+#endif
 
 RE_VAR(0x007BEFB4, void *, g_MouseDevice);
 RE_VAR_DEF(0x007BEFB4, 0x4, void *, g_MouseDevice);

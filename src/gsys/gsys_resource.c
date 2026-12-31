@@ -23,7 +23,13 @@ RE_VAR_DEF(0x006DF138, 0x4, GsysResEntry *, g_ResRootDir);
 RE_VAR(0x006DF13C, void *, g_ResCache);
 RE_VAR_DEF(0x006DF13C, 0x4, void *, g_ResCache);
 RE_VAR(0x006DF140, CRITICAL_SECTION, g_ResCS);
+#if defined(NXDK) && defined(RE_STANDALONE)
+// This standalone variable owns a native lock, not original-image storage.
+// Keep RE_VAR_DEF below so the image tool still marks the original 24 bytes.
+CRITICAL_SECTION g_ResCS;
+#else
 RE_VAR_DEF(0x006DF140, 0x18, CRITICAL_SECTION, g_ResCS);
+#endif
 #define g_ResFreeJobs    RE_GLOBAL(0x006DF158, u32)
 RE_VAR(0x006DF15C, GsysFile *, g_ResDataFile);
 RE_VAR_DEF(0x006DF15C, 0x4, GsysFile *, g_ResDataFile);
