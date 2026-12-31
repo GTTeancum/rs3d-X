@@ -29,6 +29,23 @@ static void inputs(unsigned i,ModernDraw *d,ModernVert v[3])
     }
     if(i%127==0)v[0].row=0;
     if(i%271==0)v[1].tl.rhw=0;
+    if(i%13==0){
+        const uint32_t edges[]={0x7f800000,0xff800000,0x7fc00000,0x7fa00001,
+            0,0x80000000,1,0x80000001,0x7f7fffff,0xff7fffff};
+        float f;
+        uint32_t bits=edges[(i/13)%10];memcpy(&f,&bits,4);
+        switch((i/130)%9){
+        case 0:v[0].tl.sx=f;break;
+        case 1:v[1].tl.sy=f;break;
+        case 2:v[2].tl.sz=f;break;
+        case 3:v[1].tl.rhw=f;break;
+        case 4:v[0].tl.tu=f;break;
+        case 5:v[2].row=f;break;
+        case 6:d->pixel[0]=f;break;
+        case 7:d->depth[0]=f;break;
+        default:d->fogZ[0]=f;break;
+        }
+    }
 }
 static void finish(bool pass,unsigned stage){xbox_clip_receipt[8]=stage;xbox_clip_receipt[9]=pass?0x50415353:0x4641494c;for(;;)Sleep(1000);}
 int main(void)

@@ -4,6 +4,7 @@
 #include <pbkit/pbkit.h>
 #include <xboxkrnl/xboxkrnl.h>
 #include <math.h>
+#include "xbox/float_bits.h"
 #include <stddef.h>
 #include <string.h>
 
@@ -452,9 +453,9 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
     // Validate all input before touching the GPU. No silent proxy for a
     // clipped/non-finite original vertex.
     for (uint32_t i = 0; i < count; ++i)
-        if (!isfinite(v[i].sx) || !isfinite(v[i].sy) || !isfinite(v[i].sz) ||
-            !isfinite(v[i].rhw) || v[i].rhw <= 0 || v[i].sz < 0 || v[i].sz > 1 ||
-            !isfinite(v[i].tu) || !isfinite(v[i].tv))
+        if (!xbox_Finite32(v[i].sx) || !xbox_Finite32(v[i].sy) || !xbox_Finite32(v[i].sz) ||
+            !xbox_Finite32(v[i].rhw) || v[i].rhw <= 0 || v[i].sz < 0 || v[i].sz > 1 ||
+            !xbox_Finite32(v[i].tu) || !xbox_Finite32(v[i].tv))
             return false;
     // The previous implementation overwrote one static slice after a full
     // GPU stall before every draw. Reserve disjoint slices until the next

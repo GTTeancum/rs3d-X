@@ -650,3 +650,16 @@ The verified stage contained the same nine files and 69,031,223 bytes
 as the previously tested R43 disc (including the private XBE).
 Missing-file and existing-output refusal tests also passed. The XISO
 is for the owner only; never add it or any original game data to Git.
+
+The optional `RS3D_FAST_FINITE=1` uses the IEEE-754 binary32 exponent
+instead of calling the pinned x87 PDCLib classifier for each geometry
+validation. The actual i386 guest compared 1,004,096 bit patterns
+against the existing library, including both signs, every exponent,
+zero, subnormal, infinities and NaNs: every classification matched.
+The extended clip parity fixture also matched all 50,000 cases against
+the earlier full six-plane source (2,390 refusals, 1,920 clipped-away,
+30,090 single-triangle and 15,600 multi-triangle outputs), including
+NaN/Inf, subnormal, signed-zero and finite extreme inputs. The full
+native NV2A draw-state fixture passed with state caching, packet
+batching and the classifier enabled. A direct original-title flight comparison is running;
+the classifier remains opt-in until the combined title result.

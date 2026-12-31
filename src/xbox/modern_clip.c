@@ -1,6 +1,7 @@
 #if defined(NXDK) && defined(RE_MODERN_RENDERER)
 #include "xbox/modern_clip.h"
 #include <math.h>
+#include "xbox/float_bits.h"
 #include <string.h>
 
 // Translation of vs_game.sc's position and original fog equations to
@@ -42,10 +43,10 @@ static unsigned quant(float v)
 
 static bool project_position(const ClipVertex *v,D3DTLVERTEX *out)
 {
-    if(!isfinite(v->w)||v->w<=0.0f)return false;
+    if(!xbox_Finite32(v->w)||v->w<=0.0f)return false;
     float inv=1.0f/v->w;
     float x=v->px*inv,y=v->py*inv,z=v->depth*inv;
-    if(!isfinite(x)||!isfinite(y)||!isfinite(z)||!isfinite(inv)||
+    if(!xbox_Finite32(x)||!xbox_Finite32(y)||!xbox_Finite32(z)||!xbox_Finite32(inv)||
         x<-0.001f||x>640.001f||y<-0.001f||y>480.001f||z<-0.00001f||z>1.00001f)
         return false;
     D3DTLVERTEX d={.sx=fminf(640.0f,fmaxf(0.0f,x)),
@@ -70,9 +71,9 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
     if(!d||!in||!out||!count||d->clipSpace>1||d->shadowed||d->shiny||
         (d->fog && d->fogZ[3]!=0.0f))return false;
     for(unsigned i=0;i<3;++i)
-        if(!isfinite(in[i].row)||in[i].row>=0.0f ||
-            !isfinite(in[i].tl.sx)||!isfinite(in[i].tl.sy)||!isfinite(in[i].tl.sz)||
-            !isfinite(in[i].tl.rhw)||!isfinite(in[i].tl.tu)||!isfinite(in[i].tl.tv))
+        if(!xbox_Finite32(in[i].row)||in[i].row>=0.0f ||
+            !xbox_Finite32(in[i].tl.sx)||!xbox_Finite32(in[i].tl.sy)||!xbox_Finite32(in[i].tl.sz)||
+            !xbox_Finite32(in[i].tl.rhw)||!xbox_Finite32(in[i].tl.tu)||!xbox_Finite32(in[i].tl.tv))
             return false;
     if(!d->clipSpace){
         for(unsigned i=0;i<3;++i)
@@ -80,9 +81,9 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
         for(unsigned i=0;i<3;++i)out[i]=in[i].tl;
         *count=3;return true;
     }
-    for(unsigned i=0;i<4;++i)if(!isfinite(d->pixel[i]))return false;
-    if(!isfinite(d->depth[0])||!isfinite(d->depth[1])||
-       (d->fog&&(!isfinite(d->fogZ[0])||!isfinite(d->fogZ[1]))))return false;
+    for(unsigned i=0;i<4;++i)if(!xbox_Finite32(d->pixel[i]))return false;
+    if(!xbox_Finite32(d->depth[0])||!xbox_Finite32(d->depth[1])||
+       (d->fog&&(!xbox_Finite32(d->fogZ[0])||!xbox_Finite32(d->fogZ[1]))))return false;
     ClipVertex buf[2][12];unsigned n=3;unsigned current=0;
     for(unsigned i=0;i<3;++i){
         const D3DTLVERTEX *s=&in[i].tl;ClipVertex *v=&buf[0][i];
@@ -93,7 +94,7 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
         v->u=s->tu;v->v=s->tv;
         for(unsigned k=0;k<4;++k)v->color[k]=(float)((s->color>>(k*8))&255u);
         v->fog=d->fog?(float)quant(255.0f-(s->sz-d->fogZ[0])*d->fogZ[1]):255.0f;
-        if(!isfinite(v->px)||!isfinite(v->py)||!isfinite(v->depth))return false;
+        if(!xbox_Finite32(v->px)||!xbox_Finite32(v->py)||!xbox_Finite32(v->depth))return false;
     }
     // Most mission triangles are entirely in the original six-plane
     // frustum. The clipping loop would copy the same three vertices six
@@ -104,7 +105,7 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
     for(unsigned i=0;i<3&&wholly_inside;++i)
         for(unsigned p=0;p<6;++p){
             const float d0=plane(&buf[0][i],p);
-            if(!isfinite(d0)||d0<0.0f){wholly_inside=false;break;}
+            if(!xbox_Finite32(d0)||d0<0.0f){wholly_inside=false;break;}
         }
     if(wholly_inside){
         D3DTLVERTEX projected[3];
@@ -126,7 +127,7 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
         for(unsigned i=0;i<n;++i){
             const ClipVertex *x=&a[i],*y=&a[(i+1)%n];
             float dx=plane(x,p),dy=plane(y,p);
-            if(!isfinite(dx)||!isfinite(dy))return false;
+            if(!xbox_Finite32(dx)||!xbox_Finite32(dy))return false;
             if(dx>=0.0f){if(m>=12)return false;b[m++]=*x;}
             if((dx<0.0f&&dy>0.0f)||(dx>0.0f&&dy<0.0f)){if(m>=12)return false;b[m++]=intersect(x,y,dx,dy);}
         }
