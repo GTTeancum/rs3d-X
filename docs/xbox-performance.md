@@ -1,5 +1,11 @@
 # Original Xbox renderer performance
 
+**Acceptance target (2027-01-01):** native 1280×720 on stock 64 MiB,
+sustained 30+ FPS during heavy scenes, with estimated 40+ FPS design
+headroom. Keep the maximum stock PC draw distance and original game
+semantics. Earlier 640×480 guest rates are comparative development
+measurements, not physical hardware estimates or release readiness.
+
 ## R100/R101: enable the validated clipping and submission improvements
 
 The default native NXDK build enables four previously optional renderer

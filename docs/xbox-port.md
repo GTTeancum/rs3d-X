@@ -5,6 +5,23 @@ or a later Xbox. Keep the upstream standalone decompilation as the gameplay
 implementation. Implement only the platform services and display/input
 interfaces needed on the target.
 
+## Release acceptance target (2027-01-01)
+
+Native **1280×720 progressive** output on a stock 64 MiB original Xbox,
+with a sustained 30+ FPS floor in heavy gameplay and an engineering
+headroom target of 40+ FPS. The original N64-style frontend and maximum
+stock PC draw distance remain mandatory. Preserve original gameplay and
+authored assets; do not achieve the target by reducing draw distance or
+upscaling a lower-resolution gameplay framebuffer.
+
+The currently verified 640×480 native route is the development baseline,
+not the release target. Xemu is useful for correctness and controlled
+relative profiling; its measured FPS alone is not a reliable projection
+of physical console throughput. Actual hardware verification remains
+required for the performance floor. Native 720p feasibility, memory
+ownership, aspect and scene coverage must be established before claiming
+release readiness.
+
 ## Current title checkpoint
 
 - **Frontend:** the original N64-style console frontend is the default.
