@@ -75,6 +75,8 @@ export RS_LEAN_PREFLIGHT=${RS3D_NV2A_LEAN_PREFLIGHT:-0}
 export RS_ARENA_DMA=${RS3D_NV2A_ARENA_DMA:-1}
 # Xbox defaults to the existing console frontend, without changing PC gameplay tuning.
 export RS_N64_FRONTEND=${RS3D_N64_FRONTEND:-1}
+# Lock only the retail PC distance targets (16/24); 0 restores adaptive LOD.
+export RS_STOCK_MAX_DRAW_DISTANCE=${RS3D_STOCK_MAX_DRAW_DISTANCE:-1}
 # Comparison builds can retain the original serialized vertex upload.
 export RS_SERIAL_RENDER=${RS3D_NV2A_SERIAL:-0}
 export RS_COMMON_PLANE_STOP=${RS3D_NV2A_COMMON_PLANE_STOP:-0}
@@ -125,6 +127,7 @@ fi
             -DUSBH_USE_EXTERNAL_CONFIG=\"usbh_config_xbox.h\" -include src/re/prelude.h)
         if [[ "$RS_SILENT" == 1 ]]; then flags+=(-DRS3D_BOOT_SILENT=1); fi
         if [[ "$RS_N64_FRONTEND" == 1 ]]; then flags+=(-DRS3D_N64_FRONTEND=1); fi
+        if [[ "$RS_STOCK_MAX_DRAW_DISTANCE" == 1 ]]; then flags+=(-DRS3D_STOCK_MAX_DRAW_DISTANCE=1); fi
         if [[ "$RS_SERIAL_RENDER" == 1 ]]; then flags+=(-DRS3D_NV2A_SERIAL=1); fi
         if [[ "$RS_COMMON_PLANE_STOP" == 1 ]]; then flags+=(-DRS3D_NV2A_COMMON_PLANE_STOP=1); fi
         if [[ "$RS_STATE_CACHE" == 1 ]]; then flags+=(-DRS3D_NV2A_STATE_CACHE=1); fi

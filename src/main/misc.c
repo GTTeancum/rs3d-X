@@ -172,11 +172,20 @@ RE_FUNC(0x004D8A8C, void, __cdecl, World_SetDetail_Raw, (u32 low, u32 high));
 
 u8 Particle_AdaptDetailLevel(f32 dt)
 {
+#if !(defined(NXDK) && defined(RS3D_STOCK_MAX_DRAW_DISTANCE))
     f32 fps = 1.0f / dt;
     bool slow = fps < 15.0f;
     bool fast = !(fps <= 20.0f);
+#endif
     g_detailLowPrev = g_detailLow;
     g_detailHighPrev = g_detailHigh;
+#if defined(NXDK) && defined(RS3D_STOCK_MAX_DRAW_DISTANCE)
+    // Use the retail PC adaptation routine's own upper targets on Xbox.
+    // Do not extend the original terrain cache, fog, or level-specific LOD.
+    (void)dt;
+    g_detailLow = 16.0f;
+    g_detailHigh = 24.0f;
+#else
     if (slow) {
         if (!((long double)g_detailHigh <= 16.0L)) {
             g_detailHigh = (f32)((long double)g_detailHigh - (long double)0.2);
@@ -199,7 +208,15 @@ u8 Particle_AdaptDetailLevel(f32 dt)
         else if ((long double)g_detailHigh < 24.0L)
             g_detailHigh = (f32)((long double)g_detailHigh + (long double)0.1f);
     }
+#endif
     World_SetDetail_Raw(*(u32*)&g_detailLow, *(u32*)&g_detailHigh);
+#if defined(NXDK) && defined(RS3D_STOCK_MAX_DRAW_DISTANCE) && defined(RS3D_TEST_PAD_REPLAY) && defined(RS3D_TEST_PROGRESS)
+    static bool reported;
+    if (!reported) {
+        re_Log("TEST stock PC maximum distance near %08x far %08x", *(u32*)&g_detailLow, *(u32*)&g_detailHigh);
+        reported = true;
+    }
+#endif
     return !(g_detailLowPrev == g_detailLow && g_detailHighPrev == g_detailHigh);
 }
 RE_HOOK(0x00474DED, Particle_AdaptDetailLevel);

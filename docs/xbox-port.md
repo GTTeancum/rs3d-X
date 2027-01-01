@@ -1267,3 +1267,26 @@ The terminal event and normal QMP quit passed the independent
 route verifier. Secondary type configuration is not cable deployment;
 no physical-pad input, victory, medal or save advance is claimed.
 Reproducible replay and verifier: `tests/xbox/campaign-craft/`.
+
+### Stock PC maximum terrain distance on Xbox
+
+The default NXDK build now locks the original PC terrain adaptation
+targets at 16 tiles near and 24 far (the ordinary retail upper targets,
+0x41800000 and 0x41c00000 in the matching GOG executable's
+0x00474DED routine). The desktop adaptive branch is unchanged;
+set `RS3D_STOCK_MAX_DRAW_DISTANCE=0` for the same adaptive behavior
+on Xbox. This stops slow render intervals from shortening the stock
+view. It does not replace the original camera-height policy, widen
+the terrain cache, remove fog, or change the Taloraan 22-tile
+exception, authored cutscene overrides, or other LOD decisions.
+The matching executable's 0x004D8AAF chooses the near value when
+its high threshold exceeds the low threshold (the normal initialized
+ordering); 24 is the separate far target, not a forced 24-tile radius
+everywhere. The corresponding original zFar values are 26 and 38.
+
+The donor-free host test `python3 tests/xbox/stock-draw-distance/check.py`
+exercises the actual adaptation and projection functions in all four
+flag combinations, including the far branch with ordered synthetic
+thresholds, the retail default threshold ordering and Taloraan.
+The fresh native owner image scanner and link passed. Actual Xemu
+flight observation is pending; no performance improvement is claimed.
