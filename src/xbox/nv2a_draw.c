@@ -5,6 +5,12 @@
 #include <xboxkrnl/xboxkrnl.h>
 #include <math.h>
 #include "xbox/float_bits.h"
+#if defined(RS3D_NV2A_CERTIFIED_CLIP_BATCH)
+#include "xbox/issued_clip_internal.h"
+#if defined(XBOX_ISSUED_CLIP)
+#include "xbox/issued_clip_checks.h"
+#endif
+#endif
 #if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
 #include "xbox/render_detail.h"
 #endif
@@ -657,8 +663,13 @@ static void attribute(unsigned index,unsigned size,unsigned format,const void *d
 }
 #endif
 
+#if defined(XBOX_ISSUED_CLIP)
+static bool draw_tl(const D3DTLVERTEX *v,uint32_t count,
+                    const XboxNvState *s,const XboxNvTexture *t,bool issued)
+#else
 bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
                    const XboxNvState *s, const XboxNvTexture *t)
+#endif
 {
     if (!initialized || !frame_open || !v || !s || !count || count % 3 ||
         count > VERTICES_PER_DRAW || (unsigned)s->color > XBOX_NV_MODULATE ||
@@ -671,11 +682,16 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
         return false;
     // Validate all input before touching the GPU. No silent proxy for a
     // clipped/non-finite original vertex.
+#if defined(XBOX_ISSUED_CLIP)
+    if (!(issued ? issued_clip_valid(v,count) : strict_clip_valid(v,count)))
+        return false;
+#else
     for (uint32_t i = 0; i < count; ++i)
         if (!xbox_Finite32(v[i].sx) || !xbox_Finite32(v[i].sy) || !xbox_Finite32(v[i].sz) ||
             !xbox_Finite32(v[i].rhw) || v[i].rhw <= 0 || v[i].sz < 0 || v[i].sz > 1 ||
             !xbox_Finite32(v[i].tu) || !xbox_Finite32(v[i].tv))
             return false;
+#endif
 #if defined(RS3D_NV2A_FRESH_TEXTURE_UPLOAD)
     // Invalidate before issuing any GPU work, including draws via shallow
     // copies or descriptors aliasing an allocation at a different address.
@@ -813,6 +829,23 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
 #endif
     return true;
 }
+
+#if defined(XBOX_ISSUED_CLIP)
+bool xbox_NvDrawTL(const D3DTLVERTEX *v,uint32_t n,const XboxNvState *s,const XboxNvTexture *t)
+{
+    // Public and non-clip producers retain the complete ordered checks.
+    return draw_tl(v,n,s,t,false);
+}
+
+bool xbox_NvDrawIssuedClip(const XboxNvState *s,const XboxNvTexture *t)
+{
+    // No caller-supplied vertex address, count, or "already validated" flag.
+    // Consume before any draw/header check; a failed draw cannot leave credit.
+    uint32_t n;
+    const D3DTLVERTEX *v=xbox_ModernTakeIssuedClip(&n);
+    return v && draw_tl(v,n,s,t,true);
+}
+#endif
 
 const uint32_t *xbox_NvReadBack(uint32_t *pitch)
 {

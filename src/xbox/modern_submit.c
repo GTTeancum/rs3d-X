@@ -3,6 +3,9 @@
 #include "xbox/modern_state.h"
 #include "xbox/modern_clip.h"
 #include "xbox/clip_run.h"
+#if defined(RS3D_NV2A_CERTIFIED_CLIP_BATCH)
+#include "xbox/issued_clip_internal.h"
+#endif
 #include <string.h>
 
 // A native push-buffer can consume this many vertices in each call.
@@ -10,11 +13,34 @@
 enum { BATCH_VERTS = 4095 };
 static D3DTLVERTEX batch[BATCH_VERTS];
 
+#if defined(XBOX_ISSUED_CLIP)
+// Private producer. Only flush arms this after the last triangle has been
+// committed. The renderer has one serialized owner and never passes this
+// CPU array to hardware; no external callback runs while it is armed.
+static uint32_t issued_count;
+
+const D3DTLVERTEX *xbox_ModernTakeIssuedClip(uint32_t *n)
+{
+    const uint32_t issued=issued_count;
+    issued_count=0;
+    if(!n)return NULL;
+    *n=issued;
+    return issued ? batch : NULL;
+}
+#endif
+
 static bool flush(uint32_t *n,const XboxNvState *state,const XboxNvTexture *tex,
                   XboxModernSubmitStats *stats)
 {
     if(!*n)return true;
+#if defined(XBOX_ISSUED_CLIP)
+    issued_count=*n;
+    const bool accepted=xbox_NvDrawIssuedClip(state,tex);
+    issued_count=0;
+    if(!accepted)return false;
+#else
     if(!xbox_NvDrawTL(batch,*n,state,tex))return false;
+#endif
     ++stats->packets;*n=0;
     return true;
 }

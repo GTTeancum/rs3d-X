@@ -526,3 +526,45 @@ vertex copies fell from 173,970 to 56,991 (116,979 fewer 44-byte
 copies). The real stock-RAM native fixture returned its exact
 16-word receipt and exited normally. The host proof also passed
 with the prior run-finite and deferred-color options enabled.
+
+### R115 isolated final-show title timing
+
+The blit-enabled 300-frame Fest title completed mode 0 at 13.19 FPS
+with 13.24 MiB minimum sampled free, all RAM queries and normal exit.
+This used the prior five defaults, explicitly disabled the two new
+geometry defaults, and enabled the same passive phase observer as
+the 13.45 FPS reference. All 270 authored transfers in the nine
+complete flight windows used native blits, with no quad fallbacks
+or queue retries. The ordinary KeTickCount window span was 20,427
+ms, with 5,726 ms reported gross flip time; reference values were
+19,711 and 5,828 ms respectively. The separate phase clock measured
+5,770 of 10,033 ms (57.5%) in the end fence, versus 4,676 of 8,660 ms
+(54.0%) on the reference. These distinct clocks cannot be treated as
+the same absolute time base, and scenes vary. This shows no measured
+overall benefit on the VM, despite all transfers qualifying and
+pixel-exact fixture verification. The option remains off by default;
+physical Xbox performance is not established.
+
+## R116: optional certified private clip submission
+
+`RS3D_NV2A_CERTIFIED_CLIP_BATCH=1` allows the serialized private
+clip submitter to issue its committed CPU batch exactly once, with
+no caller-supplied pointer or count. Public DrawTL still validates
+every vertex. The private path relies only on successful clip
+projection checks for XYZ/W; it retains UV finite checks and the
+original full ordered validator for atypical depth or RHW bit
+patterns. All state, texture, packet, lifetime and failure checks
+remain. The pinned SSE/finite-bit configuration is required; other
+configurations keep their strict reference code. Default is off.
+
+Host and actual stock-RAM native ordered proofs matched 61 cases,
+206,475 ordered vertices, 852 packets, 862 one-use and duplicate
+pairs, and the two mixed overflow packets after mutation. The
+same-image numeric native proof matched all 18,928 comparisons
+(8,064 accepted, 10,864 refused), including 24 actual UV overflows,
+eight genuine clipped zero-W reciprocals, and exact FP state.
+The separate real NV2A raster proof covered seven pairs, 14 native
+presentations, 4,300,800 current and 4,300,800 displayed pixel
+comparisons, 268,276 matching nonbackground pixels and all eight
+zero error words. Both guests returned exact PASS receipts and
+normal QMP exits; no flight performance gain is yet established.

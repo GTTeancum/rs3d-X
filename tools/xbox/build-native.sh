@@ -95,6 +95,8 @@ export RS_GATHER_CLIP_SIGN=${RS3D_NV2A_GATHER_CLIP_SIGN:-0}
 export RS_GATHER_TERRAIN_COLOR=${RS3D_NV2A_GATHER_TERRAIN_COLOR:-0}
 export RS_FAST_FINITE=${RS3D_FAST_FINITE:-1}
 export RS_CLIP_RUN_FINITE=${RS3D_NV2A_CLIP_RUN_FINITE:-0}
+# Only successful output of the private clip arena may use the reduced native check.
+export RS_CERTIFIED_CLIP_BATCH=${RS3D_NV2A_CERTIFIED_CLIP_BATCH:-0}
 export RS_INLINE_FINITE_BITS=${RS3D_NV2A_INLINE_FINITE_BITS:-1}
 export RS_DIRECT_STAGE=${RS3D_SUBMIT_DIRECT_STAGE:-1}
 export RS_DETAIL_PROFILE=${RS3D_NV2A_DETAIL_PROFILE:-0}
@@ -169,6 +171,7 @@ fi
         if [[ "$RS_GATHER_TERRAIN_COLOR" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_TERRAIN_COLOR=1); fi
         if [[ "$RS_FAST_FINITE" == 1 ]]; then flags+=(-DRS3D_FAST_FINITE=1); fi
         if [[ "$RS_CLIP_RUN_FINITE" == 1 ]];then flags+=(-DRS3D_NV2A_CLIP_RUN_FINITE=1);fi
+        if [[ "$RS_CERTIFIED_CLIP_BATCH" == 1 ]]; then flags+=(-DRS3D_NV2A_CERTIFIED_CLIP_BATCH=1); fi
         if [[ "$RS_INLINE_FINITE_BITS" == 1 ]]; then flags+=(-DRS3D_NV2A_INLINE_FINITE_BITS=1); fi
         if [[ "$RS_DIRECT_STAGE" == 1 ]]; then flags+=(-DRS3D_SUBMIT_DIRECT_STAGE=1); fi
         if [[ "$RS_GATHER_CLIP4" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_CLIP4=1); fi
