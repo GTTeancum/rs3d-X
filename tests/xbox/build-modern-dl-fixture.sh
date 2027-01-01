@@ -36,6 +36,7 @@ if [[ ${RS3D_NV2A_GATHER_CLIP4:-0} == 1 ]];then renderer_flags+=" -DRS3D_NV2A_GA
 if [[ ${RS3D_NV2A_SKIP_EMPTY_PLANES:-0} == 1 ]];then renderer_flags+=" -DRS3D_NV2A_SKIP_EMPTY_PLANES=1";fi
 if [[ ${RS3D_NV2A_DEFER_CLIP_COLOR:-0} == 1 ]];then renderer_flags+=" -DRS3D_NV2A_DEFER_CLIP_COLOR=1";fi
 if [[ ${RS3D_NV2A_CLIP_RUN_FINITE:-0} == 1 ]];then renderer_flags+=" -DRS3D_NV2A_CLIP_RUN_FINITE=1";fi
+if [[ ${RS3D_NV2A_CLIP_UNCHANGED_PLANE:-0} == 1 ]];then renderer_flags+=" -DRS3D_NV2A_CLIP_UNCHANGED_PLANE=1";fi
 if [[ ${RS3D_NV2A_GATHER_TERRAIN_KEY:-0} == 1 ]];then renderer_flags+=" -DRS3D_NV2A_GATHER_TERRAIN_KEY=1";fi
 if [[ ${RS3D_TEST_TERRAIN_KEY_NATIVE:-0} == 1 ]];then
     cp "$root/tests/xbox/terrain_base_key_native.h" "$out/"

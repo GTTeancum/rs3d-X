@@ -115,6 +115,7 @@ export RS_PRESENT_PHASES=${RS3D_NV2A_PRESENT_PHASES:-0}
 if [[ "$RS_PRESENT_PHASES" == 1 ]];then export RS_DETAIL_PROFILE=1 RS_PROFILE=1;fi
 # Path-only diagnostic uses the existing detailed/silent profile boundary.
 export RS_DEFER_CLIP_COLOR=${RS3D_NV2A_DEFER_CLIP_COLOR:-1}
+export RS_CLIP_UNCHANGED_PLANE=${RS3D_NV2A_CLIP_UNCHANGED_PLANE:-0}
 export RS_CLIP_COUNTS=${RS3D_NV2A_CLIP_COUNTS:-0}
 if [[ "$RS_CLIP_COUNTS" == 1 ]];then export RS_DETAIL_PROFILE=1 RS_PROFILE=1;fi
 export RS_WIDE_TL_COPY=${RS3D_NV2A_GATHER_WIDE_TL_COPY:-0}
@@ -174,6 +175,7 @@ fi
         if [[ "$RS_ORIGINAL_DITHER" == 1 ]]; then flags+=(-DRS3D_NV2A_ORIGINAL_DITHER=1); fi
         if [[ "$RS_DETAIL_PROFILE" == 1 ]]; then flags+=(-DRS3D_NV2A_DETAIL_PROFILE=1); fi
         if [[ "$RS_DEFER_CLIP_COLOR" == 1 ]];then flags+=(-DRS3D_NV2A_DEFER_CLIP_COLOR=1);fi
+        if [[ "$RS_CLIP_UNCHANGED_PLANE" == 1 ]];then flags+=(-DRS3D_NV2A_CLIP_UNCHANGED_PLANE=1);fi
         if [[ "$RS_CLIP_COUNTS" == 1 ]];then flags+=(-DRS3D_NV2A_CLIP_COUNTS=1);fi
         if [[ "$RS_PRESENT_PHASES" == 1 ]];then flags+=(-DRS3D_NV2A_PRESENT_PHASES=1);fi
         if [[ "$RS_FRESH_TEXTURE_UPLOAD" == 1 ]]; then flags+=(-DRS3D_NV2A_FRESH_TEXTURE_UPLOAD=1); fi

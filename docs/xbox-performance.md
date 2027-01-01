@@ -507,3 +507,22 @@ be independently set to 0 to restore its reference path. Maximum
 stock PC draw distance, source geometry and existing gameplay behavior
 are unchanged. These measurements are not a comprehensive campaign
 performance benchmark or a physical Xbox frame-rate prediction.
+
+## R115: optional unchanged clip-plane copy elimination
+
+`RS3D_NV2A_CLIP_UNCHANGED_PLANE=1` keeps an unchanged polygon in
+its current private clipping buffer when every original edge retains
+its vertex and makes no intersection. It defers copying the retained
+prefix until an actual excluded vertex or cut proves a changed output.
+Both plane distances, the original finite and comparison operations,
+capacity checks, intersection arithmetic and output order remain.
+Reference mode retains the original code. This independent option
+is off pending ordinary flight timing.
+
+The ordered synthetic differential ran 18,432 cases and 58,562
+planes, including 35,560 unchanged planes, 40,638 cuts, all six
+plane masks, guarded output and exact FP status. Original retained
+vertex copies fell from 173,970 to 56,991 (116,979 fewer 44-byte
+copies). The real stock-RAM native fixture returned its exact
+16-word receipt and exited normally. The host proof also passed
+with the prior run-finite and deferred-color options enabled.

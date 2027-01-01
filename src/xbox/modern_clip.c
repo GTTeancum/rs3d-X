@@ -188,24 +188,87 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
 #if defined(RS3D_NV2A_CLIP_COUNTS)
     unsigned measured_planes=0,measured_edges=0,measured_cuts=0;
 #endif
+#if defined(RS3D_NV2A_CLIP_UNCHANGED_PLANE) && !defined(RS3D_CLIP_REFERENCE)
+#define XBOX_CLIP_DELAY_PREFIX 1
+#endif
     for(unsigned p=0;p<6&&n;++p){
 #if defined(RS3D_NV2A_CLIP_COUNTS)
         ++measured_planes;measured_edges+=n;
 #endif
         ClipVertex *a=buf[current],*b=buf[current^1];unsigned m=0;
+#ifdef XBOX_CLIP_DELAY_PREFIX
+        bool changed=false;
+#endif
+#ifdef RS3D_TEST_CLIP_PLANE_COPY
+        unsigned kept=0,writes=0,cuts=0;
+#endif
         for(unsigned i=0;i<n;++i){
             const ClipVertex *x=&a[i],*y=&a[(i+1)%n];
             float dx=plane(x,p),dy=plane(y,p);
             if(!xbox_Finite32(dx)||!xbox_Finite32(dy))return false;
-            if(dx>=0.0f){if(m>=12)return false;b[m++]=*x;}
+            if(dx>=0.0f){
+                if(m>=12)return false;
+#ifdef RS3D_TEST_CLIP_PLANE_COPY
+                ++kept;
+#endif
+#ifdef XBOX_CLIP_DELAY_PREFIX
+                // m is the ORIGINAL output count even when the identical
+                // prefix has not yet been copied. No plane or FP test moves.
+                if(changed){b[m]=*x;
+#ifdef RS3D_TEST_CLIP_PLANE_COPY
+                    ++writes;
+#endif
+                }
+                ++m;
+#else
+                b[m++]=*x;
+#ifdef RS3D_TEST_CLIP_PLANE_COPY
+                ++writes;
+#endif
+#endif
+            }
+#ifdef XBOX_CLIP_DELAY_PREFIX
+            else if(!changed){
+                // First excluded x. Every preceding edge retained exactly
+                // its original x, with no cut. The two buffers never alias.
+                if(m)memcpy(b,a,m*sizeof *a);
+#ifdef RS3D_TEST_CLIP_PLANE_COPY
+                writes+=m;
+#endif
+                changed=true;
+            }
+#endif
             if((dx<0.0f&&dy>0.0f)||(dx>0.0f&&dy<0.0f)){
                 if(m>=12)return false;
+#ifdef XBOX_CLIP_DELAY_PREFIX
+                if(!changed){
+                    // First cut on an inside-to-outside edge. m includes this
+                    // edge's original x, as in the original code above.
+                    if(m)memcpy(b,a,m*sizeof *a);
+#ifdef RS3D_TEST_CLIP_PLANE_COPY
+                    writes+=m;
+#endif
+                    changed=true;
+                }
+#endif
                 b[m++]=intersect(x,y,dx,dy);
+#ifdef RS3D_TEST_CLIP_PLANE_COPY
+                ++cuts;
+#endif
 #if defined(RS3D_NV2A_CLIP_COUNTS)
                 ++measured_cuts;
 #endif
             }
         }
+#ifdef RS3D_TEST_CLIP_PLANE_COPY
+        extern void xbox_TestClipPlaneCopy(unsigned,unsigned,unsigned,unsigned,unsigned);
+        xbox_TestClipPlaneCopy(p,n,kept,writes,cuts);
+#endif
+#ifdef XBOX_CLIP_DELAY_PREFIX
+        // All original operations kept x and made no cut: b[0..m) would
+        // be a byte-exact copy of a[0..n). Continue using a in place.
+        if(!changed)continue;
+#endif
         n=m;current^=1;
     }
     if(n<3){

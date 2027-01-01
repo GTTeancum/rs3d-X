@@ -7,6 +7,7 @@ f=(-std=gnu23 -O2 -fwrapv -fno-strict-aliasing -fno-fast-math -DRE_STANDALONE -D
  -DRS3D_FAST_FINITE=1 -DRS3D_NV2A_INLINE_FINITE_BITS=1 -DRS3D_FAST_CLAMP=1 -I"$r/src/s30/include" -I"$r/third_party/bgfx/include" -I"$r/src" -I"$r/types" -include "$r/src/re/prelude.h")
 [[ ${RS3D_NV2A_COMPACT_QUEUE:-1} != 1 ]]||f+=(-DRS3D_NV2A_COMPACT_QUEUE=1)
 [[ ${RS3D_NV2A_DEFER_CLIP_COLOR:-0} != 1 ]]||f+=(-DRS3D_NV2A_DEFER_CLIP_COLOR=1)
+[[ ${RS3D_NV2A_CLIP_UNCHANGED_PLANE:-0} != 1 ]]||f+=(-DRS3D_NV2A_CLIP_UNCHANGED_PLANE=1)
 case $mode in
  host)cc=${CC:-clang};ext=o;f+=(-DRE_64 -DNXDK -Wno-ignored-attributes -DRS3D_CLIP_RUN_HOST=1);;
  xbox)cc=nxdk-cc;ext=obj;;
