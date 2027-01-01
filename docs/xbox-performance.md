@@ -843,3 +843,35 @@ alternate blits remained complete. All eight failure words were
 zero and the guest exited normally. With actual Fest demand
 98.359% identical scissor among full raster setters, the next
 ordinary title test will measure benefit. Not enabled yet.
+
+### R122 actual deferred repeat and cross-mission regression
+
+The repeat of the exact R121 Fest image also completed all 300
+mode-0 frames and memory queries with normal exit, but observed
+13.75 FPS and 13.38 MiB minimum sampled free. The same nine
+complete flight windows again had 270 fast/early submissions,
+270 matched callback admissions/drains/positive retirements, and
+zero sync fallbacks, handoffs, pauses or scope-end drains. Whole
+profile time was 19,411 ms; summed flip was 2,438 ms, close to
+2,446 ms in the first run, but submit increased to 9,729 ms.
+The first and repeat complete-window positive CRTC retirement
+cadences were respectively 270/14.351 and 270/19.411 guest
+seconds (18.81 and 13.91 per second). The boundaries each had
+exactly one outstanding observation, without queue growth. This
+does not establish an exact final-frame scanout or display
+latency.
+
+The same native image completed normal Corellia frontend,
+snowspeeder selection, steering/release and frame 90 at 14.04 FPS,
+all 90 memory queries, 14.00 MiB minimum free and normal QMP exit.
+Both complete flight windows had 60 total fast/early, admitted,
+drained and positively retired presentations, no fallbacks,
+handoff, pause or scope-end drains; actual retirement cadence
+60/4.199 guest seconds (14.29 per second). The prior seven-default
+Corellia observation was 13.29 FPS.
+
+The deferred ownership behavior is confirmed across both
+routes. The first 18.34 FPS Fest speedup was not repeated, so
+no consistent whole-title improvement is established and the
+option remains off by default. No physical Xbox FPS prediction
+follows from these software-emulated guest-clock observations.
