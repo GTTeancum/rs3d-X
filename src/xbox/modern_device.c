@@ -63,19 +63,33 @@ static bool valid_mode(s16 w,s16 h,u32 bpp,s16 top,s16 bottom)
         ((bpp&255)==16||(bpp&255)==32);
 }
 
+#if defined(RS3D_NV2A_FINAL_SHOW_BLIT)
+#define XBOX_FINAL_SHOW_COPY(p) (game_flip?xbox_NvCopyForFinalShow(p):xbox_NvCopyPictureToBack(p))
+static bool show_impl(unsigned picture,bool game_flip)
+#else
+#define XBOX_FINAL_SHOW_COPY xbox_NvCopyPictureToBack
 static bool show(unsigned picture)
+#endif
 {
 #if defined(RS3D_NV2A_PRESENT_PHASES)
     if(xbox_RdetailShowActive()){
         if(!xbox_NvBeginDisplay())return false;
         uint64_t t=xbox_RdetailNow();
-        if(!xbox_NvCopyPictureToBack(picture))return false;
+        if(!XBOX_FINAL_SHOW_COPY(picture))return false;
         xbox_RdetailShowCopy(xbox_RdetailNow()-t);
         return xbox_NvPresent();
     }
 #endif
-    return xbox_NvBeginDisplay()&&xbox_NvCopyPictureToBack(picture)&&xbox_NvPresent();
+    return xbox_NvBeginDisplay()&&XBOX_FINAL_SHOW_COPY(picture)&&xbox_NvPresent();
 }
+#undef XBOX_FINAL_SHOW_COPY
+#if defined(RS3D_NV2A_FINAL_SHOW_BLIT)
+// Initial mode, shell uploads and repaint retain their original quad.
+static bool show(unsigned picture){return show_impl(picture,false);}
+static bool show_flip(unsigned picture){return show_impl(picture,true);}
+#else
+#define show_flip show
+#endif
 u8 modern_SetMode(s16 w,s16 h,u32 bpp,s16 top,s16 bottom,u32 vsync)
 {
     // The physical mode is stock 480p; bpp is the original logical lock format.
@@ -151,7 +165,7 @@ void modern_Flip(void)
 #if defined(RS3D_NV2A_PRESENT_PHASES)
     xbox_RdetailShowScope(1);
 #endif
-    if(!show(front))fatal("flip");
+    if(!show_flip(front))fatal("flip");
 #if defined(RS3D_NV2A_PRESENT_PHASES)
     xbox_RdetailShowScope(0);
 #endif

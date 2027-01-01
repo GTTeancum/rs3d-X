@@ -11,6 +11,9 @@ typedef struct XboxRenderDetail {
 #endif
 #if defined(RS3D_NV2A_PRESENT_PHASES)
     uint32_t show_begins,show_copies,show_finishes,show_retries;
+#if defined(RS3D_NV2A_FINAL_SHOW_BLIT)
+    uint32_t show_blits,show_old_quads;
+#endif
 #if defined(RS3D_NV2A_PRESENT_CREDIT)
     uint32_t show_waits,show_credits;
 #endif
@@ -31,6 +34,9 @@ void xbox_RdetailFreshUpload(unsigned fresh);
 // must not enter the 30 authored-flip denominator or receive QPC timestamps.
 void xbox_RdetailShowScope(unsigned enter);
 unsigned xbox_RdetailShowActive(void);
+#if defined(RS3D_NV2A_FINAL_SHOW_BLIT)
+void xbox_RdetailShowBlit(unsigned blit);
+#endif
 #if defined(RS3D_NV2A_PRESENT_CREDIT)
 void xbox_RdetailShowPace(unsigned credit);
 #endif

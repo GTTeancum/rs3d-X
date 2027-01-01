@@ -402,3 +402,84 @@ positive native correctness evidence; actual title timing is pending.
   vertices with exact state and terminal receipt. Normal QMP exit.
 
 Both geometry changes remain off; ordinary title timing follows.
+
+### R112 guarded pacing actual title result
+
+The guarded path completed 300 actual Fest frames and all RAM queries,
+normal QMP exit, 13.09 MiB minimum sampled free. Its full-route rate
+was 12.47 FPS versus passive 13.45, but their original mission modes
+differed at the final frame, so this is not a matched performance
+comparison. Even the same initial mode-0 frame 1–270 interval gave
+12.24 versus 13.39 FPS, with different gameplay histories. All nine
+complete flight windows recorded 270 original waits and **zero**
+credits (eight fully mode-0 windows also had zero). The 94 positive
+credits in the complete log occurred in the first five menu windows.
+The native scanout correctness result remains valid; the ordinary
+flight did not use the fast path. Do not loosen the gate without
+further evidence. Leave it off by default.
+
+### R113 actual geometry-group result
+
+With terrain key reuse and deferred clip color both enabled, earlier
+five defaults retained and other options off, the actual 300-frame
+Fest run completed mode 0 at 16.69 FPS, 13.22 MiB minimum sampled
+free, all RAM queries and normal QMP exit. In nine complete within-
+flight windows CPU gathering was 3,072 ms for 3,033,648 vertices
+(101.26 ms per 100,000). Key-only reference runs recorded 6,850/6,514
+ms for 3,125,781/3,151,386 vertices (219.15/206.70 ms per 100,000).
+Ordinary scenes and timing differ, so this is one promising grouped
+observation, not individual causation. The combined native actual
+terrain fixture also exactly matched the prior 307,200-pixel receipt.
+Repeat and wider mission regression are underway before changing
+defaults.
+
+## R114: optional immutable run finite validation
+
+`RS3D_NV2A_CLIP_RUN_FINITE=1` allows the private submission loop to
+reuse only successful, pure integer finite validation of immutable
+draw constants within the current run, after the resolver. The
+witness is revoked at every overflow flush and failed or screen call;
+standalone clipping still fully validates, and all per-vertex checks,
+actual clipping and first-failure ordering remain.
+
+The host differential with deferred color both off and on matched 61
+ordinary cases (206,475 ordered TL vertices and 852 packets), 84
+resolver/overflow mutation cases (393,216 vertices, 132 packets, 48
+actual refusals), all 84 FP-status pairs and 36 direct API repeats.
+Of 194,508 validation gates, 994 actual checks remained and 193,514
+previously successful validations were reused. The actual native
+same-image differential returned the same precise 16-word receipt
+and exited normally. Disabled and unsupported arithmetic/reference
+configurations retain the original emitted code. The new option is
+off pending ordinary title measurements.
+
+## R114: optional final-show 2D transfer
+
+`RS3D_NV2A_FINAL_SHOW_BLIT=1` replaces only a qualified authored
+`modern_Flip` final picture transfer with a stock A8R8G8B8 SRCCOPY.
+The actual 640x480, 2,560-byte pitch, owned nonoverlapping source and
+fresh physical backbuffer are required; unexpected layouts, allocation
+aliases, prior drawing or unsupported mode use the original quad.
+Shell, mode entry and repaint continue using the quad. The transfer
+uses the pinned pbkit source aperture and rebased destination DMA11,
+with the destination offset zero; all actual GPU fences, queue,
+scanout, readback and lifetime ordering remain. The option is off.
+
+Source qualification covered 6,877 independent range/mode/alias
+cases (70 allowed) and 11 exact 21-word method streams; default-off
+native code is equivalent apart from timestamp. Both real native
+exhaustive fixture guests completed 12 actual CRT-selected images
+across all three backs. The candidate used four actual native blits,
+two deliberate quad fallbacks and six ordinary reference quad copies.
+All six full 307,200-pixel reference/test current and displayed images,
+source, previous scanout, opposite-picture guards and subsequent 3D
+texture reads matched in all four channels. The fixture also verifies
+two deliberate stale CPU-visible decoys followed by GPU-only redraws
+(614,400 decoy pixels), with no intervening source read before the
+final transfer, in both builds. All 16-word receipts and two-word
+dirty-generation receipts met the expected mode-specific counts;
+normal QMP exit. Optional phase counts attribute actual blit/fallback
+selection during authored flips. The Xemu GPU backend may download a
+dirty surface for a 2D copy, so no speed or physical hardware parity
+claim follows from the exact native fixture; ordinary title timing
+will determine whether this path is useful.

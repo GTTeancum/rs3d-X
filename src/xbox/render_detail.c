@@ -53,6 +53,12 @@ void xbox_RdetailFreshUpload(unsigned fresh)
 static unsigned show_scope;
 void xbox_RdetailShowScope(unsigned enter){show_scope=enter;}
 unsigned xbox_RdetailShowActive(void){return show_scope;}
+#if defined(RS3D_NV2A_FINAL_SHOW_BLIT)
+void xbox_RdetailShowBlit(unsigned blit){
+    if(!show_scope)return;
+    if(blit)s.show_blits=add(s.show_blits,1);else s.show_old_quads=add(s.show_old_quads,1);
+}
+#endif
 #if defined(RS3D_NV2A_PRESENT_CREDIT)
 void xbox_RdetailShowPace(unsigned credit){
     if(!show_scope)return;
@@ -94,6 +100,9 @@ void xbox_RdetailEmit(uint32_t epoch)
         epoch,paths.screen,paths.inside,paths.fallback,paths.empty,paths.planes,paths.edges,paths.cuts);
 #endif
 #if defined(RS3D_NV2A_PRESENT_PHASES)
+#if defined(RS3D_NV2A_FINAL_SHOW_BLIT)
+    re_Log("TEST PRESENT BLIT tick %u native/old %u %u",epoch,v.show_blits,v.show_old_quads);
+#endif
     re_Log("TEST PRESENT PHASES tick %u begins/copies/queued %u %u %u retries %u ms pace/setup/beginFence/copy/endFence/queue %u %u %u %u %u %u",
         epoch,v.show_begins,v.show_copies,v.show_finishes,v.show_retries,ms(v.show_pace,hz),ms(v.show_setup,hz),
         ms(v.show_begin_fence,hz),ms(v.show_copy,hz),ms(v.show_end_fence,hz),ms(v.show_queue,hz));

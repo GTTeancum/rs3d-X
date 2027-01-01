@@ -1,5 +1,6 @@
 #if defined(NXDK) && defined(RE_MODERN_RENDERER)
 #include "xbox/modern_clip.h"
+#include "xbox/clip_run.h"
 #include <math.h>
 #include "xbox/float_bits.h"
 #include <string.h>
@@ -88,8 +89,13 @@ static bool project(const ClipVertex *v,D3DTLVERTEX *out)
     return true;
 }
 
+#ifdef XBOX_CLIP_FINITE_RUN
+static __attribute__((noinline)) bool clip_triangle(const ModernDraw *d,const ModernVert in[3],
+                             D3DTLVERTEX out[XBOX_MODERN_CLIPPED_MAX],uint32_t *count,bool known)
+#else
 bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
                              D3DTLVERTEX out[XBOX_MODERN_CLIPPED_MAX],uint32_t *count)
+#endif
 {
     if(!d||!in||!out||!count||d->clipSpace>1||d->shadowed||d->shiny||
         (d->fog && d->fogZ[3]!=0.0f))return false;
@@ -107,9 +113,25 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
 #endif
         *count=3;return true;
     }
-    for(unsigned i=0;i<4;++i)if(!xbox_Finite32(d->pixel[i]))return false;
-    if(!xbox_Finite32(d->depth[0])||!xbox_Finite32(d->depth[1])||
-       (d->fog&&(!xbox_Finite32(d->fogZ[0])||!xbox_Finite32(d->fogZ[1]))))return false;
+#ifdef RS3D_TEST_CLIP_RUN_FINITE
+    extern void xbox_TestClipFiniteGate(unsigned reused);
+#ifdef XBOX_CLIP_FINITE_RUN
+    xbox_TestClipFiniteGate(known);
+#else
+    xbox_TestClipFiniteGate(0);
+#endif
+#endif
+#ifdef XBOX_CLIP_FINITE_RUN
+    if(!known)
+#endif
+    {
+        // These are pure integer binary32 checks when reuse is enabled.
+        // Geometry, complete admission, FP comparisons and projection still
+        // execute for every triangle; no draw value is replaced or memoized.
+        for(unsigned i=0;i<4;++i)if(!xbox_Finite32(d->pixel[i]))return false;
+        if(!xbox_Finite32(d->depth[0])||!xbox_Finite32(d->depth[1])||
+           (d->fog&&(!xbox_Finite32(d->fogZ[0])||!xbox_Finite32(d->fogZ[1]))))return false;
+    }
     ClipVertex buf[2][12];unsigned n=3;unsigned current=0;
     for(unsigned i=0;i<3;++i){
         const D3DTLVERTEX *s=&in[i].tl;ClipVertex *v=&buf[0][i];
@@ -202,4 +224,20 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
 #endif
     *count=m;return true;
 }
+#ifdef XBOX_CLIP_FINITE_RUN
+bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
+                             D3DTLVERTEX out[XBOX_MODERN_CLIPPED_MAX],uint32_t *count)
+{
+    return clip_triangle(d,in,out,count,false);       // standalone always validates
+}
+bool xbox_ClipTriangleForRun(XboxClipFiniteRun *run,const ModernDraw *d,const ModernVert in[3],
+                             D3DTLVERTEX out[XBOX_MODERN_CLIPPED_MAX],uint32_t *count)
+{
+    const bool ok=clip_triangle(d,in,out,count,run->validated_draw==d);
+    // Cache only a successfully completed world triangle (including its
+    // completely clipped result); a failed or screen call creates no proof.
+    run->validated_draw=ok&&d->clipSpace?d:NULL;
+    return ok;
+}
+#endif
 #endif

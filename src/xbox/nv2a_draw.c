@@ -18,6 +18,17 @@ _Static_assert(PAGE_SIZE==XBOX_ARENA_PAGE,"Xbox DMA page size");
 #if defined(RS3D_NV2A_PRESENT_CREDIT)
 #include "xbox/present_credit.h"
 #endif
+#if defined(RS3D_NV2A_FINAL_SHOW_BLIT)
+#include "xbox/final_show_packet.h"
+// Same pbkit-owned raster format used by pbkit_draw.c in pinned NXDK.
+extern unsigned int pb_ColorFmt;
+_Static_assert(XBOX_SHOW_FMT3D==NV097_SET_SURFACE_FORMAT_COLOR_LE_A8R8G8B8,"stock 3D A8R8G8B8");
+_Static_assert(XBOX_SHOW_LIMIT==(uint32_t)MAXRAM+1,"pinned DMA3 aperture");
+static bool final_blit_ready,final_blit_eligible;
+static XboxNvBlitReceipt final_receipt;
+static void final_count(uint32_t *v){if(*v!=UINT32_MAX)++*v;}
+XboxNvBlitReceipt xbox_NvBlitReceipt(void){return final_receipt;}
+#endif
 #include <stddef.h>
 #include <string.h>
 
@@ -279,6 +290,22 @@ static bool init(unsigned extras)
         xbox_PaceInit(&pace_state,pb_back_buffer_width(),pb_back_buffer_height(),pb_back_buffer_pitch(),
                       pace_scan(),pace_back());
 #endif
+#if defined(RS3D_NV2A_FINAL_SHOW_BLIT)
+    final_blit_ready=false;final_blit_eligible=false;final_receipt=(XboxNvBlitReceipt){0};
+#if !defined(RS3D_NV2A_SERIAL) && !defined(RS3D_NV2A_ORIGINAL_DITHER)
+    if(extras && pb_back_buffer_width()==XBOX_SHOW_W && pb_back_buffer_height()==XBOX_SHOW_H &&
+       pb_back_buffer_pitch()==XBOX_SHOW_PITCH && pb_ColorFmt==XBOX_SHOW_FMT3D){
+        // 16 PRAMIN bytes from the SDK's reserved block, once per pb_init.
+        // Pinned SDK owns handles 2..14,16,17; it already binds GR 9f and 62
+        // to subchannels 3 and 4. Class 30 explicitly disables optional state.
+        struct s_CtxDma null_gr;
+        pb_create_gr_ctx(XBOX_SHOW_NULL,GR_CLASS_30,&null_gr);
+        if(null_gr.ChannelID==XBOX_SHOW_NULL && null_gr.Class==GR_CLASS_30 && null_gr.isGr==1 && null_gr.Inst){
+            pb_bind_channel(&null_gr);final_blit_ready=true;
+        }
+    }
+#endif
+#endif
     upload_vertex_program();
     finish_gpu();
     return true;
@@ -301,6 +328,9 @@ bool xbox_NvShutdown(void)
     vertex_capacity=vertex_used=0;
 #if defined(RS3D_NV2A_PRESENT_CREDIT)
     pace_state=(XboxPaceState){0};
+#endif
+#if defined(RS3D_NV2A_FINAL_SHOW_BLIT)
+    final_blit_eligible=final_blit_ready=false;
 #endif
     pb_show_debug_screen();
     pb_kill();
@@ -357,6 +387,11 @@ static bool begin(uint32_t clear_argb, int picture, bool clear)
 #if defined(RS3D_NV2A_STATE_CACHE)
     // Target selection, pb_reset and any clear may alter GPU state.
     draw_state_valid=vertex_format_valid=false;
+#endif
+#if defined(RS3D_NV2A_FINAL_SHOW_BLIT)
+    // Only this completed, non-clearing display-target begin grants ownership.
+    // An accepted ordinary draw revokes it even if a later readback drains its arena.
+    final_blit_eligible=picture<0 && !clear;
 #endif
     frame_open = true;
     return true;
@@ -646,6 +681,9 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
     // copies or descriptors aliasing an allocation at a different address.
     fresh_owner = NULL;
 #endif
+#if defined(RS3D_NV2A_FINAL_SHOW_BLIT)
+    final_blit_eligible=false;
+#endif
     // The previous implementation overwrote one static slice after a full
     // GPU stall before every draw. Reserve disjoint slices until the next
     // actual fence, keeping FIFO state and texture ordering unchanged.
@@ -781,6 +819,9 @@ const uint32_t *xbox_NvReadBack(uint32_t *pitch)
     if (!initialized || !frame_open || !pitch)
         return NULL;
     finish_gpu();
+#if defined(RS3D_NV2A_FINAL_SHOW_BLIT)
+    final_blit_eligible=false; // an unqualified inspection does not reopen a display begin
+#endif
     *pitch = pb_back_buffer_pitch();
     return (const uint32_t*)(const void*)(target >= 0 ? pb_extra_buffer(target) : pb_back_buffer());
 }
@@ -817,6 +858,47 @@ bool xbox_NvCopyPictureToBack(unsigned picture)
     };
     return xbox_NvDrawTL(v,6,&s,&t);
 }
+
+#if defined(RS3D_NV2A_FINAL_SHOW_BLIT)
+bool xbox_NvCopyForFinalShow(unsigned picture)
+{
+    // Preserve the old rejection contract. Never manufacture a picture or a successful show.
+    if(!initialized || !frame_open || target>=0 || picture>=extra_count || !extra_valid[picture])
+        return false;
+    if(final_blit_ready && final_blit_eligible && !vertex_used && vertex_capacity>=6){
+        const void *src=pb_extra_buffer(picture),*dst=pb_back_buffer();
+        if(src && dst && src!=dst){
+            const uint32_t src_bus=physical(src),dst_bus=physical(dst);
+            if(xbox_FinalBlitQualified(pb_back_buffer_width(),pb_back_buffer_height(),pb_back_buffer_pitch(),
+                                       pb_ColorFmt,src_bus,dst_bus)){
+                // Both live pbkit allocations are physically contiguous. The preceding display
+                // begin has fenced DMA11's retarget to this very back; do not add dst_bus twice.
+                // Source is read-only. Do not advance the ring, reset the arena or move a fence.
+                pb_end(xbox_FinalBlitPacket(pb_begin(),src_bus));
+                final_blit_eligible=false;final_count(&final_receipt.copies);
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+                xbox_RdetailShowBlit(1);
+#endif
+#if defined(RS3D_NV2A_FRESH_TEXTURE_UPLOAD)
+                fresh_owner=NULL;
+#endif
+#if defined(RS3D_NV2A_STATE_CACHE)
+                draw_state_valid=vertex_format_valid=false;
+#endif
+                return true;
+            }
+        }
+    }
+    bool copied=xbox_NvCopyPictureToBack(picture);
+    if(copied){
+        final_count(&final_receipt.fallbacks);
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+        xbox_RdetailShowBlit(0);
+#endif
+    }
+    return copied;
+}
+#endif
 
 bool xbox_NvCopyExtraToBack(void) { return xbox_NvCopyPictureToBack(0); }
 

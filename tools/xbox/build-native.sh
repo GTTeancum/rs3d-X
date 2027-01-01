@@ -94,6 +94,7 @@ export RS_SHELL_SCRATCH=${RS3D_NV2A_SHARED_SHELL_SCRATCH:-0}
 export RS_GATHER_CLIP_SIGN=${RS3D_NV2A_GATHER_CLIP_SIGN:-0}
 export RS_GATHER_TERRAIN_COLOR=${RS3D_NV2A_GATHER_TERRAIN_COLOR:-0}
 export RS_FAST_FINITE=${RS3D_FAST_FINITE:-1}
+export RS_CLIP_RUN_FINITE=${RS3D_NV2A_CLIP_RUN_FINITE:-0}
 export RS_INLINE_FINITE_BITS=${RS3D_NV2A_INLINE_FINITE_BITS:-1}
 export RS_DIRECT_STAGE=${RS3D_SUBMIT_DIRECT_STAGE:-1}
 export RS_DETAIL_PROFILE=${RS3D_NV2A_DETAIL_PROFILE:-0}
@@ -120,6 +121,8 @@ export RS_WIDE_TL_COPY=${RS3D_NV2A_GATHER_WIDE_TL_COPY:-0}
 export RS_TEXTURE_PUSH_DIRECT=${RS3D_NV2A_TEXTURE_PUSH_DIRECT:-0}
 # Optional credit for a strictly proven completed previous scanout; never turns off GPU waits.
 export RS_PRESENT_CREDIT=${RS3D_NV2A_PRESENT_CREDIT:-0}
+# Experimental stock A8R8G8B8 final-present SRCCOPY; generic copies/fences stay unchanged.
+export RS_FINAL_SHOW_BLIT=${RS3D_NV2A_FINAL_SHOW_BLIT:-0}
 export RS_XID_NO_WAIT=${RS3D_XID_NO_WAIT:-0}
 # Optional exact Xbox CPU-side material staging; native update ordering stays unchanged.
 export RS_BORROW_RGBA=${RS3D_NV2A_BORROW_RGBA:-0}
@@ -164,6 +167,7 @@ fi
         if [[ "$RS_GATHER_CLIP_SIGN" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_CLIP_SIGN=1); fi
         if [[ "$RS_GATHER_TERRAIN_COLOR" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_TERRAIN_COLOR=1); fi
         if [[ "$RS_FAST_FINITE" == 1 ]]; then flags+=(-DRS3D_FAST_FINITE=1); fi
+        if [[ "$RS_CLIP_RUN_FINITE" == 1 ]];then flags+=(-DRS3D_NV2A_CLIP_RUN_FINITE=1);fi
         if [[ "$RS_INLINE_FINITE_BITS" == 1 ]]; then flags+=(-DRS3D_NV2A_INLINE_FINITE_BITS=1); fi
         if [[ "$RS_DIRECT_STAGE" == 1 ]]; then flags+=(-DRS3D_SUBMIT_DIRECT_STAGE=1); fi
         if [[ "$RS_GATHER_CLIP4" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_CLIP4=1); fi
@@ -183,6 +187,7 @@ fi
         if [[ "$RS_WIDE_TL_COPY" == 1 ]];then flags+=(-DRS3D_NV2A_GATHER_WIDE_TL_COPY=1);fi
         if [[ "$RS_TEXTURE_PUSH_DIRECT" == 1 ]]; then flags+=(-DRS3D_NV2A_TEXTURE_PUSH_DIRECT=1); fi
         if [[ "$RS_PRESENT_CREDIT" == 1 ]];then flags+=(-DRS3D_NV2A_PRESENT_CREDIT=1);fi
+        if [[ "$RS_FINAL_SHOW_BLIT" == 1 ]];then flags+=(-DRS3D_NV2A_FINAL_SHOW_BLIT=1);fi
         if [[ "$RS_XID_NO_WAIT" == 1 ]]; then flags+=(-DRS3D_XID_NO_WAIT=1); fi
         if [[ "$RS_BORROW_RGBA" == 1 ]]; then flags+=(-DRS3D_NV2A_BORROW_RGBA=1); fi
         if [[ "$RS_PALETTE_LUT" == 1 ]]; then flags+=(-DRS3D_NV2A_PALETTE_LUT=1); fi

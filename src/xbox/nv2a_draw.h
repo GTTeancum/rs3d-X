@@ -51,6 +51,12 @@ XboxNvPaceReceipt xbox_NvPaceReceipt(void);
 #endif
 bool xbox_NvBeginPicture(unsigned picture, bool clear, uint32_t clear_argb);
 bool xbox_NvCopyPictureToBack(unsigned picture);
+#if defined(RS3D_NV2A_FINAL_SHOW_BLIT)
+// Narrow entry used only by the final display pass. Ordinary copies retain the 3D path.
+bool xbox_NvCopyForFinalShow(unsigned picture);
+typedef struct XboxNvBlitReceipt {uint32_t copies,fallbacks;} XboxNvBlitReceipt;
+XboxNvBlitReceipt xbox_NvBlitReceipt(void);
+#endif
 const uint32_t *xbox_NvReadPicture(unsigned picture, uint32_t *pitch);
 bool xbox_NvShutdown(void);
 bool xbox_NvBegin(uint32_t clear_argb);

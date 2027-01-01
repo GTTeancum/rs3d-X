@@ -2,6 +2,7 @@
 #include "xbox/modern_submit.h"
 #include "xbox/modern_state.h"
 #include "xbox/modern_clip.h"
+#include "xbox/clip_run.h"
 #include <string.h>
 
 // A native push-buffer can consume this many vertices in each call.
@@ -54,6 +55,11 @@ bool xbox_ModernSubmitDraws(const ModernVert *v,uint32_t count,
             if(!tex||!tex->memory)return false;
             ++result.textureBinds;
         }
+#ifdef XBOX_CLIP_FINITE_RUN
+        // The resolver above may alter a current or later run. Nothing is
+        // qualified before it; the proof is private to this draw invocation.
+        XboxClipFiniteRun clip_run={0};
+#endif
         uint32_t n=0;
         for(uint32_t j=0;j<d->count;j+=3){
             D3DTLVERTEX tri[XBOX_MODERN_CLIPPED_MAX];uint32_t m;
@@ -65,11 +71,22 @@ bool xbox_ModernSubmitDraws(const ModernVert *v,uint32_t count,
 #else
             D3DTLVERTEX *dst = tri;
 #endif
+#ifdef XBOX_CLIP_FINITE_RUN
+            if(!xbox_ClipTriangleForRun(&clip_run,d,v+d->first+j,dst,&m))return false;
+#else
             if(!xbox_ModernClipTriangle(d,v+d->first+j,dst,&m))return false;
+#endif
             ++result.inputTriangles;
             if(!m){++result.clippedAway;continue;}
             if(m%3||m>XBOX_MODERN_CLIPPED_MAX)return false;
-            if(n>BATCH_VERTS-m&&!flush(&n,&state,tex,&result))return false;
+            if(n>BATCH_VERTS-m){
+                if(!flush(&n,&state,tex,&result))return false;
+#ifdef XBOX_CLIP_FINITE_RUN
+                // NvDrawTL is an externally observable boundary. Do not
+                // carry immutable-input qualification through that call.
+                clip_run.validated_draw=NULL;
+#endif
+            }
             // If the tail was too short, keep the original exact flush
             // boundary (including zero-output triangles) and then copy.
 #if defined(RS3D_SUBMIT_DIRECT_STAGE)
