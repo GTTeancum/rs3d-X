@@ -41,6 +41,9 @@ XboxNvBlitReceipt xbox_NvBlitReceipt(void){return final_receipt;}
 #include <stddef.h>
 #include <string.h>
 #include "xbox/scissor_bytes.h"
+#if defined(RS3D_NV2A_REUSE_RASTER_SCISSOR) && defined(RS3D_NV2A_STATE_CACHE)
+#include "xbox/draw_key_equal.h"
+#endif
 
 // Native vertex program consumes post-transform XYZ (in screen/depth units),
 // homogeneous W, float RGBA, and linear-rectangle texel coordinates.
@@ -683,6 +686,16 @@ static void set_state(const XboxNvState *s)
         p = pb_push1(p, NV097_SET_BLEND_FUNC_DFACTOR, s->blend == XBOX_NV_BLEND_ADD ?
             NV097_SET_BLEND_FUNC_DFACTOR_V_ONE : NV097_SET_BLEND_FUNC_DFACTOR_V_ONE_MINUS_SRC_ALPHA);
     }
+#if defined(RS3D_NV2A_REUSE_RASTER_SCISSOR) && defined(RS3D_NV2A_STATE_CACHE)
+    // The only live raster owner is this target's command stream. Never suppress
+    // initialization: every begin and accepted alternate blit clear draw_state_valid.
+    // Keep all other raster writes (including conditional ones); preserve their pb_end.
+    _Static_assert(sizeof s->scissor==8,"four native 16-bit window coordinates");
+    if(draw_state_valid && xbox_DrawKeyEqual(s->scissor,previous_state.scissor,sizeof s->scissor)){
+        pb_end(p);
+        return;
+    }
+#endif
     p = pb_push1(p, NV097_SET_WINDOW_CLIP_TYPE, 0);
     const uint32_t x = s->scissor[0], y = s->scissor[1];
     const uint32_t right = x + s->scissor[2] - 1, bottom = y + s->scissor[3] - 1;
@@ -792,8 +805,8 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
         pixel_program(s->color, s->alpha, s->fog, s->fog_argb);
     if(!draw_state_valid || !same_raster_state(s,&previous_state)){
 #if defined(RS3D_NV2A_SCISSOR_DEMAND) && defined(RS3D_NV2A_DETAIL_PROFILE)
-        // Observe only. The original complete raster-state write remains
-        // unconditional after its original eligibility decision.
+        // Observe the original full-setter decision, independently of any
+        // optional reuse inside that setter. No classification changes it.
         xbox_ScissorSet(&scissor_tracker,draw_state_valid,s->scissor,previous_state.scissor);
 #endif
         set_state(s);

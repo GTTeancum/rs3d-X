@@ -154,6 +154,11 @@ if [[ "$RS_DEFER_PRESENT" == 1 ]]; then
     nxdk-cc -I"$root/src" -c "$out/pbkit-present-receipt.c" -o "$out/objects/pbkit-present-receipt.obj"
 fi
 export RS_SCISSOR_DEMAND=${RS3D_NV2A_SCISSOR_DEMAND:-0}
+# Reuse the 17 NV097 window methods only within the same proven raster state lifetime.
+export RS_SCISSOR_REUSE=${RS3D_NV2A_REUSE_RASTER_SCISSOR:-0}
+if [[ "$RS_SCISSOR_REUSE" == 1 && "$RS_STATE_CACHE" != 1 ]];then
+    echo 'Scissor reuse needs the ordinary raster cache.' >&2;exit 2
+fi
 if [[ "$RS_SCISSOR_DEMAND" == 1 ]];then
     [[ "$RS_STATE_CACHE" == 1 ]] || { echo "Scissor demand needs the ordinary state cache." >&2; exit 2; }
     export RS_DETAIL_PROFILE=1 RS_PROFILE=1
@@ -232,6 +237,7 @@ fi
         if [[ "$RS_PALETTE_LUT" == 1 ]]; then flags+=(-DRS3D_NV2A_PALETTE_LUT=1); fi
         if [[ "$RS_PALETTE_STORAGE" == 1 ]]; then flags+=(-DRS3D_NV2A_PALETTE_STORAGE=1); fi
         if [[ "$RS_SCISSOR_DEMAND" == 1 ]];then flags+=(-DRS3D_NV2A_SCISSOR_DEMAND=1);fi
+        if [[ "$RS_SCISSOR_REUSE" == 1 ]];then flags+=(-DRS3D_NV2A_REUSE_RASTER_SCISSOR=1);fi
         if [[ "$RS_LEAN_PREFLIGHT" == 1 ]]; then flags+=(-DRS3D_NV2A_LEAN_PREFLIGHT=1); fi
         if [[ "$RS_REPLAY" == 1 ]]; then flags+=(-DRS3D_TEST_PAD_REPLAY=1); fi
         if [[ "$RS_PROGRESS" == 1 ]]; then flags+=(-DRS3D_TEST_PROGRESS=1); fi

@@ -799,3 +799,47 @@ empty-DL/scope checks, all eight zero failure words and normal
 guest exit. This proves the deferred ownership contract in the
 fixture, not CPU overlap benefit or a hardware FPS gain.
 Ordinary title timing follows.
+
+### R121 first actual deferred-only Fest observation
+
+At stock memory and the seven prior defaults, the deferred-only
+title passed 300 actual mode-0 frames at 18.34 FPS, minimum
+sampled free 13.24 MiB, all RAM queries and normal QMP exit.
+Nine complete 30-flip intervals recorded **270 of 270** authored
+fast presentations; in every case the real completion callback
+had not published at the post-enqueue sample. There were 270
+subsequent actual drains, 270 matched callback admissions and
+270 positive retirements, with zero sync fallbacks, handoffs,
+pauses or scope-end drains in those intervals.
+
+The complete nine flight windows spanned 14,351 guest-clock ms,
+with 2,446 ms in modern_Flip. Some drain time is now recorded at
+later dependencies, making flip timing alone unsuitable for a
+speed claim. Total authored frame rate was above the earlier
+seven-default 14.15–16.69 FPS observations. This is promising
+but remains a single title trial; repeat and another craft/level
+regression are needed before changing defaults.
+
+## R121: optional redundant scissor register group reuse
+
+`RS3D_NV2A_REUSE_RASTER_SCISSOR=1` may omit only the original final
+17 clip-window methods from a full raster setter when its
+previously valid cached scissor matches all eight bytes exactly.
+Every other state method, shader, fence, texture binding, and
+packet end remains. First writes, changed windows, target/reset
+and alternate 2D invalidation retain the full group. The option
+requires the original state cache and is off by default.
+
+Host tests matched 124,416 original setter pairs with and
+without dither, each differing scissor byte and invalid-cache
+case. The default-off native object is identical to the prior
+one and the no-cache path is inert. Actual native stock-RAM
+reference and candidate fixture checked 30 distinct physical
+scanouts, 510 actual window latch values, 9,216,000 current
+and 9,216,000 selected pixel comparisons. Thirty-five eligible
+groups removed exactly 1,190 FIFO dwords; all 2,020 remaining
+payload dwords stayed identical. Both first writes after actual
+alternate blits remained complete. All eight failure words were
+zero and the guest exited normally. With actual Fest demand
+98.359% identical scissor among full raster setters, the next
+ordinary title test will measure benefit. Not enabled yet.
