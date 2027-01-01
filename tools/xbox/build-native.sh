@@ -84,6 +84,7 @@ export RS_COMMON_PLANE_STOP=${RS3D_NV2A_COMMON_PLANE_STOP:-1}
 # Renderer comparison and timing; the validated state cache is default.
 export RS_STATE_CACHE=${RS3D_NV2A_STATE_CACHE:-1}
 export RS_PACKET_BATCH=${RS3D_NV2A_PACKET_BATCH:-1}
+export RS_DRAW_COMMIT=${RS3D_NV2A_DRAW_COMMIT:-0}
 export RS_SHELL_SCRATCH=${RS3D_NV2A_SHARED_SHELL_SCRATCH:-0}
 export RS_FAST_FINITE=${RS3D_FAST_FINITE:-1}
 export RS_INLINE_FINITE_BITS=${RS3D_NV2A_INLINE_FINITE_BITS:-1}
@@ -133,6 +134,7 @@ fi
         if [[ "$RS_COMMON_PLANE_STOP" == 1 ]]; then flags+=(-DRS3D_NV2A_COMMON_PLANE_STOP=1); fi
         if [[ "$RS_STATE_CACHE" == 1 ]]; then flags+=(-DRS3D_NV2A_STATE_CACHE=1); fi
         if [[ "$RS_PACKET_BATCH" == 1 ]]; then flags+=(-DRS3D_NV2A_PACKET_BATCH=1); fi
+        if [[ "$RS_DRAW_COMMIT" == 1 ]]; then flags+=(-DRS3D_NV2A_DRAW_COMMIT=1); fi
         if [[ "$RS_SHELL_SCRATCH" == 1 ]]; then flags+=(-DRS3D_NV2A_SHARED_SHELL_SCRATCH=1); fi
         if [[ "$RS_FAST_FINITE" == 1 ]]; then flags+=(-DRS3D_FAST_FINITE=1); fi
         if [[ "$RS_INLINE_FINITE_BITS" == 1 ]]; then flags+=(-DRS3D_NV2A_INLINE_FINITE_BITS=1); fi

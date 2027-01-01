@@ -70,3 +70,43 @@ initial gameplay regression coverage, not whole-level parity or a
 universal speedup. Wider campaign performance regression continues.
 The private owner images, instrumentation and raw guest logs are not
 distributed.
+
+### Calamari follow-up (R101/R102)
+
+The former build and combined candidate completed the same ordinary
+N64 frontend route, allowed V-wing selection, steering and neutral
+release through frame 90 in independent stock 64 MiB guests. The
+first candidate attempt was interrupted by the surrounding execution
+session limit before flight, then the standalone candidate passed.
+
+| Route | Prior FPS | Candidate FPS | Prior minimum free RAM | Candidate minimum free RAM |
+|---|---:|---:|---:|---:|
+| Calamari, 90 frames | 5.91 | 11.95 | 15.82 MiB | 16.19 MiB |
+
+The rate is 89 intervals on the guest clock; all 90 memory queries
+succeeded in both completed runs and both guests quit normally. The
+actual scenes and texture histories were not identical. In the two
+complete mission profiling windows, input triangles were 378,184 /
+371,001, submission time 6,214 / 2,018 ms, and gathering 4,441 /
+2,168 ms (prior / candidate). This is observational emulator evidence,
+not an exact hardware performance prediction.
+
+## R102: optional bounded push-buffer commit consolidation
+
+With `RS3D_NV2A_PACKET_BATCH=1`, the opt-in
+`RS3D_NV2A_DRAW_COMMIT=1` coalesces texture, vertex array formats and
+offsets, and draw methods into one push-buffer commit when the entire
+stream fits pbkit's 128-dword block limit. Large draws split at the
+same logical prefix boundary, keeping all texture binds, state writes,
+vertex offsets and draw segments in their original FIFO order. It
+never changes texture residency or memory update synchronization.
+The flag is off by default pending gameplay timing and regression.
+
+The synthetic native draw fixture was run independently with the
+switch off and on. Both actual 64 MiB Xemu guests returned exactly
+identical 32-word receipts, including visible first/last markers for
+3,000 and 4,095 vertices, a linear texture update, a small subsequent
+draw, clipping/state checks, and a full 640x480 framebuffer hash of
+`0x90cfccb5`. The fixture covers both sides of the packet budget and
+normal QMP shutdown. This is exact fixture parity, not a claimed FPS
+improvement or whole-game parity.

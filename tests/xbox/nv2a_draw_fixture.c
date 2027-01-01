@@ -179,6 +179,55 @@ static void verify_submit(const XboxNvTexture *texture)
     xbox_nv_receipt[31]=1;
 }
 
+// Both sides of the 128-dword submit budget: actual visible first/last
+// triangles with degenerate interior triangles; no donor geometry.
+static D3DTLVERTEX long_draw[4095];
+static void marker(D3DTLVERTEX *v,float x,float y,uint32_t color)
+{
+    v[0]=vertex(x,y,0.5f,color,0,0);
+    v[1]=vertex(x+48,y,0.5f,color,1,0);
+    v[2]=vertex(x,y+48,0.5f,color,0,1);
+}
+static void long_markers(unsigned n,float y,uint32_t first,uint32_t last)
+{
+    for(unsigned i=0;i<n;++i)long_draw[i]=vertex(0,0,0.5f,0xffffffff,0,0);
+    marker(long_draw,32,y,first);
+    marker(long_draw+n-3,128,y,last);
+}
+static void verify_draw_commit_boundaries(void)
+{
+    if(!xbox_NvBegin(0xff000000))fail("third begin");
+    uint8_t rgba[3*5*4];
+    memset(rgba,255,sizeof rgba);
+    XboxNvTexture linear={0};
+    if(!xbox_NvTextureCreate(&linear,3,5,rgba,12)||linear.swizzled)fail("linear texture");
+    XboxNvState state={.color=XBOX_NV_MODULATE,.alpha=XBOX_NV_TEXTURE,
+        .rgba_write_mask=15,.clamp_u=true,.clamp_v=true,.scissor={0,0,640,480}};
+    long_markers(3000,32,0xffff0000,0xff00ff00);
+    if(!xbox_NvDrawTL(long_draw,3000,&state,&linear))fail("budget first draw");
+    if(sample(40,40)!=0xffff0000||sample(136,40)!=0xff00ff00)fail("budget markers");
+    xbox_nv_receipt[29]=sample(136,40);
+    // No skipped/reordered texture binding even after an update.
+    for(unsigned i=0;i<15;++i){rgba[4*i]=0;rgba[4*i+1]=0;}
+    if(!xbox_NvTextureUpdate(&linear,0,0,3,5,rgba,12))fail("linear update");
+    long_markers(4095,112,0xffffffff,0xffffffff);
+    if(!xbox_NvDrawTL(long_draw,4095,&state,&linear))fail("budget split draw");
+    if(sample(40,120)!=0xff0000ff||sample(136,120)!=0xff0000ff)fail("budget split markers");
+    xbox_nv_receipt[30]=sample(136,120);
+    state.color=state.alpha=XBOX_NV_VERTEX;
+    marker(long_draw,32,192,0xffffff00);
+    if(!xbox_NvDrawTL(long_draw,3,&state,NULL)||sample(40,200)!=0xffffff00)
+        fail("budget short draw");
+    uint32_t pitch=0;const uint32_t *fb=xbox_NvReadBack(&pitch);
+    if(!fb||pitch!=640*4)fail("budget full frame");
+    uint32_t h=2166136261u;
+    for(unsigned y=0;y<480;++y)for(unsigned x=0;x<640;++x)
+        h=(h^fb[y*pitch/4+x])*16777619u;
+    xbox_nv_receipt[31]=h;
+    xbox_NvTextureDestroy(&linear);
+    if(!xbox_NvPresent())fail("budget present");
+}
+
 int main(void)
 {
     xbox_nv_receipt[0] = 0x52534e56; // RSNV, real guest entry
@@ -374,8 +423,9 @@ int main(void)
     verify_submit(&texture);
     xbox_NvTextureDestroy(&texture);
     xbox_nv_receipt[21]=1;
-    if (!xbox_NvPresent() || !xbox_NvShutdown())
-        fail("native present and shutdown");
+    if (!xbox_NvPresent())fail("native present");
+    verify_draw_commit_boundaries();
+    if (!xbox_NvShutdown())fail("native shutdown");
     xbox_nv_receipt[22]=1;
     xbox_nv_receipt[27]=0x50415353;
     for (;;) Sleep(1000);

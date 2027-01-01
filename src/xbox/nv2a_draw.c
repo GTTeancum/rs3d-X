@@ -409,9 +409,8 @@ static uint32_t log2pow2(uint32_t n)
     return r;
 }
 
-static void set_texture(const XboxNvTexture *t, const XboxNvState *s)
+static uint32_t *texture_packet(uint32_t *p,const XboxNvTexture *t, const XboxNvState *s)
 {
-    uint32_t *p = pb_begin();
     if (t) {
         p = pb_push1(p, NV097_SET_TEXTURE_OFFSET, physical(t->memory));
         if (t->swizzled) {
@@ -433,8 +432,15 @@ static void set_texture(const XboxNvTexture *t, const XboxNvState *s)
     }
     for (unsigned i = 1; i < 4; ++i)
         p = pb_push1(p, NV097_SET_TEXTURE_CONTROL0 + i * 0x40, 0x0003ffc0);
-    pb_end(p);
+    return p;
 }
+#if !defined(RS3D_NV2A_DRAW_COMMIT) || !defined(RS3D_NV2A_PACKET_BATCH)
+static void set_texture(const XboxNvTexture *t,const XboxNvState *s)
+{
+    uint32_t *p=pb_begin();
+    pb_end(texture_packet(p,t,s));
+}
+#endif
 
 static void set_state(const XboxNvState *s)
 {
@@ -568,28 +574,46 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
     pixel_program(s->color, s->alpha, s->fog, s->fog_argb);
     set_state(s);
 #endif
-    set_texture(s->color == XBOX_NV_VERTEX && s->alpha == XBOX_NV_VERTEX ? NULL : t, s);
-
+    const XboxNvTexture *binding=s->color == XBOX_NV_VERTEX && s->alpha == XBOX_NV_VERTEX ? NULL : t;
     uint32_t *p;
+#if defined(RS3D_NV2A_DRAW_COMMIT) && defined(RS3D_NV2A_PACKET_BATCH)
+    // pbkit's debug contract limits each begin/end block to 128 dwords.
+    // Keep the exact texture/attribute methods, in the original order.
+    // The largest prefix is 22 texture + 17 default format + 16 attribute
+    // dwords. Each draw segment is exactly six dwords. A larger draw gets
+    // its own block (at most 17 segments, 102 dwords).
+    uint32_t *packet=pb_begin();
+    p=texture_packet(packet,binding,s);
+#else
+    set_texture(binding,s);
+#endif
 #if defined(RS3D_NV2A_STATE_CACHE)
     if(!vertex_format_valid)
 #endif
     {
+#if !defined(RS3D_NV2A_DRAW_COMMIT) || !defined(RS3D_NV2A_PACKET_BATCH)
         p=pb_begin();
+#endif
         pb_push(p++, NV097_SET_VERTEX_DATA_ARRAY_FORMAT, 16);
         for (unsigned i = 0; i < 16; ++i)
             *p++ = NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F;
+#if !defined(RS3D_NV2A_DRAW_COMMIT) || !defined(RS3D_NV2A_PACKET_BATCH)
         pb_end(p);
+#endif
     }
 #if defined(RS3D_NV2A_PACKET_BATCH)
     // Identical methods in identical order. Only the CPU push-buffer
     // commit boundary changes; all four offsets remain per-draw.
+#if !defined(RS3D_NV2A_DRAW_COMMIT)
     p=pb_begin();
+#endif
     p=attribute_packet(p,0,4,NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F,&upload[0].position);
     p=attribute_packet(p,3,4,NV_COLOR_FORMAT,&upload[0].color);
     p=attribute_packet(p,4,4,NV_COLOR_FORMAT,&upload[0].fog);
     p=attribute_packet(p,9,4,NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F,&upload[0].tex);
+#if !defined(RS3D_NV2A_DRAW_COMMIT)
     pb_end(p);
+#endif
 #else
     attribute(0,4,NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F,&upload[0].position);
     attribute(3,4,NV_COLOR_FORMAT,&upload[0].color);
@@ -603,7 +627,14 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
     // Hardware draw-array packets encode at most 256 vertices. Keep each
     // packet a whole number of triangles within the begin/end primitive.
 #if defined(RS3D_NV2A_PACKET_BATCH)
+#if defined(RS3D_NV2A_DRAW_COMMIT)
+    if ((uint32_t)(p-packet) + 6*((count+254)/255) > 128) {
+        pb_end(p);
+        p=pb_begin();
+    }
+#else
     p=pb_begin();
+#endif
 #endif
     for (uint32_t first = 0; first < count;) {
         uint32_t n = count - first;
