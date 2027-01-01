@@ -83,6 +83,8 @@ export RS_SERIAL_RENDER=${RS3D_NV2A_SERIAL:-0}
 export RS_COMMON_PLANE_STOP=${RS3D_NV2A_COMMON_PLANE_STOP:-1}
 # Renderer comparison and timing; the validated state cache is default.
 export RS_STATE_CACHE=${RS3D_NV2A_STATE_CACHE:-1}
+# Optional exact single-bit-scan calculation of swizzled dimensional exponents.
+export RS_TEXTURE_DIM_BSR=${RS3D_NV2A_TEXTURE_DIM_BSR:-0}
 export RS_PACKET_BATCH=${RS3D_NV2A_PACKET_BATCH:-1}
 export RS_DRAW_COMMIT=${RS3D_NV2A_DRAW_COMMIT:-0}
 # R104–R106 exact render-key comparison measured in Fest and Corellia.
@@ -109,6 +111,9 @@ export RS_PROFILE=${RS3D_NV2A_PROFILE:-0}
 export RS_CLIP_COUNTS=${RS3D_NV2A_CLIP_COUNTS:-0}
 if [[ "$RS_CLIP_COUNTS" == 1 ]];then export RS_DETAIL_PROFILE=1 RS_PROFILE=1;fi
 export RS_XID_NO_WAIT=${RS3D_XID_NO_WAIT:-0}
+# Optional exact Xbox CPU-side material staging; native update ordering stays unchanged.
+export RS_BORROW_RGBA=${RS3D_NV2A_BORROW_RGBA:-0}
+export RS_PALETTE_LUT=${RS3D_NV2A_PALETTE_LUT:-0}
 export RS_PALETTE_STORAGE=${RS3D_NV2A_PALETTE_STORAGE:-0}
 # This optional private test mode uses the title's own SoundCard=FALSE
 # setting and an isolated settings filename; it never plays any game music.
@@ -140,6 +145,7 @@ fi
         if [[ "$RS_SERIAL_RENDER" == 1 ]]; then flags+=(-DRS3D_NV2A_SERIAL=1); fi
         if [[ "$RS_COMMON_PLANE_STOP" == 1 ]]; then flags+=(-DRS3D_NV2A_COMMON_PLANE_STOP=1); fi
         if [[ "$RS_STATE_CACHE" == 1 ]]; then flags+=(-DRS3D_NV2A_STATE_CACHE=1); fi
+        if [[ "$RS_TEXTURE_DIM_BSR" == 1 ]]; then flags+=(-DRS3D_NV2A_TEXTURE_DIM_BSR=1); fi
         if [[ "$RS_PACKET_BATCH" == 1 ]]; then flags+=(-DRS3D_NV2A_PACKET_BATCH=1); fi
         if [[ "$RS_DRAW_COMMIT" == 1 ]]; then flags+=(-DRS3D_NV2A_DRAW_COMMIT=1); fi
         if [[ "$RS_DRAW_KEY_EQUAL" == 1 ]]; then flags+=(-DRS3D_NV2A_DRAW_KEY_EQUAL=1); fi
@@ -161,6 +167,8 @@ fi
         if [[ "$RS_SKIP_EMPTY_PLANES" == 1 ]]; then flags+=(-DRS3D_NV2A_SKIP_EMPTY_PLANES=1); fi
         if [[ "$RS_PROFILE" == 1 || "$RS_DETAIL_PROFILE" == 1 ]]; then flags+=(-DRS3D_NV2A_PROFILE=1); fi
         if [[ "$RS_XID_NO_WAIT" == 1 ]]; then flags+=(-DRS3D_XID_NO_WAIT=1); fi
+        if [[ "$RS_BORROW_RGBA" == 1 ]]; then flags+=(-DRS3D_NV2A_BORROW_RGBA=1); fi
+        if [[ "$RS_PALETTE_LUT" == 1 ]]; then flags+=(-DRS3D_NV2A_PALETTE_LUT=1); fi
         if [[ "$RS_PALETTE_STORAGE" == 1 ]]; then flags+=(-DRS3D_NV2A_PALETTE_STORAGE=1); fi
         if [[ "$RS_LEAN_PREFLIGHT" == 1 ]]; then flags+=(-DRS3D_NV2A_LEAN_PREFLIGHT=1); fi
         if [[ "$RS_REPLAY" == 1 ]]; then flags+=(-DRS3D_TEST_PAD_REPLAY=1); fi

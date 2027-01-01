@@ -6,4 +6,8 @@
 // The existing modern texture converter owns numeric handles. Resolve a
 // valid handle to the real target texture for render-thread submission.
 const XboxNvTexture *xbox_BgfxTexture(uint16_t handle);
+#if defined(RS3D_NV2A_BORROW_RGBA)
+void xbox_BgfxUploadBorrowedRGBA8(uint16_t id,uint16_t width,uint16_t height,
+                                  const uint8_t *pixels,uint32_t size);
+#endif
 #endif

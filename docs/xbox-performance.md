@@ -226,3 +226,57 @@ Both real native donor-free guest tests completed with exact expected
 receipts and normal QMP quit. These primitive-level tests establish the
 specified arithmetic results only; no claim of gameplay FPS improvement
 or complete image parity is made for the new options.
+
+### R106 first-fill gameplay result
+
+The optional first-fill path completed 300 actual Fest frames, all
+RAM queries and normal QMP exit. In nine complete in-flight windows
+its fresh/fenced counts were 365/60, and all 124 log windows reconciled
+with the upload totals. Reference/candidate upload counts were 375/425,
+with upload-wait time 3,254/421 ms and copy time 51/29 ms. Actual guest
+FPS was 12.45/12.59, with 13.22 MiB minimum sampled free for the
+candidate. The fence wait reduction is substantial, but overall FPS
+is nearly unchanged and workloads are not identical. Keep the option
+off by default until a stronger aggregate result is available.
+
+### R107 integrated gather result
+
+The three optional gather arithmetic paths also passed the real native
+display-list fixture together with the enabled key comparison and four
+previous default options: exact prior 16-word state/pixel receipt,
+normal QMP exit. The actual Fest title completed 300 frames, all RAM
+queries and normal QMP exit at 12.91 FPS / 13.29 MiB minimum sampled
+free. This did not improve on the key-only 13.49–13.55 FPS runs, so
+all three gather switches remain optional. No per-switch or physical
+hardware speed conclusion is drawn.
+
+## R109: optional texture preparation and dimension arithmetic
+
+Three independent native options remain off by default:
+
+- `RS3D_NV2A_BORROW_RGBA=1`: valid plain non-keyed level-zero RGBA
+  storage can be borrowed through the existing synchronous native
+  update, avoiding a needless temporary allocation/copy/free. The
+  native provider owns and frees only owned buffers; keyed material,
+  mip conversion and invalid input remain on the original paths.
+- `RS3D_NV2A_PALETTE_LUT=1`: bounded exact RGB-triplet lookup
+  conversion, preserving the original indexed color/alpha, rotation,
+  mip and end-of-buffer behavior.
+- `RS3D_NV2A_TEXTURE_DIM_BSR=1`: exact integer floor-log2 for the
+  native texture packet's dimensions, including zero and non-power
+  inputs. The pinned Pentium III object emits BSR, not newer CPU
+  instructions. Every packet word and physical-address lookup is
+  retained; no texture residency or GPU fence is changed.
+
+Host material tests passed 378 combinations and 1,053 mip uploads
+for each palette storage layout and all four switch combinations,
+with exact bytes; 42 plain uploads avoided temporary allocations.
+Guarded and provider tests include actual palette rotation, page-end
+inputs and 13 validation/OOM/rejection cases. The dimension fixture
+matched 131,171 integers and 15,384 texture packets (276,832 method
+words and 30,752 physical lookups). Both native control and combined
+candidate (these three options plus fresh-fill) contained the expected
+compiled paths and completed the actual native texture-order fixture
+with identical prior 16-word receipts, including 8,320 current and
+8,320 presented pixels and 160 guards each. Both quit normally.
+Actual flight timing for the combined texture path is pending.

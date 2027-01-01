@@ -7,6 +7,12 @@
 #include <string.h>
 #include <bgfx/c99/bgfx.h>
 #include "bgfx_glue/modern.h"
+#if defined(NXDK) && defined(RS3D_NV2A_BORROW_RGBA)
+#include "xbox/bgfx_texture.h"
+#endif
+#if defined(NXDK) && defined(RS3D_NV2A_PALETTE_LUT)
+#include "xbox/material_palette.h"
+#endif
 #if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
 #include "xbox/render_detail.h"
 #endif
@@ -346,9 +352,23 @@ static void Upload(const ModernTex* t)
     const u32 n = (u32)t->w * t->h;
     const int keyed = (t->flags & HALTEXF_COLOURKEY) != 0;
     const bgfx_texture_handle_t handle = {t->handle};
+#if defined(NXDK) && defined(RS3D_NV2A_BORROW_RGBA)
+    // The Xbox backend consumes level-zero pixels before returning. Plain
+    // RGBA is already final; don't allocate and copy only to free immediately.
+    // Key bleed, mip edges/levels and indexed conversion still use staging.
+    if (!t->paletted && !keyed && !t->mips && t->texels && t->byteSize == n * 4) {
+        xbox_BgfxUploadBorrowedRGBA8(t->handle,t->w,t->h,t->texels,t->byteSize);
+        return;
+    }
+#endif
     const bgfx_memory_t* mem = bgfx_alloc(n * 4);
     if (t->paletted) {
         u32 rgba[0x100];
+#if defined(NXDK) && defined(RS3D_NV2A_PALETTE_LUT)
+        if (t->palCount==16 || t->palCount==256)
+            xbox_MaterialPalette(rgba,t->palette,t->palCount);
+        else
+#endif
         for (u32 i = 0; i < 0x100; i++) {
             const u8* e = t->palette + (i < t->palCount ? i : 0) * 3;
             rgba[i] = e[0] | (u32)e[1] << 8 | (u32)e[2] << 16 | 0xff000000u;

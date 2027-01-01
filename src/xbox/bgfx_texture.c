@@ -70,6 +70,21 @@ void bgfx_update_texture_2d(bgfx_texture_handle_t handle, uint16_t layer,
         fail("unsupported or invalid texture update");
 }
 
+#if defined(RS3D_NV2A_BORROW_RGBA)
+void xbox_BgfxUploadBorrowedRGBA8(uint16_t id,uint16_t width,uint16_t height,
+                                  const uint8_t *pixels,uint32_t size)
+{
+    // Fixed contract: one whole base layer at (0,0), packed RGBA rows.
+    // This directly consumes the caller's bytes through the same checked,
+    // synchronous native update. No ownership transfer on success or error.
+    const uint32_t pitch=(uint32_t)width*4;
+    if (!width || !height || (uint64_t)pitch*height>size ||
+        !xbox_BgfxTexture(id) ||
+        !xbox_NvTextureUpdate(&textures[id],0,0,width,height,pixels,pitch))
+        fail("unsupported or invalid texture update");
+}
+#endif
+
 void bgfx_destroy_texture(bgfx_texture_handle_t handle)
 {
     if (!xbox_BgfxTexture(handle.idx))

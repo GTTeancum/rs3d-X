@@ -432,9 +432,16 @@ void xbox_NvTextureDestroy(XboxNvTexture *t)
 
 static uint32_t log2pow2(uint32_t n)
 {
+#if defined(RS3D_NV2A_TEXTURE_DIM_BSR)
+    // floor(log2(n)), with zero returning zero just like the shift loop.
+    // OR 1 preserves every nonzero input's top bit and makes CLZ defined.
+    _Static_assert(sizeof(unsigned)*__CHAR_BIT__==32,"32-bit NXDK unsigned");
+    return 31u-(uint32_t)__builtin_clz((unsigned)n|1u);
+#else
     uint32_t r = 0;
     while (n > 1) { n >>= 1; ++r; }
     return r;
+#endif
 }
 
 static uint32_t *texture_packet(uint32_t *p,const XboxNvTexture *t, const XboxNvState *s)
