@@ -108,6 +108,13 @@ static bool same_raster_state(const XboxNvState *a,const XboxNvState *b)
 }
 #endif
 
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+#if defined(RS3D_NV2A_SERIAL) || defined(RS3D_NV2A_FRESH_TEXTURE_UPLOAD) || defined(RS3D_NV2A_PRESENT_CREDIT) || defined(RS3D_NV2A_FINAL_SHOW_BLIT)
+#error "Deferred authored present requires the ordinary final quad, original vblank and native texture barriers"
+#endif
+#include "xbox/present_lease_runtime.inl"
+#endif
+
 static void finish_gpu(void)
 {
 #if defined(RS3D_NV2A_FRESH_TEXTURE_UPLOAD)
@@ -117,6 +124,9 @@ static void finish_gpu(void)
     pb_wait_until_gr_not_busy();
     // Both FIFO consumption and raster completion are established. Every
     // queued draw's vertex slice can now be reused.
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+    lreceipt_after_raw_fence(); // completion of FIFO/GR alone is not a callback receipt
+#endif
     vertex_used=0;
 }
 
@@ -296,6 +306,9 @@ static bool init(unsigned extras)
     extra_count = extras;
     initialized = true;
     pb_show_front_screen();
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+    linit(extras);
+#endif
 #if defined(RS3D_NV2A_PRESENT_CREDIT)
     pace_receipt=(XboxNvPaceReceipt){0};
     // A VBL landing during the startup register read is not a semantic
@@ -334,6 +347,11 @@ bool xbox_NvShutdown(void)
 {
     if (!initialized || live_textures)
         return false;
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+    xbox_NvLeaseBarrier(XBOX_LEASE_SHUTDOWN);
+    // No next display enqueue: after the hardware+callback drain the SDK switches
+    // scanout to its independent debug surface before freeing any framebuffer.
+#endif
     finish_gpu();
 #if defined(RS3D_NV2A_ARENA_DMA)
     vertex_dma=(XboxVertexDmaWindow){0};
@@ -352,6 +370,9 @@ bool xbox_NvShutdown(void)
     initialized = frame_open = extra_valid[0] = extra_valid[1] = false;
     extra_count = 0; target = -1;
     presented = NULL;
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+    memset(&lease,0,sizeof lease);
+#endif
     return true;
 }
 
@@ -369,6 +390,13 @@ static bool begin(uint32_t clear_argb, int picture, bool clear)
 #else
     if (picture < 0) pb_wait_for_vbl();
 #endif
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+    // Previous display copy still owns its slices until full FIFO+GR and actual
+    // callback. pb_reset writes/reuses the DMA stream, so drain BEFORE that.
+    xbox_NvLeaseBarrier(XBOX_LEASE_BEGIN);
+    if(picture<0)lguard_display_destination();
+#endif
+
 #if defined(RS3D_NV2A_PRESENT_PHASES)
     uint64_t after_pace=measure_show?xbox_RdetailNow():0;
 #endif
@@ -478,7 +506,10 @@ bool xbox_NvTextureUpdate(XboxNvTexture *t, uint32_t x, uint32_t y,
     fresh_owner = NULL;
     if (!fresh)
 #endif
-        finish_gpu();
+    #if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+    if(lease.cpu)li(&lease.stats.reasons[XBOX_LEASE_TEXTURE]);
+#endif
+    finish_gpu();
 #if defined(RS3D_NV2A_DETAIL_PROFILE)
     uint64_t write_begin=xbox_RdetailNow();
 #endif
@@ -549,6 +580,9 @@ void xbox_NvTextureDestroy(XboxNvTexture *t)
 {
     if (!initialized || !t || !t->memory)
         return;
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+    if(lease.cpu)li(&lease.stats.reasons[XBOX_LEASE_TEXTURE]);
+#endif
     finish_gpu();
     MmFreeContiguousMemory(t->memory);
 #if defined(RS3D_NV2A_DETAIL_PROFILE)
@@ -877,6 +911,9 @@ const uint32_t *xbox_NvReadBack(uint32_t *pitch)
 {
     if (!initialized || !frame_open || !pitch)
         return NULL;
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+    if(lease.cpu)li(&lease.stats.reasons[XBOX_LEASE_READ]);
+#endif
     finish_gpu();
 #if defined(RS3D_NV2A_FINAL_SHOW_BLIT)
     final_blit_eligible=false; // an unqualified inspection does not reopen a display begin
@@ -888,6 +925,9 @@ const uint32_t *xbox_NvReadBack(uint32_t *pitch)
 const uint32_t *xbox_NvReadPicture(unsigned picture, uint32_t *pitch)
 {
     if (!initialized || picture >= extra_count || !extra_valid[picture] || !pitch || frame_open) return NULL;
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+    if(lease.cpu)li(&lease.stats.reasons[XBOX_LEASE_READ]);
+#endif
     finish_gpu();
     *pitch = pb_back_buffer_pitch();
     return (const uint32_t*)(const void*)pb_extra_buffer(picture);
@@ -898,6 +938,9 @@ const uint32_t *xbox_NvReadExtra(uint32_t *pitch) { return xbox_NvReadPicture(0,
 const uint32_t *xbox_NvReadPresented(uint32_t *pitch)
 {
     if (!initialized || !presented || !pitch || frame_open) return NULL;
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+    if(lease.cpu)li(&lease.stats.reasons[XBOX_LEASE_READ]);
+#endif
     finish_gpu();
     *pitch = pb_back_buffer_pitch();
     return presented;
@@ -964,7 +1007,11 @@ bool xbox_NvCopyForFinalShow(unsigned picture)
 
 bool xbox_NvCopyExtraToBack(void) { return xbox_NvCopyPictureToBack(0); }
 
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+static bool present_owned(bool authored,const void *source)
+#else
 bool xbox_NvPresent(void)
+#endif
 {
     if (!initialized || !frame_open || target >= 0)
         return false;
@@ -972,7 +1019,23 @@ bool xbox_NvPresent(void)
     const bool measure_show=xbox_RdetailShowActive();
     uint64_t start=measure_show?xbox_RdetailNow():0;
 #endif
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+    XboxLeaseRing observed={0};
+    if(authored)li(&lease.stats.attempts);
+    bool fast=lqualify(authored,&observed);
+    if(fast){
+        const void *dst=pb_back_buffer();
+        fast=source&&dst&&xbox_LeaseSource(&observed,physical(source),physical(dst));
+    }
+    bool sampled=fast;
+    if(!fast){
+        finish_gpu();
+        sampled=lease.track && lsample(&observed);
+        if(authored)li(&lease.stats.sync);
+    }
+#else
     finish_gpu();
+#endif
 #if defined(RS3D_NV2A_PRESENT_PHASES)
     uint64_t queue_start=measure_show?xbox_RdetailNow():0;
     uint32_t retries=0;
@@ -983,7 +1046,16 @@ bool xbox_NvPresent(void)
     uint32_t submitted=0;
     if(pace_state.valid){submitted=presented?physical(presented):0;before=pace_scan();}
 #endif
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+    if(lease.handoff_check)lcheck_stock_enqueue();
+#endif
     while (pb_finished()) {
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+        // Never mint a generation for a failed enqueue. A surprise full queue
+        // invalidates fast ownership; preserve old wait, arena fence and retry.
+        if(fast){finish_gpu();fast=false;li(&lease.stats.sync);}
+        sampled=lease.track && lsample(&observed);
+#endif
 #if defined(RS3D_NV2A_PRESENT_PHASES)
         if(measure_show && retries!=UINT32_MAX)++retries;
 #endif
@@ -995,7 +1067,27 @@ bool xbox_NvPresent(void)
     pace_inc(&pace_receipt.queued);
     if(pace_state.valid)xbox_PaceSubmitted(&pace_state,submitted,before,pace_scan());
 #endif
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+    llatch(fast,&observed,sampled);
+#endif
     frame_open = false;
     return true;
 }
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+bool xbox_NvPresent(void){return present_owned(false,NULL);}
+bool xbox_NvShowOwnedFinal(unsigned picture)
+{
+    // Compound call: no opportunity for a stale grant, arbitrary extra draw,
+    // previous borrowed buffer, or interposed read before this exact quad.
+    if(!xbox_NvBeginDisplay())return false;
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+    bool m=xbox_RdetailShowActive();uint64_t t=m?xbox_RdetailNow():0;
+#endif
+    if(!xbox_NvCopyPictureToBack(picture))return false;
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+    if(m)xbox_RdetailShowCopy(xbox_RdetailNow()-t);
+#endif
+    return present_owned(true,pb_extra_buffer(picture));
+}
+#endif
 #endif

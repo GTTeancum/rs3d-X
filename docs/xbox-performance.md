@@ -736,3 +736,66 @@ menu or terminal partial windows:
 
 These are actual demand counts, not a measured speedup. The
 observers skip no comparisons, writes, draws or allocations.
+
+### R120 normal-range and word-clear actual title timing
+
+The seven-default title with these two optional changes enabled
+completed 300 mode-0 Fest frames at 14.10 FPS, minimum sampled free
+13.44 MiB, all memory queries and normal QMP exit. This is within
+or slightly below the prior 14.15–16.69 FPS range, not a repeated
+speedup. Both independent switches remain off by default.
+
+## R120: optional exact fixed-size draw-key comparison
+
+`RS3D_NV2A_DRAW_KEY_EQUAL88=1` only replaces the native Reserve
+88-byte key comparison in the existing draw-key equality path.
+The five unaligned SSE1-sized XOR/OR folds and final two scalar
+words retain the exact 16/32/48/64/80/84/88 early read boundaries
+and equality semantics. No allocator decision, vertex, draw or
+floating-point comparison is skipped. Default off.
+
+Host and stock-RAM native comparison fixtures passed 180,224
+single-bit/alignment probes, guarded boundaries and seven
+early-stop thresholds with exact FP status. The host real-producer
+differential preserved 18,634,244 bytes of ordered geometry and
+allocator fault behavior. The stock/off native object was
+byte-identical; the candidate executes 73 instead of 125 static
+instructions on the actual equal-key branch. The genuine native
+fixture returned its exact 17-word receipt, including queried
+page protections, and normal QMP exit. The observer's measured
+751,515 equal contiguous terrain reservations establishes demand,
+not a performance prediction. Ordinary title timing is pending.
+
+## R120: optional authored-only deferred CPU presentation fence
+
+`RS3D_NV2A_DEFER_AUTHORED_PRESENT=1` moves the immediate CPU drain
+after the existing authored final quad to its first real dependency.
+The existing GPU idle, callback and SDK VBlank/queue operations
+remain. It requires the pinned read-only SDK receipt wrapper,
+generated outside the SDK, and uses a separate CPU resource ticket
+and display ticket, with at most one asynchronous callback
+outstanding. Only a real published producer cursor/slot grants
+callback admission, and real DPC plus CRT evidence grants
+physical retirement. New target/arena reuse, readbacks,
+texture writes/free, gamma, mode, shutdown and original HAL scope
+retain the necessary drain. Debug/foreign takeover can disable the
+experiment and hand back to stock only after explicit
+callback and safe distinct/free destination evidence. Synchronous
+shell/repaint and the original queue remain strict. No timeout
+is treated as completion. Default off.
+
+The read-only SDK-ring diagnostic passed nine real callback
+admissions and retirements, including three debug-held queued
+frames, one failed fourth attempt, two real VBlanks without
+retirement, 2,764,800 current and 2,150,400 selected pixel
+observations, eight zero failure words, and normal exit. Existing
+SDK IRQ/DPC/GPU methods were unchanged. The separate actual
+authored lease fixture returned all seven times with live
+vertex data before the real callback had matched; all seven
+callback admissions were later established at a real dependency.
+Six had positive retirement and one used the explicit debug
+handoff. It preserved current/displayed pixels, update/free and
+empty-DL/scope checks, all eight zero failure words and normal
+guest exit. This proves the deferred ownership contract in the
+fixture, not CPU overlap benefit or a hardware FPS gain.
+Ordinary title timing follows.

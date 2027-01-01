@@ -11,6 +11,10 @@
 #ifdef RE_MODERN_RENDERER
 #include "bgfx_glue/modern.h"
 #include "vr/vr.h"
+#if defined(NXDK) && defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+#include "xbox/present_lease_api.h"
+#endif
+
 #endif
 
 RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
@@ -232,6 +236,9 @@ u8 hal_EndFrame(void)
 #ifdef RE_MODERN_RENDERER
     } else if (g_halDriverType == HAL_DRIVER_MODERN) {
         if (hal_IsRenderReady()) {
+#if defined(NXDK) && defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+            xbox_NvLeaseEnterFrame(); // HAL render semaphore held
+#endif
             modern_Flip();
             hal_TimerStopFlip();
             hal_TimerStartFlip();
@@ -244,6 +251,11 @@ u8 hal_EndFrame(void)
             else
 #endif
             result = modern_RenderFrame(g_halFrameDL);
+#if defined(NXDK) && defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+            // Also closes empty/early-return DL before original semaphore release.
+            xbox_NvLeaseLeaveFrame();
+#endif
+
         }
         modern_RtNoteCamera(NULL);
 #endif

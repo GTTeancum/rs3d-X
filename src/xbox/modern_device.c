@@ -14,6 +14,10 @@
 #include "xbox/render_detail.h"
 #endif
 #include "xbox/bgfx_texture.h"
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+#include "xbox/present_lease_api.h"
+#endif
+
 
 enum { W=640,H=480,N=W*H };
 static struct { s16 width,height,top,bottom; u32 bpp; } mode;
@@ -95,6 +99,10 @@ u8 modern_SetMode(s16 w,s16 h,u32 bpp,s16 top,s16 bottom,u32 vsync)
     // The physical mode is stock 480p; bpp is the original logical lock format.
     (void)vsync;
     if(!up||locked||!valid_mode(w,h,bpp,top,bottom))return 0;
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+    xbox_NvLeaseBarrier(XBOX_LEASE_MODE);
+#endif
+
     const bool changed=mode.width!=w||mode.bpp!=(bpp&255);
     if(changed){
         unsigned bytes=N*((bpp&255)/8);
@@ -146,6 +154,10 @@ void modern_Shutdown(void)
 {
     if(!up)return;
     if(locked)fatal("shutdown while locked");
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+    xbox_NvLeaseBarrier(XBOX_LEASE_SHUTDOWN);
+#endif
+
     modern_TexDestroyPending();
     xbox_NvTextureDestroy(&shell);
     if(!xbox_NvShutdown())fatal("GPU shutdown");
@@ -165,7 +177,11 @@ void modern_Flip(void)
 #if defined(RS3D_NV2A_PRESENT_PHASES)
     xbox_RdetailShowScope(1);
 #endif
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+    if(!xbox_NvShowOwnedFinal(front))fatal("flip");
+#else
     if(!show_flip(front))fatal("flip");
+#endif
 #if defined(RS3D_NV2A_PRESENT_PHASES)
     xbox_RdetailShowScope(0);
 #endif
@@ -181,6 +197,11 @@ void modern_Flip(void)
             profile.submit_ms,profile.end_ms,profile.flip_ms);
 #if defined(RS3D_NV2A_DETAIL_PROFILE)
         xbox_RdetailEmit((uint32_t)now);
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+        XboxFinalLeaseStats l=xbox_NvLeaseStats();
+        re_Log("TEST NV2A FINAL LEASE tick %u authored %u fast %u sync %u early %u drains %u ack %u retired %u handoff %u pauses %u scope %u", (uint32_t)now,l.attempts,l.fast,l.sync,l.early,l.drains,l.admitted,l.retired,l.handoffs,l.blocked,l.scopeEnds);
+#endif
+
 #endif
         memset(&profile,0,sizeof profile);
         profile.window_start=now;
@@ -238,6 +259,10 @@ static bool read_picture(unsigned pic,uint8_t *dest)
 u8 modern_LockFrameBuffer(u8 back,HalFrameBufferInfo *info)
 {
     if(!up||locked||!info)return 0;
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+    xbox_NvLeaseBarrier(XBOX_LEASE_LOCK);
+#endif
+
     uint8_t *p=back?back_copy:soft;
     // Match upstream modern_dev.c: the CPU front mirror stays authoritative
     // across shell locks/uploads, and is stale only after the GPU flips a
@@ -288,6 +313,10 @@ u8 modern_UnlockFrameBuffer(void)
 u8 modern_SetGamma(f32 gamma)
 {
     if(!up||!isfinite(gamma))return 0;
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+    xbox_NvLeaseBarrier(XBOX_LEASE_GAMMA);
+#endif
+
     f32 power=gamma>0.05f?1.3f/gamma:1;
     GAMMA_RAMP_ENTRY lut[256];
     for(unsigned i=0;i<256;++i){

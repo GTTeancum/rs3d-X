@@ -92,6 +92,8 @@ export RS_PACKET_BATCH=${RS3D_NV2A_PACKET_BATCH:-1}
 export RS_DRAW_COMMIT=${RS3D_NV2A_DRAW_COMMIT:-0}
 # R104–R106 exact render-key comparison measured in Fest and Corellia.
 export RS_DRAW_KEY_EQUAL=${RS3D_NV2A_DRAW_KEY_EQUAL:-1}
+export RS_DRAW_KEY_EQUAL88=${RS3D_NV2A_DRAW_KEY_EQUAL88:-0}
+if [[ "$RS_DRAW_KEY_EQUAL88" == 1 && "$RS_DRAW_KEY_EQUAL" != 1 ]];then echo "fixed-88 keys require draw key equality" >&2;exit 2;fi
 export RS_SHELL_SCRATCH=${RS3D_NV2A_SHARED_SHELL_SCRATCH:-0}
 export RS_GATHER_CLIP_SIGN=${RS3D_NV2A_GATHER_CLIP_SIGN:-0}
 export RS_GATHER_TERRAIN_COLOR=${RS3D_NV2A_GATHER_TERRAIN_COLOR:-0}
@@ -145,6 +147,12 @@ export RS_BORROW_RGBA=${RS3D_NV2A_BORROW_RGBA:-0}
 export RS_PALETTE_LUT=${RS3D_NV2A_PALETTE_LUT:-0}
 export RS_PALETTE_STORAGE=${RS3D_NV2A_PALETTE_STORAGE:-0}
 # Read-only 30-flip demand for already-valid identical window state.
+export RS_DEFER_PRESENT=${RS3D_NV2A_DEFER_AUTHORED_PRESENT:-0}
+if [[ "$RS_DEFER_PRESENT" == 1 ]]; then
+    [[ "$RS_SERIAL_RENDER" == 0 && "$RS_FRESH_TEXTURE_UPLOAD" == 0 && "$RS_PRESENT_CREDIT" == 0 && "$RS_FINAL_SHOW_BLIT" == 0 ]] || { echo "Deferred authored present needs unmodified final quad, VBlank and texture fences." >&2; exit 2; }
+    python3 "$root/tools/xbox/prepare-nxdk-present-receipt.py" "$NXDK_DIR" "$out/pbkit-present-receipt.c"
+    nxdk-cc -I"$root/src" -c "$out/pbkit-present-receipt.c" -o "$out/objects/pbkit-present-receipt.obj"
+fi
 export RS_SCISSOR_DEMAND=${RS3D_NV2A_SCISSOR_DEMAND:-0}
 if [[ "$RS_SCISSOR_DEMAND" == 1 ]];then
     [[ "$RS_STATE_CACHE" == 1 ]] || { echo "Scissor demand needs the ordinary state cache." >&2; exit 2; }
@@ -186,6 +194,7 @@ fi
         if [[ "$RS_PACKET_BATCH" == 1 ]]; then flags+=(-DRS3D_NV2A_PACKET_BATCH=1); fi
         if [[ "$RS_DRAW_COMMIT" == 1 ]]; then flags+=(-DRS3D_NV2A_DRAW_COMMIT=1); fi
         if [[ "$RS_DRAW_KEY_EQUAL" == 1 ]]; then flags+=(-DRS3D_NV2A_DRAW_KEY_EQUAL=1); fi
+        if [[ "$RS_DRAW_KEY_EQUAL88" == 1 ]];then flags+=(-DRS3D_NV2A_DRAW_KEY_EQUAL88=1);fi
         if [[ "$RS_SHELL_SCRATCH" == 1 ]]; then flags+=(-DRS3D_NV2A_SHARED_SHELL_SCRATCH=1); fi
         if [[ "$RS_GATHER_CLIP_SIGN" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_CLIP_SIGN=1); fi
         if [[ "$RS_GATHER_TERRAIN_COLOR" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_TERRAIN_COLOR=1); fi
@@ -216,6 +225,7 @@ fi
         if [[ "$RS_TEXTURE_PUSH_DIRECT" == 1 ]]; then flags+=(-DRS3D_NV2A_TEXTURE_PUSH_DIRECT=1); fi
         if [[ "$RS_PRESENT_CREDIT" == 1 ]];then flags+=(-DRS3D_NV2A_PRESENT_CREDIT=1);fi
         if [[ "$RS_FINAL_SHOW_BLIT" == 1 ]];then flags+=(-DRS3D_NV2A_FINAL_SHOW_BLIT=1);fi
+        if [[ "$RS_DEFER_PRESENT" == 1 ]];then flags+=(-DRS3D_NV2A_DEFER_AUTHORED_PRESENT=1);fi
         if [[ "$RS_XID_NO_WAIT" == 1 ]]; then flags+=(-DRS3D_XID_NO_WAIT=1); fi
         if [[ "$RS_PROJECTED_COPY" == 1 ]];then flags+=(-DRS3D_NV2A_INLINE_PROJECTED_COPY=1);fi
         if [[ "$RS_BORROW_RGBA" == 1 ]]; then flags+=(-DRS3D_NV2A_BORROW_RGBA=1); fi

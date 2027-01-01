@@ -26,6 +26,9 @@
 #endif
 #if defined(NXDK) && defined(RS3D_NV2A_DRAW_KEY_EQUAL)
 #include "xbox/draw_key_equal.h"
+#if defined(RS3D_NV2A_DRAW_KEY_EQUAL88)
+#include "xbox/draw_key_equal88.h"
+#endif
 #endif
 #if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
 #include "xbox/render_detail.h"
@@ -213,7 +216,12 @@ static ModernVert* Reserve(const ModernDraw* key, u32 count)
 #if defined(NXDK) && defined(RS3D_NV2A_DRAW_KEY_EQUAL)
     // The original run boundary is byte equality of this key prefix.
     // NXDK's PDCLib memcmp is byte-at-a-time; this retains the exact test.
+#if defined(RS3D_NV2A_DRAW_KEY_EQUAL88)
+    _Static_assert(offsetof(ModernDraw,first)==88,"fixed reservation key extent changed");
+    if (!s_drawCount || !xbox_DrawKeyEqual88(&s_draws[s_drawCount - 1],key)) {
+#else
     if (!s_drawCount || !xbox_DrawKeyEqual(&s_draws[s_drawCount - 1],key,offsetof(ModernDraw,first))) {
+#endif
 #else
     if (!s_drawCount || memcmp(&s_draws[s_drawCount - 1], key, offsetof(ModernDraw, first)) != 0) {
 #endif
