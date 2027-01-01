@@ -1335,3 +1335,22 @@ input, state transition, debit, post-create owner and actual final
 event at frame 120 with normal QMP quit. This establishes the
 original game control and allocation path, not a hit, damage,
 victory or save progression.
+
+R96: one real ordinary Mos Eisley cold launch with both passive
+renderer observers (adaptive-distance baseline, dither renderer off)
+completed flight, Pause/Continue, further steering and normal quit.
+Independent validators reconciled 45 complete matched 30-flip
+intervals. Original render-mode bytes 0/1/2/3 appeared
+7,395/28,659/654/3,132 times; 3,325,314 clip-space and
+294,675 screen-space source vertices were reserved with dither
+requested, including 1,155,588 clip-space vertices in eight
+unambiguous active-mission windows. This establishes actual
+title dither demand, not that the optional native dither path
+was active or that a specific visible pixel improved.
+The near observer counted 542,359 quarter-near-policy inputs;
+1,044 had all original corners near-outside, of which zero
+survived actual native clipping. The stricter original-near
+candidate therefore has no demonstrated demand in this title
+route. Neither observer changes defaults or establishes a
+performance result. The diagnostic-only source and raw guest
+logs remain private.
