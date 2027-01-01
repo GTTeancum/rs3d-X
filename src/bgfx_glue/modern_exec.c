@@ -21,6 +21,9 @@
 #include <string.h>
 #include <bgfx/c99/bgfx.h>
 #include "bgfx_glue/modern.h"
+#if defined(NXDK) && defined(RS3D_NV2A_DRAW_KEY_EQUAL)
+#include "xbox/draw_key_equal.h"
+#endif
 #if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
 #include "xbox/render_detail.h"
 #endif
@@ -192,7 +195,13 @@ static ModernVert* Reserve(const ModernDraw* key, u32 count)
         s_out = p;
         s_outMax = n;
     }
+#if defined(NXDK) && defined(RS3D_NV2A_DRAW_KEY_EQUAL)
+    // The original run boundary is byte equality of this key prefix.
+    // NXDK's PDCLib memcmp is byte-at-a-time; this retains the exact test.
+    if (!s_drawCount || !xbox_DrawKeyEqual(&s_draws[s_drawCount - 1],key,offsetof(ModernDraw,first))) {
+#else
     if (!s_drawCount || memcmp(&s_draws[s_drawCount - 1], key, offsetof(ModernDraw, first)) != 0) {
+#endif
         if (s_drawCount == s_drawMax) {
             u32 n = s_drawMax ? s_drawMax * 2 : 0x800;
             void* p = realloc(s_draws, n * sizeof *s_draws);

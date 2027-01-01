@@ -110,3 +110,42 @@ draw, clipping/state checks, and a full 640x480 framebuffer hash of
 `0x90cfccb5`. The fixture covers both sides of the packet budget and
 normal QMP shutdown. This is exact fixture parity, not a claimed FPS
 improvement or whole-game parity.
+
+### R102/R104 title results
+
+Both optional commit-consolidation runs completed the same ordinary
+Fest route through 300 actual gameplay frames, with zero failed RAM
+queries and normal QMP exit. A fresh intervening reference run (four
+previously enabled optimizations, commit consolidation off) reached
+12.45 FPS with 13.25 MiB minimum sampled free RAM. The optional path
+reached 13.44 FPS (13.40 MiB free) and then 12.53 FPS (13.24 MiB free).
+The observed difference is modest and varies by run; the option
+remains off pending stronger evidence and broader regression.
+
+## R103/R104: optional exact CPU render-key comparison
+
+`RS3D_NV2A_DRAW_KEY_EQUAL=1` keeps the existing byte-for-byte render
+run boundary in the native display-list executor. Its 88-byte key
+prefix previously called the pinned PDCLib's byte-at-a-time
+`memcmp` for each polygon. The optional equality-only helper loads
+alias-safe 32-bit words in bounded groups, including every padding
+byte and floating-point representation. It never reads beyond the
+prefix or changes the draw ordering. The native object confirms the
+comparison in `Reserve` is now inline; unrelated comparisons remain.
+
+The donor-free host diagnostic (compile with
+`cc -std=c11 -O2 -fsanitize=undefined -Isrc tests/xbox/draw_key_equal_fixture.c -o /tmp/draw_key_equal && /tmp/draw_key_equal`)
+passed 136,224 equality/mutation cases across all lengths 0–128 and
+16 alignment pairs. A genuine native display-list run returned the
+same exact 16-word state/pixel receipt as the previously validated
+fixture, and quit normally through QMP.
+
+The first actual standalone key-comparison Fest run completed all
+300 flight frames at 13.55 FPS with 13.23 MiB minimum sampled free
+RAM; commit consolidation was off. Comparing nine complete profiling
+windows strictly within flight, reference/candidate input triangles
+were 1,028,050 / 1,041,927 and packet counts 111,444 / 112,930;
+CPU gathering fell from 11,321 to 6,850 ms, while total spans were
+21,870 / 19,856 ms. Similar, not identical, real workloads show a
+promising decrease in gather overhead. The option remains off until
+repeat measurement and regression; hardware FPS is not inferred.
