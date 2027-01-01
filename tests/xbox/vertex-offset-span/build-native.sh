@@ -17,6 +17,9 @@ fi
 flags=(-std=gnu23 -O2 -fno-strict-aliasing -fwrapv -DRE_STANDALONE -DRE_MODERN_RENDERER -DRS3D_NV2A_OFFSET_SPAN=1 -DRS3D_NV2A_ARENA_DMA=1
  -DRS3D_NV2A_PACKET_BATCH=1 -DRS3D_NV2A_STATE_CACHE=1 -DRS3D_NV2A_PACKED_VERTEX=1 -DRS3D_FAST_FINITE=1
  -I"$r/src" -I"$base/src/s30/include" -I"$base/third_party/bgfx/include" -I"$base/src" -I"$base/types" -I"$o" -include "$base/src/re/prelude.h")
+if [[ ${RS3D_TEST_COMPACT_LAYOUT:-0} == 1 ]];then
+    flags+=(-DRS3D_NV2A_COMPACT_NATIVE_UV=1)
+fi
 nxdk-cc "${flags[@]}" -c "$o/nv2a_draw.c" -o "$o/draw.obj"
 nxdk-cc "${flags[@]}" -c "$o/main.c" -o "$o/main.obj"
 cat >"$o/Makefile" <<MK

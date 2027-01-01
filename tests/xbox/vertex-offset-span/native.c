@@ -7,6 +7,11 @@
 #include <string.h>
 #include "xbox/nv2a_draw.h"
 enum { W=640,H=480,P=W*H,CAP=16380 };
+#if defined(RS3D_NV2A_COMPACT_NATIVE_UV)
+enum { TEST_NATIVE_STRIDE=32,TEST_FOG_OFFSET=28,TEST_UV_COMPONENTS=2 };
+#else
+enum { TEST_NATIVE_STRIDE=40,TEST_FOG_OFFSET=36,TEST_UV_COMPONENTS=4 };
+#endif
 static const uint32_t bg=0xff0b1329u;
 volatile uint32_t xbox_offset_receipt[24],xbox_offset_failure[8];
 unsigned fixtureVariant,fixtureMode;static unsigned scene,step,seen;
@@ -23,7 +28,7 @@ static unsigned jobs(void){return scene?5:8;}
 void fixtureTrace(const uint32_t *first,const uint32_t *end,const void *v0,unsigned stride,
                   unsigned valid,unsigned hit,unsigned lookups,unsigned start,unsigned fog,unsigned uv){
  volatile uint32_t*r=xbox_offset_receipt;static const unsigned fields[]={0,3,4,9};
- const unsigned ofs[]={0,16,36,20};EQ(stride,40,4,0);EQ(fog,ofs[2],5,2);EQ(uv,ofs[3],6,3);EQ(valid,step!=0,7,step);
+ const unsigned ofs[]={0,16,TEST_FOG_OFFSET,20};EQ(stride,TEST_NATIVE_STRIDE,4,0);EQ(fog,ofs[2],5,2);EQ(uv,ofs[3],6,3);EQ(valid,step!=0,7,step);
  unsigned expectedStart=scene?(step<4?4095u*step:0):6u*step;
  EQ(start,expectedStart,8,step);EQ(seen,0,9,step);++seen;
  unsigned can=(fixtureMode<=1)&&valid;EQ(hit,fixtureVariant&&can,10,step);
@@ -33,7 +38,7 @@ void fixtureTrace(const uint32_t *first,const uint32_t *end,const void *v0,unsig
  for(unsigned i=0;i<4;++i){unsigned idx=fields[i];if(!valid){
    EQ(first[n++],method(NV097_SET_VERTEX_DATA_ARRAY_FORMAT+4*idx),13,i);
    unsigned ty=i==1||i==2?NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_UB_D3D:NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F;
-   EQ(first[n++],(stride<<8)|(4u<<4)|ty,14,i);++r[5];
+   EQ(first[n++],(stride<<8)|((idx==9?TEST_UV_COMPONENTS:4u)<<4)|ty,14,i);++r[5];
   }
   EQ(first[n++],method(NV097_SET_VERTEX_DATA_ARRAY_OFFSET+4*idx),15,i);
   EQ(first[n++],(uint32_t)MmGetPhysicalAddress((void*)((uintptr_t)v0+ofs[i])),16,i);++r[4];
@@ -86,5 +91,9 @@ int main(void){volatile uint32_t*r=xbox_offset_receipt;r[0]=0x56535031u;OK(xbox_
  for(scene=0;scene<2;++scene)for(fixtureVariant=0;fixtureVariant<2;++fixtureVariant)frame();
  xbox_NvTextureDestroy(&tex);OK(xbox_NvShutdown(),37);r[15]=1;
  static const uint32_t expected[18]={0x56535031,26,6,20,104,16,12,12,12,0,32,2,4,1228800,1228800,1,16434,16434};
- for(unsigned i=0;i<18;++i)EQ(r[i],expected[i],38,i);r[23]=0x50415353u;for(;;)Sleep(1000);
+ for(unsigned i=0;i<18;++i)EQ(r[i],expected[i],38,i);
+#if defined(RS3D_NV2A_COMPACT_NATIVE_UV)
+ r[18]=TEST_NATIVE_STRIDE;r[19]=TEST_UV_COMPONENTS;
+#endif
+ r[23]=0x50415353u;for(;;)Sleep(1000);
 }

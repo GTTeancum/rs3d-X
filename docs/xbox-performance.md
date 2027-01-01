@@ -1004,3 +1004,38 @@ words with exact receipt and normal QMP exit. The native
 fixture used the original 40-byte packed layout. Combined
 32-byte compact layout and offset coverage remains a
 separate qualification; no game speed claim.
+
+### R125 compact-only actual title observation
+
+The compact-only Fest title passed all 300 mode-0 frames and
+memory queries with normal QMP exit at 13.02 FPS and 13.33
+MiB minimum sampled free. Nine complete mode-0 windows contain
+1,101,919 output triangles (3,305,757 native emitted vertices),
+114,117 packets and 8,683 ms submit time. On that actual workload
+the 32-byte layout has exactly 105,784,224 authored vertex
+payload bytes instead of 132,230,280 at the 40-byte layout,
+26,446,056 fewer bytes across 270 flips. This is an exact
+layout/vertex-count calculation, not a measured memory bus
+transfer count. At the unchanged 16,380-slot capacity the
+persistent vertex arena request is 131,040 bytes smaller
+(655,200 to 524,160). No triangles or draw distance reduced.
+
+The observed title rate is below the prior seven-default
+Fest range. The scene and VM timings vary; the storage and
+payload reductions are real, but performance improvement
+is not established. Keep compact UV off by default pending
+further grouped/physical regression evidence.
+
+### R125 combined compact layout and offset qualification
+
+The separate actual native test with 32-byte layout, attr9
+size two and the offset-span option enabled together also
+returned the exact indexed 24-word receipt, including the
+same 104 physical offset observations, 16 formats, six
+accepted fast cases, 12 fallback lookups per arm, two actual
+arena rollovers, and 1,228,800 current and selected pixels per
+view. All eight failure words were zero with normal QMP
+exit. The original 40-byte fixture remains available.
+This extends the native correctness evidence to the combined
+layout and offset flags; their game timing is still separate
+and both remain optional.
