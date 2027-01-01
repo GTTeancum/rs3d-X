@@ -444,31 +444,40 @@ static uint32_t log2pow2(uint32_t n)
 #endif
 }
 
+// Keep this specialization local to texture binding. Other push-buffer paths
+// and all original begin/end boundaries continue to use the SDK unchanged.
+#if defined(RS3D_NV2A_TEXTURE_PUSH_DIRECT)
+#include "xbox/texture_method_writer.h"
+#define XBOX_TEXTURE_PACKET_PUSH1 xbox_TextureMethodWrite1
+#else
+#define XBOX_TEXTURE_PACKET_PUSH1 pb_push1
+#endif
 static uint32_t *texture_packet(uint32_t *p,const XboxNvTexture *t, const XboxNvState *s)
 {
     if (t) {
-        p = pb_push1(p, NV097_SET_TEXTURE_OFFSET, physical(t->memory));
+        p = XBOX_TEXTURE_PACKET_PUSH1(p, NV097_SET_TEXTURE_OFFSET, physical(t->memory));
         if (t->swizzled) {
             uint32_t format = 0x0001062a | (log2pow2(t->width) << 20) |
                               (log2pow2(t->height) << 24);
-            p = pb_push1(p, NV097_SET_TEXTURE_FORMAT, format);
+            p = XBOX_TEXTURE_PACKET_PUSH1(p, NV097_SET_TEXTURE_FORMAT, format);
         } else {
             // Native DMA 2, 2D, border color, one-level linear ARGB texture.
-            p = pb_push1(p, NV097_SET_TEXTURE_FORMAT, 0x0001122a);
-            p = pb_push1(p, NV097_SET_TEXTURE_CONTROL1, t->pitch << 16);
-            p = pb_push1(p, NV097_SET_TEXTURE_IMAGE_RECT, (t->width << 16) | t->height);
+            p = XBOX_TEXTURE_PACKET_PUSH1(p, NV097_SET_TEXTURE_FORMAT, 0x0001122a);
+            p = XBOX_TEXTURE_PACKET_PUSH1(p, NV097_SET_TEXTURE_CONTROL1, t->pitch << 16);
+            p = XBOX_TEXTURE_PACKET_PUSH1(p, NV097_SET_TEXTURE_IMAGE_RECT, (t->width << 16) | t->height);
         }
-        p = pb_push1(p, NV097_SET_TEXTURE_ADDRESS,
+        p = XBOX_TEXTURE_PACKET_PUSH1(p, NV097_SET_TEXTURE_ADDRESS,
             0x00030000 | ((s->clamp_v ? 3u : 1u) << 8) | (s->clamp_u ? 3u : 1u));
-        p = pb_push1(p, NV097_SET_TEXTURE_CONTROL0, 0x4003ffc0);
-        p = pb_push1(p, NV097_SET_TEXTURE_FILTER, s->linear_filter ? 0x02022000 : 0x01012000);
+        p = XBOX_TEXTURE_PACKET_PUSH1(p, NV097_SET_TEXTURE_CONTROL0, 0x4003ffc0);
+        p = XBOX_TEXTURE_PACKET_PUSH1(p, NV097_SET_TEXTURE_FILTER, s->linear_filter ? 0x02022000 : 0x01012000);
     } else {
-        p = pb_push1(p, NV097_SET_TEXTURE_CONTROL0, 0x0003ffc0);
+        p = XBOX_TEXTURE_PACKET_PUSH1(p, NV097_SET_TEXTURE_CONTROL0, 0x0003ffc0);
     }
     for (unsigned i = 1; i < 4; ++i)
-        p = pb_push1(p, NV097_SET_TEXTURE_CONTROL0 + i * 0x40, 0x0003ffc0);
+        p = XBOX_TEXTURE_PACKET_PUSH1(p, NV097_SET_TEXTURE_CONTROL0 + i * 0x40, 0x0003ffc0);
     return p;
 }
+#undef XBOX_TEXTURE_PACKET_PUSH1
 #if !defined(RS3D_NV2A_DRAW_COMMIT) || !defined(RS3D_NV2A_PACKET_BATCH)
 static void set_texture(const XboxNvTexture *t,const XboxNvState *s)
 {

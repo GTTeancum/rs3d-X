@@ -280,3 +280,49 @@ compiled paths and completed the actual native texture-order fixture
 with identical prior 16-word receipts, including 8,320 current and
 8,320 presented pixels and 160 guards each. Both quit normally.
 Actual flight timing for the combined texture path is pending.
+
+### R109 combined texture title result
+
+With all five enabled defaults and the four texture options selected,
+the candidate completed 300 real Fest frames, all 300 RAM queries and
+normal QMP exit: 12.91 FPS, 13.27 MiB minimum sampled free. Nine complete
+flight windows recorded 441 fresh and 54 fenced uploads, 346 ms of
+upload wait and 42 ms copying. All 132 windows reconciled upload
+counts. The key-only reference runs achieved 13.49–13.55 FPS, with
+2,170–2,366 ms of upload wait across nine windows. Actual workloads
+varied. Despite reduced upload waiting, total FPS did not improve;
+all four texture options remain optional.
+
+## R110: optional native queue copies and texture method writer
+
+- `RS3D_NV2A_GATHER_TL_CARRY=1`: keep only the TL fields that are not
+  already replaced by clip coordinates, texture UV or flat color in
+  the same polygon gathering path. No arithmetic, draw order, culling,
+  texture or fog values change.
+- `RS3D_NV2A_GATHER_WIDE_TL_COPY=1`: the exact 32-byte native TL
+  payload is moved with unaligned SSE1 loads/stores, preserving the
+  following row field and 36-byte queue stride; other layouts are
+  unchanged.
+- `RS3D_NV2A_TEXTURE_PUSH_DIRECT=1`: a texture-only adapter calls the
+  pinned pbkit validator directly instead of two redundant wrapper
+  frames. The actual validation, debug limit, ordered method words,
+  payload store, physical lookup and push-buffer commit remain.
+
+The carry host renderer oracle matched 4,910,572 bytes across 512
+synthetic frames, 52,146 queued vertices and 7,933 ordered keys;
+wide-copy parity matched 10,873,848 bytes across 4,096 synthetic
+frames, including 140,217 vertices and 19,215 keys. Raw fixtures
+covered 8,192 carried corners and 4,224 overlapping/aligned copy
+cases plus full-row guards. The actual compiled texture writer matched
+12,600 paired release packets, 184,800 method dwords, and the debug
+validator's 9,000 intentional cursor/begin/overflow stops for each
+BSR switch state. Disabled native objects remained equivalent apart
+from normal timestamp differences.
+
+All four real donor-free Xemu fixtures completed: raw carry and wide
+exact expected receipts, integrated display-list fixture identical
+to the earlier 16-word pixel/state receipt, and texture-order fixture
+identical to the previous 16-word receipt (8,320 + 8,320 sampled
+pixels with guards). All quit normally. The three new options remain
+default off pending actual title timing. No whole-game or hardware
+performance claim is made from these component tests.

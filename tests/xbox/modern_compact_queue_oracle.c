@@ -5,6 +5,9 @@
 #include "bgfx_glue/modern_exec.c"
 #include "xbox/modern_clip.h"
 #include "xbox/modern_state.h"
+#if defined(RS3D_TEST_WIDE_FAN_GUARDS)
+#include "gather_tl_fan_guards.h"
+#endif
 D3DState g_menuScaleD3D;
 ModernOptions g_modernOptions={.filter=MODERN_FILTER_ORIGINAL};
 static unsigned frames,queued,keys,triangles,rejected,clipped,empty,synthetic=123;
@@ -14,6 +17,18 @@ static void put(const void *p,size_t n){if(fwrite(p,1,n,stdout)!=n)abort();}
 static void word(unsigned n){put(&n,sizeof n);}
 // Only unavailable PC raytrace/reflect hooks; must NOT execute in this scope.
 int modern_TexColor(u16 tex,f32 u,f32 v,f32 rgb[3]){(void)tex;(void)u;(void)v;(void)rgb;abort();}
+#if defined(RS3D_TEST_TL_CARRY_RUNS)
+static unsigned carryAccepted[4][2],carryRejected,carryJoined,carryStarted;
+static void carry_poly_test(const u16 *idx,u32 n,u8 tex,u8 smooth)
+{
+    unsigned v=s_outCount,k=s_drawCount;
+    GpuPoly(idx,n,tex,smooth);
+    if(s_outCount==v){if(s_drawCount!=k)abort();++carryRejected;return;}
+    if(s_outCount-v!=(n-2)*3 || (s_drawCount!=k && s_drawCount!=k+1))abort();
+    ++carryAccepted[(tex!=0)*2+(smooth!=0)][n-3];
+    if(s_drawCount==k)++carryJoined;else ++carryStarted;
+}
+#endif
 static void run(unsigned iteration)
 {
     s_outCount=s_drawCount=0;
@@ -53,6 +68,20 @@ static void run(unsigned iteration)
     g.depthScale=iteration%2==0?.7f:0;g.depthNear=.2f;
     g.halfW=320;g.halfH=240;g.screenX=320;g.screenY=240;
     GpuPoly(idx,3+(iteration&1),g.textured,(iteration>>1)&1);
+#if defined(RS3D_TEST_TL_CARRY_RUNS)
+    // Neighboring actual GpuPoly runs, through MakeKey, Reserve/Fan, state
+    // validation and six-plane clipping, with both arities and every pair
+    // of texture and shading choices. First repeat shares its key, then
+    // changing cull splits it; restoring cull is a separate ordered run.
+    for(unsigned k=0;k<4;++k){
+        const uint8_t tex=(k&1)?255:0, smooth=(k&2)?2:0;
+        g.textured=tex;g.cull=CULL_NONE;
+        carry_poly_test(idx,3,tex,smooth);g.flatColor^=0x5a11e9d3u;
+        carry_poly_test(idx,4,tex,smooth);
+        g.cull=CULL_CW;carry_poly_test(idx,3+(iteration&1),tex,smooth);
+        g.cull=CULL_NONE;carry_poly_test(idx,4-(iteration&1),tex,smooth);
+    }
+#endif
     word(s_outCount);word(s_drawCount);queued+=s_outCount;keys+=s_drawCount;
     for(unsigned i=0;i<s_outCount;i++){put(&s_out[i].tl,sizeof s_out[i].tl);put(&s_out[i].row,sizeof s_out[i].row);}
     for(unsigned j=0;j<s_drawCount;j++){
@@ -71,10 +100,27 @@ static void run(unsigned iteration)
 }
 int main(void)
 {
+#if defined(RS3D_TEST_WIDE_FAN_GUARDS)
+    if(!gather_fan_guard_tests())return 1;
+#endif
     g_menuScaleD3D.width=640;g_menuScaleD3D.modeHeight=480;
     g.viewport[2]=640;g.viewport[3]=480;
     s_verts=calloc(MAX_VERTS,sizeof *s_verts);if(!s_verts)return 1;
+#if defined(RS3D_TEST_TL_CARRY_RUNS)
+    for(unsigned i=0;i<512;i++)run(i); // 17 real GpuPoly calls per iteration
+    unsigned actual=0;
+    for(unsigned k=0;k<4;k++)for(unsigned arity=0;arity<2;arity++){
+        if(!carryAccepted[k][arity])abort();word(carryAccepted[k][arity]);
+        actual+=carryAccepted[k][arity];
+    }
+    if(actual+carryRejected!=512u*16u || actual!=carryJoined+carryStarted ||
+       !carryRejected || !carryJoined || !carryStarted)abort();
+    fprintf(stderr,"GpuPoly tagged calls=%u queued=%u culled=%u coalesced=%u started=%u all 8 flag/arity buckets reached\n",
+        actual+carryRejected,actual,carryRejected,carryJoined,carryStarted);
+
+#else
     for(unsigned i=0;i<4096;i++)run(i);
+#endif
     fprintf(stderr,"stride=%zu initial=%zu frames=%u verts=%u keys=%u triangles=%u declined=%u clipped-output=%u empty=%u\n",
         sizeof(ModernVert),sizeof(ModernVert)*s_outMax,frames,queued,keys,triangles,rejected,clipped,empty);
     return !(s_outMax==65536&&clipped&&empty&&rejected&&queued);

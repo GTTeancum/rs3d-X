@@ -79,6 +79,7 @@ export RS_N64_FRONTEND=${RS3D_N64_FRONTEND:-1}
 # Lock only the retail PC distance targets (16/24); 0 restores adaptive LOD.
 export RS_STOCK_MAX_DRAW_DISTANCE=${RS3D_STOCK_MAX_DRAW_DISTANCE:-1}
 # Comparison builds can retain the original serialized vertex upload.
+export RS_GATHER_TL_CARRY=${RS3D_NV2A_GATHER_TL_CARRY:-0}
 export RS_SERIAL_RENDER=${RS3D_NV2A_SERIAL:-0}
 export RS_COMMON_PLANE_STOP=${RS3D_NV2A_COMMON_PLANE_STOP:-1}
 # Renderer comparison and timing; the validated state cache is default.
@@ -110,6 +111,8 @@ export RS_PROFILE=${RS3D_NV2A_PROFILE:-0}
 # Path-only diagnostic uses the existing detailed/silent profile boundary.
 export RS_CLIP_COUNTS=${RS3D_NV2A_CLIP_COUNTS:-0}
 if [[ "$RS_CLIP_COUNTS" == 1 ]];then export RS_DETAIL_PROFILE=1 RS_PROFILE=1;fi
+export RS_WIDE_TL_COPY=${RS3D_NV2A_GATHER_WIDE_TL_COPY:-0}
+export RS_TEXTURE_PUSH_DIRECT=${RS3D_NV2A_TEXTURE_PUSH_DIRECT:-0}
 export RS_XID_NO_WAIT=${RS3D_XID_NO_WAIT:-0}
 # Optional exact Xbox CPU-side material staging; native update ordering stays unchanged.
 export RS_BORROW_RGBA=${RS3D_NV2A_BORROW_RGBA:-0}
@@ -142,6 +145,7 @@ fi
         if [[ "$RS_SILENT" == 1 ]]; then flags+=(-DRS3D_BOOT_SILENT=1); fi
         if [[ "$RS_N64_FRONTEND" == 1 ]]; then flags+=(-DRS3D_N64_FRONTEND=1); fi
         if [[ "$RS_STOCK_MAX_DRAW_DISTANCE" == 1 ]]; then flags+=(-DRS3D_STOCK_MAX_DRAW_DISTANCE=1); fi
+        if [[ "$RS_GATHER_TL_CARRY" == 1 ]];then flags+=(-DRS3D_NV2A_GATHER_TL_CARRY=1);fi
         if [[ "$RS_SERIAL_RENDER" == 1 ]]; then flags+=(-DRS3D_NV2A_SERIAL=1); fi
         if [[ "$RS_COMMON_PLANE_STOP" == 1 ]]; then flags+=(-DRS3D_NV2A_COMMON_PLANE_STOP=1); fi
         if [[ "$RS_STATE_CACHE" == 1 ]]; then flags+=(-DRS3D_NV2A_STATE_CACHE=1); fi
@@ -166,6 +170,8 @@ fi
         if [[ "$RS_PACKED_VERTEX" == 1 ]]; then flags+=(-DRS3D_NV2A_PACKED_VERTEX=1); fi
         if [[ "$RS_SKIP_EMPTY_PLANES" == 1 ]]; then flags+=(-DRS3D_NV2A_SKIP_EMPTY_PLANES=1); fi
         if [[ "$RS_PROFILE" == 1 || "$RS_DETAIL_PROFILE" == 1 ]]; then flags+=(-DRS3D_NV2A_PROFILE=1); fi
+        if [[ "$RS_WIDE_TL_COPY" == 1 ]];then flags+=(-DRS3D_NV2A_GATHER_WIDE_TL_COPY=1);fi
+        if [[ "$RS_TEXTURE_PUSH_DIRECT" == 1 ]]; then flags+=(-DRS3D_NV2A_TEXTURE_PUSH_DIRECT=1); fi
         if [[ "$RS_XID_NO_WAIT" == 1 ]]; then flags+=(-DRS3D_XID_NO_WAIT=1); fi
         if [[ "$RS_BORROW_RGBA" == 1 ]]; then flags+=(-DRS3D_NV2A_BORROW_RGBA=1); fi
         if [[ "$RS_PALETTE_LUT" == 1 ]]; then flags+=(-DRS3D_NV2A_PALETTE_LUT=1); fi

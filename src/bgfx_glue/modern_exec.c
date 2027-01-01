@@ -21,6 +21,9 @@
 #include <string.h>
 #include <bgfx/c99/bgfx.h>
 #include "bgfx_glue/modern.h"
+#if defined(MODERN_NATIVE_TL_QUEUE) && defined(RS3D_NV2A_GATHER_WIDE_TL_COPY) && defined(__SSE__)
+#include "xbox/gather_tl_copy.h"
+#endif
 #if defined(NXDK) && defined(RS3D_NV2A_DRAW_KEY_EQUAL)
 #include "xbox/draw_key_equal.h"
 #endif
@@ -44,6 +47,11 @@ long __cdecl xbox_lrint(double x);
 long __cdecl xbox_lrintf(float x);
 #define lrint xbox_lrint
 #define lrintf xbox_lrintf
+#endif
+#if defined(MODERN_NATIVE_TL_QUEUE) && defined(RS3D_NV2A_GATHER_TL_CARRY) && !defined(RE_VR)
+#include <stddef.h>
+#include "xbox/gather_tl_carry.h"
+#define MODERN_NATIVE_TL_CARRY 1
 #endif
 
 RE_VAR(0x0072B564, f32 *, g_hmapBufB);
@@ -614,7 +622,13 @@ static void Fan(const ModernDraw* key, const D3DTLVERTEX* v, u32 count, const Li
     for (u32 i = 2; i < count; i++) {
         const u32 corner[3] = {0, i - 1, i};
         for (int k = 0; k < 3; k++, out++) {
+#if defined(MODERN_NATIVE_TL_QUEUE) && defined(RS3D_NV2A_GATHER_WIDE_TL_COPY) && defined(__SSE__)
+            _Static_assert(sizeof(out->tl)==32 && offsetof(ModernVert,row)==32 && sizeof(*out)==36,
+                           "copy exactly the TL prefix, never the native row or the next vertex");
+            xbox_GatherCopyTL32(&out->tl,&v[corner[k]]);
+#else
             out->tl = v[corner[k]];
+#endif
 #if defined(MODERN_NATIVE_TL_QUEUE)
             out->row = lit ? (f32)row : -1.0f;
 #else
@@ -1082,7 +1096,14 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
     D3DTLVERTEX t[4];
     for (u32 i = 0; i < count; i++) {
         const Vert* c = &s_verts[idx[i] & (MAX_VERTS - 1)];
+#if defined(MODERN_NATIVE_TL_CARRY)
+        _Static_assert(sizeof(D3DTLVERTEX)==32 && offsetof(D3DTLVERTEX,color)==16 &&
+                       offsetof(D3DTLVERTEX,specular)==20 && offsetof(D3DTLVERTEX,tu)==24 &&
+                       offsetof(D3DTLVERTEX,tv)==28, "D3D6 pretransformed layout");
+        xbox_GatherTLCarry(&t[i],&c->tl,textured!=0,gouraud!=0);
+#else
         t[i] = c->tl;
+#endif
         t[i].sx = c->x;
         t[i].sy = c->y;
         t[i].sz = c->z;
