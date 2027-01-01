@@ -1181,3 +1181,29 @@ donor-free stock-64 MiB native fixture returned its exact
 24-word result and positive PASS, followed by normal QMP quit.
 This qualifies the observer on known test geometry only. There
 is no actual title demand result or production reuse yet.
+
+### R131 native 720p physical-surface qualification
+
+The isolated donor-free test first correctly refused an encoder
+with 720p disabled. After enabling only that setting on an
+independent emulator test profile and cold booting the same
+fixture, the real guest selected native 1280×720×32 at 60 Hz,
+5120-byte color and Z pitch, on stock 16,384 physical pages.
+There are precisely three scanout-capable color slots, shared
+Z24S8 and separate debug surface, five 3,686,400-byte surfaces
+with no extras. Actual free pages were 16,206 before mode and
+11,413 after graphics initialization in the fixture (not a
+loaded game or a mission peak).
+
+All eight distinct positively retired CRT generations matched
+7,372,800 actual current pixels, 7,372,800 actual selected
+pixels and 6,451,200 preserved prior pixels. The original
+GPU draw path issued 51 rectangles / 102 triangles, including
+native coordinates beyond 640×480 and overlapping depth.
+The raw actual selected CRT image was captured while frozen
+and independently matched all 921,600 native pixel words,
+then resumed to verified debug handoff, shutdown and normal
+QMP quit. This is actual native 720p output and physical
+ownership qualification on synthetic geometry, not a booted
+720p game, stock mission memory guarantee or FPS result.
+The original title path is being integrated separately.
