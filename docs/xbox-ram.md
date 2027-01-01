@@ -92,3 +92,21 @@ mission rates is 9.65 frames/s. Audio was disabled, maximum stock
 PC distance was enabled, and the read-only RAM observer was active.
 No comparison against an uninstrumented build or another host is
 established by these measurements.
+
+## Fest extended flight
+
+A separate cold boot reused the same instrumented XBE, stock maximum
+draw distance, silent configuration and ordinary neutral flight plan,
+extending the terminal gate from frame 90 to 300. All 300 kernel
+memory samples succeeded and the actual guest receipt and normal
+QMP quit were verified.
+
+| Used before initialization | Used after initialization | Peak sampled flight used | Lowest sampled free | Frame 300 GSYS requested |
+|---:|---:|---:|---:|---:|
+| 41.32 MiB | 49.43 MiB | 50.66 MiB | 13.34 MiB | 19.92 MiB |
+
+The frame 1–90 guest-clock rate was 7.20 FPS in this repeat; frame
+1–300 was 7.68 FPS (299 intervals over 38.925 seconds). The extra
+flight exposed approximately 0.39 MiB more peak usage than the first
+90-frame Fest run. This is still a limited, neutral-controller flight
+sample; it is not a full-combat memory or performance guarantee.
