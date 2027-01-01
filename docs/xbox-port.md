@@ -1288,5 +1288,12 @@ The donor-free host test `python3 tests/xbox/stock-draw-distance/check.py`
 exercises the actual adaptation and projection functions in all four
 flag combinations, including the far branch with ordered synthetic
 thresholds, the retail default threshold ordering and Taloraan.
-The fresh native owner image scanner and link passed. Actual Xemu
-flight observation is pending; no performance improvement is claimed.
+The fresh native owner image scanner and link passed. R97 stock-64-MiB
+Xemu cold-launched the original N64 frontend into Mos Eisley.
+The native test recorded the locked 16/24 distance values and an
+actual original terrain view of 16 with zFar 26. The independent
+read-only projection observation was private; it is not required
+by the production build. All four steering directions, Pause,
+Continue, subsequent steering and neutral flight to frame 390
+completed, followed by normal QMP quit. No measured performance
+gain or forced 24-tile radius is claimed.
