@@ -401,7 +401,7 @@ positive native correctness evidence; actual title timing is pending.
   all six plane masks and eight RC/FTZ combinations, 63,057 output
   vertices with exact state and terminal receipt. Normal QMP exit.
 
-Both geometry changes remain off; ordinary title timing follows.
+Both geometry changes initially remained off; see the R115 default decision below.
 
 ### R112 guarded pacing actual title result
 
@@ -430,8 +430,7 @@ ms for 3,125,781/3,151,386 vertices (219.15/206.70 ms per 100,000).
 Ordinary scenes and timing differ, so this is one promising grouped
 observation, not individual causation. The combined native actual
 terrain fixture also exactly matched the prior 307,200-pixel receipt.
-Repeat and wider mission regression are underway before changing
-defaults.
+Repeat and wider mission regression are recorded in R115 below.
 
 ## R114: optional immutable run finite validation
 
@@ -483,3 +482,28 @@ selection during authored flips. The Xemu GPU backend may download a
 dirty surface for a 2D copy, so no speed or physical hardware parity
 claim follows from the exact native fixture; ordinary title timing
 will determine whether this path is useful.
+
+
+## R115: geometry group enabled by default
+
+The repeat Fest route completed all 300 ordinary mode-0 flight frames,
+all RAM queries and normal QMP exit at 14.15 FPS with 13.30 MiB minimum
+sampled free. In nine complete flight windows it gathered 3,109,368
+vertices in 4,334 ms (139.39 ms per 100,000). Together with the initial
+16.69 FPS and 101.26 ms per 100,000, both runs improved over the key-only
+13.49–13.55 FPS and 206.70–219.15 ms per 100,000. The magnitude varied
+with scene and timing; the repeat was only about 4–5% faster in frame
+rate, and its normalized submit cost rose.
+
+The separate ordinary Corellia route selected the allowed snowspeeder,
+accepted steering and neutral release, and reached frame 90 in mode 0
+at 13.29 FPS versus the key-only observation of 12.91 FPS. All 90 RAM
+queries succeeded, with 14.00 MiB minimum free and normal QMP exit.
+Two whole flight windows gathered 780,264 vertices in 1,205 ms (154.44
+ms per 100,000), versus 755,622 in 2,002 ms (264.95 ms per 100,000).
+This supports enabling both `RS3D_NV2A_GATHER_TERRAIN_KEY` and
+`RS3D_NV2A_DEFER_CLIP_COLOR` by default in the native build. Either can
+be independently set to 0 to restore its reference path. Maximum
+stock PC draw distance, source geometry and existing gameplay behavior
+are unchanged. These measurements are not a comprehensive campaign
+performance benchmark or a physical Xbox frame-rate prediction.
