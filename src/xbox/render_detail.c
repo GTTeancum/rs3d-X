@@ -42,6 +42,13 @@ void xbox_RdetailUpload(unsigned swizzled,uint32_t bytes,uint64_t fence,uint64_t
     if(swizzled)s.swizzled=add(s.swizzled,1);else s.linear=add(s.linear,1);
     s.upload_bytes=add(s.upload_bytes,bytes);s.fence_ticks+=fence;s.write_ticks+=write;
 }
+#if defined(RS3D_NV2A_FRESH_TEXTURE_UPLOAD)
+void xbox_RdetailFreshUpload(unsigned fresh)
+{
+    if(fresh)s.fresh_uploads=add(s.fresh_uploads,1);
+    else s.fenced_uploads=add(s.fenced_uploads,1);
+}
+#endif
 XboxRenderDetail xbox_RdetailTake(void)
 {
     XboxRenderDetail r=s;
@@ -69,6 +76,9 @@ void xbox_RdetailEmit(uint32_t epoch)
         epoch,v.gather_count,v.vertices,v.stride,v.arena_bytes,v.arena_peak,ms(v.gather_ticks,hz),ms(v.prep_ticks,hz));
     re_Log("TEST TEXTURE WORK tick %u clean %u dirty plain/key/pal %u %u %u mip %u sourceUploadBytes %u nativeSw/linear %u %u writesBytes %u waitMs %u copyMs %u",
         epoch,v.clean,v.plain,v.keyed,v.paletted,v.mips,v.material_bytes,v.swizzled,v.linear,v.upload_bytes,ms(v.fence_ticks,hz),ms(v.write_ticks,hz));
+#if defined(RS3D_NV2A_FRESH_TEXTURE_UPLOAD)
+    re_Log("TEST TEXTURE INITIAL FILL tick %u fresh %u fenced %u",epoch,v.fresh_uploads,v.fenced_uploads);
+#endif
     re_Log("TEST TEXTURE RESIDENCY tick %u create/free %u %u live %u bytes %u peakBytes %u",epoch,v.created,v.destroyed,v.live_n,v.live_bytes,v.live_peak);
 }
 #endif

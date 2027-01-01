@@ -48,6 +48,13 @@ static unsigned extra_count;
 static int target = -1;
 static const uint32_t *presented;
 static uint32_t live_textures;
+#if defined(RS3D_NV2A_FRESH_TEXTURE_UPLOAD)
+// A single-use witness for this render owner's latest contiguous allocation.
+// Never track bindings: any accepted draw (even an unrelated one) revokes it.
+// Nulling the owner alone invalidates the pair; stale addresses are never followed.
+static const XboxNvTexture *fresh_owner;
+static XboxNvTexture fresh_descriptor;
+#endif
 
 // The platform is the sole owner of the NV2A packet stream within a
 // target lifetime. Never cache texture binding: SET_TEXTURE_OFFSET and
@@ -74,6 +81,9 @@ static bool same_raster_state(const XboxNvState *a,const XboxNvState *b)
 
 static void finish_gpu(void)
 {
+#if defined(RS3D_NV2A_FRESH_TEXTURE_UPLOAD)
+    fresh_owner = NULL;
+#endif
     while (pb_busy()) {}
     pb_wait_until_gr_not_busy();
     // Both FIFO consumption and raster completion are established. Every
@@ -335,7 +345,17 @@ bool xbox_NvTextureUpdate(XboxNvTexture *t, uint32_t x, uint32_t y,
 #if defined(RS3D_NV2A_DETAIL_PROFILE)
     uint64_t wait_begin=xbox_RdetailNow();
 #endif
-    finish_gpu();
+#if defined(RS3D_NV2A_FRESH_TEXTURE_UPLOAD)
+    // No previously queued sampling of a freshly allocated, never-submitted
+    // surface is possible. Do not reset the live vertex arena on this path.
+    const bool fresh = fresh_owner == t && t->memory == fresh_descriptor.memory &&
+                       !x && !y && width == t->width && height == t->height &&
+                       width == fresh_descriptor.width && height == fresh_descriptor.height &&
+                       t->pitch == fresh_descriptor.pitch && t->swizzled == fresh_descriptor.swizzled;
+    fresh_owner = NULL;
+    if (!fresh)
+#endif
+        finish_gpu();
 #if defined(RS3D_NV2A_DETAIL_PROFILE)
     uint64_t write_begin=xbox_RdetailNow();
 #endif
@@ -358,6 +378,9 @@ bool xbox_NvTextureUpdate(XboxNvTexture *t, uint32_t x, uint32_t y,
     __asm__ volatile("sfence" ::: "memory");
 #if defined(RS3D_NV2A_DETAIL_PROFILE)
     xbox_RdetailUpload(t->swizzled,width*height*4,write_begin-wait_begin,xbox_RdetailNow()-write_begin);
+#if defined(RS3D_NV2A_FRESH_TEXTURE_UPLOAD)
+    xbox_RdetailFreshUpload(fresh);
+#endif
 #endif
     return true;
 }
@@ -378,6 +401,11 @@ bool xbox_NvTextureCreate(XboxNvTexture *t, uint32_t width, uint32_t height,
     *t = (XboxNvTexture){memory, width, height, pitch, swizzled};
     memset(memory, 0, pitch * height);
     ++live_textures;
+#if defined(RS3D_NV2A_FRESH_TEXTURE_UPLOAD)
+    // Only this allocator can mint the witness. Borrowed surfaces cannot.
+    fresh_owner = t;
+    fresh_descriptor = *t;
+#endif
 #if defined(RS3D_NV2A_DETAIL_PROFILE)
     xbox_RdetailResidency(1,pitch*height);
 #endif
@@ -527,6 +555,11 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
             !xbox_Finite32(v[i].rhw) || v[i].rhw <= 0 || v[i].sz < 0 || v[i].sz > 1 ||
             !xbox_Finite32(v[i].tu) || !xbox_Finite32(v[i].tv))
             return false;
+#if defined(RS3D_NV2A_FRESH_TEXTURE_UPLOAD)
+    // Invalidate before issuing any GPU work, including draws via shallow
+    // copies or descriptors aliasing an allocation at a different address.
+    fresh_owner = NULL;
+#endif
     // The previous implementation overwrote one static slice after a full
     // GPU stall before every draw. Reserve disjoint slices until the next
     // actual fence, keeping FIFO state and texture ordering unchanged.

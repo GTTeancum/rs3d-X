@@ -93,6 +93,8 @@ export RS_DIRECT_STAGE=${RS3D_SUBMIT_DIRECT_STAGE:-1}
 export RS_DETAIL_PROFILE=${RS3D_NV2A_DETAIL_PROFILE:-0}
 # Optional original D3D6 render-mode dithering command, off until native evidence is accepted.
 export RS_ORIGINAL_DITHER=${RS3D_NV2A_ORIGINAL_DITHER:-0}
+# Optional: elide only a never-submitted allocation's first texture-upload drain.
+export RS_FRESH_TEXTURE_UPLOAD=${RS3D_NV2A_FRESH_TEXTURE_UPLOAD:-0}
 export RS_MORTON_UPLOAD=${RS3D_NV2A_MORTON_UPLOAD:-1}
 export RS_COMPACT_QUEUE=${RS3D_NV2A_COMPACT_QUEUE:-1}
 export RS_FAST_CLAMP=${RS3D_FAST_CLAMP:-1}
@@ -144,6 +146,7 @@ fi
         if [[ "$RS_ORIGINAL_DITHER" == 1 ]]; then flags+=(-DRS3D_NV2A_ORIGINAL_DITHER=1); fi
         if [[ "$RS_DETAIL_PROFILE" == 1 ]]; then flags+=(-DRS3D_NV2A_DETAIL_PROFILE=1); fi
         if [[ "$RS_CLIP_COUNTS" == 1 ]];then flags+=(-DRS3D_NV2A_CLIP_COUNTS=1);fi
+        if [[ "$RS_FRESH_TEXTURE_UPLOAD" == 1 ]]; then flags+=(-DRS3D_NV2A_FRESH_TEXTURE_UPLOAD=1); fi
         if [[ "$RS_MORTON_UPLOAD" == 1 ]]; then flags+=(-DRS3D_NV2A_MORTON_UPLOAD=1); fi
         if [[ "$RS_COMPACT_QUEUE" == 1 ]]; then flags+=(-DRS3D_NV2A_COMPACT_QUEUE=1); fi
         if [[ "$RS_FAST_CLAMP" == 1 ]]; then flags+=(-DRS3D_FAST_CLAMP=1); fi

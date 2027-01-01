@@ -149,3 +149,38 @@ CPU gathering fell from 11,321 to 6,850 ms, while total spans were
 21,870 / 19,856 ms. Similar, not identical, real workloads show a
 promising decrease in gather overhead. The option remains off until
 repeat measurement and regression; hardware FPS is not inferred.
+
+### Key comparison repeat (R105)
+
+A second Fest run with only the new key comparison enabled again
+completed 300 frames and all RAM queries, with normal QMP exit:
+13.49 FPS and 13.18 MiB minimum sampled free RAM. The nine complete
+flight windows contained 1,050,462 input triangles and 115,344
+packets, with 6,514 ms gathering versus the prior reference's
+11,321 ms. It again indicates lower CPU overhead despite varying
+scenes. Broader craft/mission regression is underway before changing
+its default.
+
+## R105: optional first-fill texture synchronization optimization
+
+`RS3D_NV2A_FRESH_TEXTURE_UPLOAD=1` only allows an initial full upload
+to the exact newly allocated, not-yet-submitted texture backing to
+avoid draining unrelated pending GPU work. The allocation witness
+matches the owning descriptor, backing, dimensions, pitch and layout;
+every accepted draw, explicit fence, other update or free revokes it.
+Every exposed, reused, aliased or partial texture update retains the
+original fence and memory-store ordering. The fresh path never resets
+the vertex arena. The option remains off by default.
+
+The donor-free host order diagnostic covers four configurations (off/on
+and scalar/Morton), each with 58 checks, 20 uploads, nine delayed
+reads and 14 guarded frees. On the candidate, five qualified first
+fills avoided their own fences; the total drain count fell from 36
+to 32, because one arena wrap fence occurred later. Both real native
+texture fixture guests (off/on) returned identical 16-word receipts,
+including 8,320 current and 8,320 presented pixel observations and 160
+guards in each surface. Both completed a normal QMP quit. This directly
+checks the visibility and ordering contract. A new optional detail
+profile counter distinguishes first-fill and fenced uploads; actual
+flight timing and regression are pending, not inferred from the
+number of elided fences.

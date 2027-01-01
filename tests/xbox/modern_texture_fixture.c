@@ -83,6 +83,10 @@ static void exact(unsigned slot,unsigned x,unsigned y,uint32_t expected)
     }
 }
 
+#if defined(RS3D_TEST_FRESH_TEXTURE_ORDER)
+#include "tests/xbox/fresh_texture_order_fixture.h"
+#endif
+
 int main(void)
 {
     xbox_tex_receipt[0]=0x52535458;
@@ -114,11 +118,19 @@ int main(void)
     if(!modern_TexRotatePalette(indexed,1,2,-1))fail("original palette rotate");
     quad(indexed,348);exact(7,96,384,0xff00ff00);exact(8,544,384,0xffff0000);
 
+#if defined(RS3D_TEST_FRESH_TEXTURE_ORDER)
+    check_texture_submission_order();
+#endif
     uint16_t h1=modern_TexBind(id),h2=modern_TexBind(indexed);
     modern_TexFreeAll();modern_TexDestroyPending();
     if(xbox_BgfxTexture(h1)||xbox_BgfxTexture(h2))fail("actual native texture release");
     xbox_tex_receipt[9]=1;
-    if(!xbox_NvPresent()||!xbox_NvShutdown())fail("actual texture frame present/shutdown");
+    if(!xbox_NvPresent())fail("actual texture frame present");
+#if defined(RS3D_TEST_FRESH_TEXTURE_ORDER)
+    uint32_t pitch=0;const uint32_t *fb=xbox_NvReadPresented(&pitch);
+    verify_order_pixels(fb,pitch,1);
+#endif
+    if(!xbox_NvShutdown())fail("actual texture frame shutdown");
     xbox_tex_receipt[10]=1;xbox_tex_receipt[15]=0x50415353;
     for(;;)Sleep(1000);
 }
