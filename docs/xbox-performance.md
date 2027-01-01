@@ -1039,3 +1039,30 @@ exit. The original 40-byte fixture remains available.
 This extends the native correctness evidence to the combined
 layout and offset flags; their game timing is still separate
 and both remain optional.
+
+### R125 dual-clock fixed-key matched-work diagnostic
+
+The revised donor-free image measures both real QPC and interrupt
+timestamps around every arm; it does not convert between clocks
+or assume they advance identically. The actual native protocol
+passed with one common indirect sweep over 1,048,576 comparisons
+per measured arm, 37,748,736 timed comparisons across balanced
+and forced mismatch controls. Every checksum and guard matched.
+The primary synthetic balanced mix has 914 equal keys out of
+1,024, a rounded approximation of the observed terrain extension
+share, not a replay of the game's exact mismatch-byte distribution.
+
+Median old/new elapsed ratios (greater than 1 favors the new
+implementation) for the balanced mix were 0.6461 on QPC and
+0.5602 on the independent interrupt clock, with both AB and BA
+order-stratum medians below 1. The forced first-block controls
+were 0.5909 and 0.6405, and final-word controls 0.5624 and
+0.6231, respectively. All six paired observations for each
+domain and control showed a slower candidate. The same idle
+calibration interval measured nominally 83.09 and 81.00 ms
+in the two domains; no conversion or floor subtraction was
+used. Thus the fixed-88 SIMD candidate is consistently slower
+on this isolated software-emulated workload despite fewer
+static instructions. Do not enable it by default or include
+it in the next combined optimization trial. This does not
+measure physical console cycles or establish a title FPS.
