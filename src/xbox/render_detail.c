@@ -1,5 +1,7 @@
 #if defined(RS3D_NV2A_DETAIL_PROFILE)
 #include "xbox/render_detail.h"
+#include "xbox/submit_phase_profile.h"
+
 #if defined(RS3D_NV2A_CLIP_COUNTS)
 #include "xbox/clip_path_counts.h"
 #endif
@@ -11,6 +13,9 @@
 #include <xboxkrnl/xboxkrnl.h>
 uint64_t xbox_RdetailNow(void){return KeQueryPerformanceCounter();}
 void re_Log(const char *fmt,...);
+#endif
+#ifdef XBOX_SUBMIT_PHASE_OBSERVER
+#include "xbox/submit_phase_meter.inc"
 #endif
 static XboxRenderDetail s;
 static uint32_t add(uint32_t a,uint32_t b){return b>UINT32_MAX-a?UINT32_MAX:a+b;}
@@ -140,6 +145,16 @@ void xbox_RdetailEmit(uint32_t epoch)
 {
     XboxRenderDetail v=xbox_RdetailTake();
     uint64_t hz=KeQueryPerformanceFrequency();
+#ifdef XBOX_SUBMIT_PHASE_OBSERVER
+    const XboxSubmitPhaseSample q=sp_take();
+    // A 30-flip observation above this bound cannot be represented by this
+    // compact log record. Flag it unusable, never turn a truncation into data.
+    const unsigned invalid=q.invalid||q.total>UINT32_MAX||hz==0||hz>UINT32_MAX;
+    re_Log("TEST SUBMIT SAMPLE tick %u eligible/chosen/good/drop %u %u %u %u input/output/runs/packets/vertices %u %u %u %u %u fences/stamps %u %u",
+           epoch,q.eligible,q.chosen,q.good,q.drop,q.in,q.out,q.runs,q.packets,q.verts,q.fences,q.stamps);
+    re_Log("TEST SUBMIT CLOCK tick %u invalid %u kernelMs %u qpcHz %u total %u pre/state/clip/check/fence/pack/FIFO %u %u %u %u %u %u %u",
+           epoch,invalid,q.kernel_ms,(uint32_t)hz,(uint32_t)q.total,(uint32_t)q.q[0],(uint32_t)q.q[1],(uint32_t)q.q[2],(uint32_t)q.q[3],(uint32_t)q.q[4],(uint32_t)q.q[5],(uint32_t)q.q[6]);
+#endif
 #if defined(RS3D_NV2A_SCISSOR_DEMAND) && defined(RS3D_NV2A_STATE_CACHE)
     const XboxScissorDemand sc=xbox_NvTakeScissorDemand();
     re_Log("TEST SCISSOR DEMAND tick %u draws %u resets begin/blit %u %u set unknown/begin/blit/change/same %u %u %u %u %u hit %u",

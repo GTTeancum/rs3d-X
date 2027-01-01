@@ -1,5 +1,7 @@
 #if defined(NXDK)
 #include "xbox/nv2a_draw.h"
+#include "xbox/submit_phase_profile.h"
+
 #include <hal/video.h>
 #include <pbkit/pbkit.h>
 #include <xboxkrnl/xboxkrnl.h>
@@ -806,9 +808,16 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
     // GPU stall before every draw. Reserve disjoint slices until the next
     // actual fence, keeping FIFO state and texture ordering unchanged.
 #ifdef RS3D_NV2A_SERIAL
+    XSP_NATIVE(XSP_FENCE);
     finish_gpu();
+    XSP_NATIVE(XSP_CHECK);
 #endif
-    if(count>vertex_capacity-vertex_used)finish_gpu();
+    if(count>vertex_capacity-vertex_used){
+        XSP_NATIVE(XSP_FENCE);
+        finish_gpu();
+        XSP_NATIVE(XSP_CHECK);
+    }
+    XSP_NATIVE(XSP_PACK);
     NativeVertex *upload=vertices_gpu+vertex_used;
     vertex_used+=count;
     for (uint32_t i = 0; i < count; ++i) {
@@ -840,6 +849,7 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
 #endif
     }
     __asm__ volatile("sfence" ::: "memory");
+    XSP_NATIVE(XSP_DRIVER);
 #if defined(RS3D_NV2A_STATE_CACHE)
     if(!draw_state_valid || !same_pixel_program(s,&previous_state))
         pixel_program(s->color, s->alpha, s->fog, s->fog_argb);

@@ -1,5 +1,7 @@
 #if defined(NXDK) && defined(RE_MODERN_RENDERER)
 #include "xbox/modern_submit.h"
+#include "xbox/submit_phase_profile.h"
+
 #include "xbox/modern_state.h"
 #include "xbox/modern_clip.h"
 #include "xbox/clip_run.h"
@@ -33,6 +35,7 @@ static bool flush(uint32_t *n,const XboxNvState *state,const XboxNvTexture *tex,
                   XboxModernSubmitStats *stats)
 {
     if(!*n)return true;
+    XSP_OPEN_PACKET(*n);
 #if defined(XBOX_ISSUED_CLIP)
     issued_count=*n;
     const bool accepted=xbox_NvDrawIssuedClip(state,tex);
@@ -41,6 +44,7 @@ static bool flush(uint32_t *n,const XboxNvState *state,const XboxNvTexture *tex,
 #else
     if(!xbox_NvDrawTL(batch,*n,state,tex))return false;
 #endif
+    XSP_CLOSE_PACKET();
     ++stats->packets;*n=0;
     return true;
 }
@@ -73,6 +77,7 @@ bool xbox_ModernSubmitDraws(const ModernVert *v,uint32_t count,
     }
     if(first!=count)return false;
     for(uint32_t i=0;i<drawCount;++i){
+        XSP_OUTER(XSP_STATE);
         const ModernDraw *d=&draws[i];XboxNvState state;
         if(!xbox_ModernState(d,&state))return false;
         const XboxNvTexture *tex=NULL;
@@ -86,6 +91,7 @@ bool xbox_ModernSubmitDraws(const ModernVert *v,uint32_t count,
         // qualified before it; the proof is private to this draw invocation.
         XboxClipFiniteRun clip_run={0};
 #endif
+        XSP_OUTER(XSP_CLIP);
         uint32_t n=0;
         for(uint32_t j=0;j<d->count;j+=3){
             D3DTLVERTEX tri[XBOX_MODERN_CLIPPED_MAX];uint32_t m;

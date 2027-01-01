@@ -10,6 +10,8 @@
 #include "bgfx_glue/modern.h"
 #include "dx_glue/menu_scale.h"
 #include "xbox/modern_submit.h"
+#include "xbox/submit_phase_profile.h"
+
 #if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
 #include "xbox/render_detail.h"
 #endif
@@ -228,9 +230,19 @@ void modern_Submit(const ModernVert *v,u32 count,ModernDraw *draws,u32 drawCount
     if(!profile.window_start)profile.window_start=t0;
     if(!xbox_NvBeginPicture(front^1,false,0))fatal("ordered display-list begin");
     DWORD t1=GetTickCount();
-    if(!xbox_ModernSubmitDraws(v,count,draws,drawCount,resolve,NULL,&stats))
+#ifdef XBOX_SUBMIT_PHASE_OBSERVER
+    xbox_sp_open((uint32_t)t1);
+#endif
+    if(!xbox_ModernSubmitDraws(v,count,draws,drawCount,resolve,NULL,&stats)){
+#ifdef XBOX_SUBMIT_PHASE_OBSERVER
+        xbox_sp_close(0,0,0,0,0);
+#endif
         fatal("ordered display-list submission");
+    }
     DWORD t2=GetTickCount();
+#ifdef XBOX_SUBMIT_PHASE_OBSERVER
+    xbox_sp_close(1,(uint32_t)t2,stats.inputTriangles,stats.outputTriangles,stats.packets);
+#endif
     if(!xbox_NvEndExtra())fatal("ordered display-list end");
     DWORD t3=GetTickCount();
     ++profile.submits;profile.draws+=drawCount;profile.packets+=stats.packets;

@@ -1111,3 +1111,42 @@ six draw records and all 307,200 compared pixels matching,
 with zero errors and a normal QMP quit. This establishes
 native fixture correctness, not a title performance gain.
 The option stays off pending an ordinary title measurement.
+
+### R127 passive submission phase observer (480p baseline)
+
+The optional `RS3D_NV2A_SUBMIT_PHASES=1` observer selects one
+rotating complete native submission out of 32; it does not
+replace any raster, clipping, allocator or synchronization path.
+The disabled four native runtime objects stayed byte identical
+except for COFF timestamps. Host tests validate the seven-way
+raw clock identity, nested/failure refusals and ordered output.
+
+An actual stock-64 MiB Fest route reached frame 300 and quit
+normally. The independent observer verifier reconciled eight
+selected submissions from 270 eligible submits across nine
+complete windows, with 31,475 input triangles, 32,805 output
+triangles, 3,561 actual packets, 98,415 output vertices and
+21,398 QPC stamps. Exact raw sampled QPC shares:
+
+| Phase | Share |
+|---|---:|
+| Preflight | 0.17% |
+| State / resolver | 9.26% |
+| Clip / stage | 47.00% |
+| Checks / reserve | 1.75% |
+| Explicit arena drain | 0.00% |
+| Pack / SFENCE | 5.59% |
+| Driver / FIFO | 36.23% |
+
+The sample contains no explicit arena drains. Clip/stage includes
+clipping, vertex staging and bookkeeping; driver/FIFO includes
+state programming, method submission and possible backpressure.
+It does not isolate GPU execution or imply all wait costs vanish.
+Raw QPC and independent kernel intervals disagree in magnitude
+(nominal 555.7 ms vs 291 ms summed samples), so use shares within
+the same QPC clock only, not timing extrapolations. The overall
+instrumented frame 1–300 guest rate was 12.77 FPS; it is neither
+a comparable optimization result nor a physical Xbox estimate.
+This motivates reducing repeated canonical clip/stage and FIFO
+work. All observer code remains default off. Native 720p will
+need independent measurements.
