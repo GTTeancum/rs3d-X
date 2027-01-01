@@ -87,6 +87,7 @@ export RS_COMMON_PLANE_STOP=${RS3D_NV2A_COMMON_PLANE_STOP:-1}
 export RS_STATE_CACHE=${RS3D_NV2A_STATE_CACHE:-1}
 # Optional exact single-bit-scan calculation of swizzled dimensional exponents.
 export RS_TEXTURE_DIM_BSR=${RS3D_NV2A_TEXTURE_DIM_BSR:-0}
+export RS_TEXTURE_CLEAR_WORDS=${RS3D_NV2A_TEXTURE_CLEAR_WORDS:-0}
 export RS_PACKET_BATCH=${RS3D_NV2A_PACKET_BATCH:-1}
 export RS_DRAW_COMMIT=${RS3D_NV2A_DRAW_COMMIT:-0}
 # R104–R106 exact render-key comparison measured in Fest and Corellia.
@@ -96,6 +97,7 @@ export RS_GATHER_CLIP_SIGN=${RS3D_NV2A_GATHER_CLIP_SIGN:-0}
 export RS_GATHER_TERRAIN_COLOR=${RS3D_NV2A_GATHER_TERRAIN_COLOR:-0}
 export RS_FAST_FINITE=${RS3D_FAST_FINITE:-1}
 export RS_CLIP_RUN_FINITE=${RS3D_NV2A_CLIP_RUN_FINITE:-0}
+export RS_CLIP_NORMAL_RANGE=${RS3D_NV2A_CLIP_NORMAL_RANGE:-0}
 # Only successful output of the private clip arena may use the reduced native check.
 export RS_CERTIFIED_CLIP_BATCH=${RS3D_NV2A_CERTIFIED_CLIP_BATCH:-0}
 export RS_INLINE_FINITE_BITS=${RS3D_NV2A_INLINE_FINITE_BITS:-1}
@@ -133,6 +135,12 @@ export RS_PROJECTED_COPY=${RS3D_NV2A_INLINE_PROJECTED_COPY:-0}
 export RS_BORROW_RGBA=${RS3D_NV2A_BORROW_RGBA:-0}
 export RS_PALETTE_LUT=${RS3D_NV2A_PALETTE_LUT:-0}
 export RS_PALETTE_STORAGE=${RS3D_NV2A_PALETTE_STORAGE:-0}
+# Read-only 30-flip demand for already-valid identical window state.
+export RS_SCISSOR_DEMAND=${RS3D_NV2A_SCISSOR_DEMAND:-0}
+if [[ "$RS_SCISSOR_DEMAND" == 1 ]];then
+    [[ "$RS_STATE_CACHE" == 1 ]] || { echo "Scissor demand needs the ordinary state cache." >&2; exit 2; }
+    export RS_DETAIL_PROFILE=1 RS_PROFILE=1
+fi
 # This optional private test mode uses the title's own SoundCard=FALSE
 # setting and an isolated settings filename; it never plays any game music.
 export RS_SILENT=${RS3D_BOOT_SILENT:-0}
@@ -165,6 +173,7 @@ fi
         if [[ "$RS_COMMON_PLANE_STOP" == 1 ]]; then flags+=(-DRS3D_NV2A_COMMON_PLANE_STOP=1); fi
         if [[ "$RS_STATE_CACHE" == 1 ]]; then flags+=(-DRS3D_NV2A_STATE_CACHE=1); fi
         if [[ "$RS_TEXTURE_DIM_BSR" == 1 ]]; then flags+=(-DRS3D_NV2A_TEXTURE_DIM_BSR=1); fi
+        if [[ "$RS_TEXTURE_CLEAR_WORDS" == 1 ]];then flags+=(-DRS3D_NV2A_TEXTURE_CLEAR_WORDS=1);fi
         if [[ "$RS_PACKET_BATCH" == 1 ]]; then flags+=(-DRS3D_NV2A_PACKET_BATCH=1); fi
         if [[ "$RS_DRAW_COMMIT" == 1 ]]; then flags+=(-DRS3D_NV2A_DRAW_COMMIT=1); fi
         if [[ "$RS_DRAW_KEY_EQUAL" == 1 ]]; then flags+=(-DRS3D_NV2A_DRAW_KEY_EQUAL=1); fi
@@ -173,6 +182,7 @@ fi
         if [[ "$RS_GATHER_TERRAIN_COLOR" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_TERRAIN_COLOR=1); fi
         if [[ "$RS_FAST_FINITE" == 1 ]]; then flags+=(-DRS3D_FAST_FINITE=1); fi
         if [[ "$RS_CLIP_RUN_FINITE" == 1 ]];then flags+=(-DRS3D_NV2A_CLIP_RUN_FINITE=1);fi
+        if [[ "$RS_CLIP_NORMAL_RANGE" == 1 ]];then flags+=(-DRS3D_NV2A_CLIP_NORMAL_RANGE=1);fi
         if [[ "$RS_CERTIFIED_CLIP_BATCH" == 1 ]]; then flags+=(-DRS3D_NV2A_CERTIFIED_CLIP_BATCH=1); fi
         if [[ "$RS_INLINE_FINITE_BITS" == 1 ]]; then flags+=(-DRS3D_NV2A_INLINE_FINITE_BITS=1); fi
         if [[ "$RS_DIRECT_STAGE" == 1 ]]; then flags+=(-DRS3D_SUBMIT_DIRECT_STAGE=1); fi
@@ -200,6 +210,7 @@ fi
         if [[ "$RS_BORROW_RGBA" == 1 ]]; then flags+=(-DRS3D_NV2A_BORROW_RGBA=1); fi
         if [[ "$RS_PALETTE_LUT" == 1 ]]; then flags+=(-DRS3D_NV2A_PALETTE_LUT=1); fi
         if [[ "$RS_PALETTE_STORAGE" == 1 ]]; then flags+=(-DRS3D_NV2A_PALETTE_STORAGE=1); fi
+        if [[ "$RS_SCISSOR_DEMAND" == 1 ]];then flags+=(-DRS3D_NV2A_SCISSOR_DEMAND=1);fi
         if [[ "$RS_LEAN_PREFLIGHT" == 1 ]]; then flags+=(-DRS3D_NV2A_LEAN_PREFLIGHT=1); fi
         if [[ "$RS_REPLAY" == 1 ]]; then flags+=(-DRS3D_TEST_PAD_REPLAY=1); fi
         if [[ "$RS_PROGRESS" == 1 ]]; then flags+=(-DRS3D_TEST_PROGRESS=1); fi

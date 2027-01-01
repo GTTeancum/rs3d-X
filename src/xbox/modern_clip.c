@@ -51,6 +51,44 @@ static float plane(const ClipVertex *v, unsigned p)
     }
 }
 
+// Only positive *normal* binary32 can bypass the stock finite/sign predicate.
+// Both signed zeros, all denormals, all negative normals and every NaN/infinity
+// go through the original short-circuit operation. No FP plane arithmetic moves.
+#if defined(RS3D_NV2A_CLIP_NORMAL_RANGE) && defined(RS3D_FAST_FINITE) && !defined(RS3D_CLIP_REFERENCE)
+#define XBOX_CLIP_NORMAL_RANGE 1
+static __attribute__((noinline)) bool xbox_clip_plane_bad_literal(float d)
+{
+    return !xbox_Finite32(d)||d<0.0f;
+}
+#endif
+#if defined(XBOX_CLIP_NORMAL_RANGE) || defined(RS3D_TEST_CLIP_NORMAL_PROBE)
+#ifdef RS3D_TEST_CLIP_NORMAL_NOTE
+extern void RS3D_TEST_CLIP_NORMAL_NOTE(unsigned fast,uint32_t raw);
+#define CLIP_NORMAL_NOTE(f,v) do { uint32_t u_;__builtin_memcpy(&u_,&(v),4);RS3D_TEST_CLIP_NORMAL_NOTE(f,u_); } while(0)
+#else
+#define CLIP_NORMAL_NOTE(f,v) ((void)0)
+#endif
+static inline bool xbox_clip_plane_bad(float d)
+{
+#ifdef XBOX_CLIP_NORMAL_RANGE
+    uint32_t bits;
+    __builtin_memcpy(&bits,&d,sizeof bits);
+    if(__builtin_expect(bits-0x00800000u<0x7f000000u,1)){
+        CLIP_NORMAL_NOTE(1,d);return false;
+    }
+    CLIP_NORMAL_NOTE(0,d);return xbox_clip_plane_bad_literal(d);
+#else
+    CLIP_NORMAL_NOTE(0,d);return !xbox_Finite32(d)||d<0.0f;
+#endif
+}
+#ifdef RS3D_TEST_CLIP_NORMAL_PROBE
+bool RS3D_TEST_CLIP_NORMAL_PROBE(const uint32_t *bits)
+{
+    float d;__builtin_memcpy(&d,bits,sizeof d);return xbox_clip_plane_bad(d);
+}
+#endif
+#endif
+
 static ClipVertex intersect(const ClipVertex *a,const ClipVertex *b,float da,float db)
 {
     const float t=da/(da-db);
@@ -158,9 +196,29 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
 #ifndef RS3D_CLIP_REFERENCE
     bool wholly_inside=true;
     for(unsigned i=0;i<3&&wholly_inside;++i)
+#if (defined(XBOX_CLIP_NORMAL_RANGE) || defined(RS3D_TEST_CLIP_NORMAL_PROBE)) && defined(__clang__)
+#pragma clang loop unroll(full)
+#endif
         for(unsigned p=0;p<6;++p){
+#if defined(XBOX_CLIP_NORMAL_RANGE) || defined(RS3D_TEST_CLIP_NORMAL_PROBE)
+            // The original unrolled COFF evaluates a plane only after the
+            // preceding one admits it. Enforce that provenance even under
+            // ordinary Clang FP speculation: an unreached side-plane product
+            // can overflow on an otherwise completely rejected primitive.
+            // Test-only trace callbacks can induce speculation in the old
+            // control too; sequence the traced control but not the ordinary
+            // game-shaped reference. Every traced result is checked vs it.
+            const ClipVertex *reached=&buf[0][i];
+            __asm__ volatile("" : "+r"(reached) :: "memory");
+            const float d0=plane(reached,p);
+#else
             const float d0=plane(&buf[0][i],p);
+#endif
+#if defined(XBOX_CLIP_NORMAL_RANGE) || defined(RS3D_TEST_CLIP_NORMAL_PROBE)
+            if(xbox_clip_plane_bad(d0)){wholly_inside=false;break;}
+#else
             if(!xbox_Finite32(d0)||d0<0.0f){wholly_inside=false;break;}
+#endif
         }
     if(wholly_inside){
         D3DTLVERTEX projected[3];

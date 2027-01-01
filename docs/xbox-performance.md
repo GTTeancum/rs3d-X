@@ -624,3 +624,64 @@ generations, 7,372,800 current and 7,372,800 displayed pixel
 comparisons, identical method/cache counts and eight zero failure
 words. All three R117 fixture guests returned exact receipts and
 normal exits. Ordinary title performance is not yet established.
+
+### R117 actual two-copy group timing
+
+With the seven validated defaults and both inline CPU copy options,
+Fest completed 300 mode-0 frames at 14.99 FPS, minimum sampled free
+13.33 MiB, all RAM queries and normal QMP exit. Nine complete windows
+gathered 3,121,785 vertices in 4,780 ms (153.12 ms per 100,000) and
+submitted 1,040,595 input triangles in 6,771 ms (650.69 ms per 100,000).
+This result is inside the two prior seven-default Fest observations
+(14.15 and 16.69 FPS). The submit result is promising but not a
+repeated improvement; neither copy option is enabled by default.
+
+## R118: optional positive-normal plane predicate
+
+`RS3D_NV2A_CLIP_NORMAL_RANGE=1` admits only strictly positive normal
+binary32 distances through an integer range check. All other bit
+patterns use the original literal finite and sign predicate. Reached
+planes are explicitly sequenced; the native compiler must not move a
+later product before an earlier rejection. The reference path stays
+unchanged, and the option remains off. An earlier instrumented-only
+prototype exposed a speculation discrepancy and was not accepted.
+
+The corrected host and genuine stock-RAM native fixtures compare
+ordinary uninstrumented reference and candidate bodies plus both
+traced bodies. All 16,496 cases matched complete guarded output and
+FP status four ways, including 112 directed cases, 48 overflow-
+unmasked checks and 16 real-overflow positive controls. Direct
+predicate coverage includes 114,688 words across 16 supported modes
+and 254 unmasked positive-normal cases. The actual target returned
+the exact 25-word receipt and normal QMP exit. Off/reference/slow
+COFF controls remain identical; no title speed claim yet.
+
+## R118: optional exact word texture initialization
+
+`RS3D_NV2A_TEXTURE_CLEAR_WORDS=1` changes only the newly allocated
+unpublished backing's aligned, nonempty dword-multiple zero fill
+to forward REP STOSL on supported x86. The original fallback,
+allocation extent including row padding, initialization, residency,
+update and final SFENCE ordering remain. Default off. Four earlier
+pure-fresh Fest windows contained 126 full swizzled allocations
+and 2,008,064 actual initialized bytes.
+
+The host extent/negative/guard differential passed 10,302 cases
+per arm, including the 4 MiB maximum title allocation. The native
+poisoned-allocation fixture checked all 18,756 initial bytes and
+37,512 updated bytes per arm, five exact allocation layouts, ten
+ordered observations and 614,400 current/displayed pixels, with
+40 guard observations and eight zero failure words. Its genuine
+stock-RAM guest returned the exact PASS receipt and normal QMP
+exit. Flight timing is pending; no initialization was suppressed.
+
+## R118: passive scissor demand observation
+
+`RS3D_NV2A_SCISSOR_DEMAND=1` records cache hits and original full
+raster-state writes classified by invalidation epoch, changed or
+identical scissor. It retains every original GPU method, fence,
+and state decision; caches and profiling must be active. Off
+target code remains identical, and the enabled production
+setter's method immediates and pbkit relocations were unchanged.
+Independent host model covers all 64 bits and epoch boundaries.
+No title demand or speed claim before an observer-only run.

@@ -4,6 +4,9 @@
 #include "xbox/clip_path_counts.h"
 #endif
 #include <limits.h>
+#if defined(RS3D_NV2A_SCISSOR_DEMAND) && defined(RS3D_NV2A_STATE_CACHE)
+#include "xbox/scissor_demand.h"
+#endif
 #if !defined(RS3D_DETAIL_HOST)
 #include <xboxkrnl/xboxkrnl.h>
 uint64_t xbox_RdetailNow(void){return KeQueryPerformanceCounter();}
@@ -94,6 +97,11 @@ void xbox_RdetailEmit(uint32_t epoch)
 {
     XboxRenderDetail v=xbox_RdetailTake();
     uint64_t hz=KeQueryPerformanceFrequency();
+#if defined(RS3D_NV2A_SCISSOR_DEMAND) && defined(RS3D_NV2A_STATE_CACHE)
+    const XboxScissorDemand sc=xbox_NvTakeScissorDemand();
+    re_Log("TEST SCISSOR DEMAND tick %u draws %u resets begin/blit %u %u set unknown/begin/blit/change/same %u %u %u %u %u hit %u",
+        epoch,sc.draws,sc.begins,sc.blits,sc.unknown,sc.from_begin,sc.from_blit,sc.changed,sc.same,sc.hits);
+#endif
 #if defined(RS3D_NV2A_CLIP_COUNTS)
     const XboxClipPathCounts paths=xbox_ClipPathCountsTake();
     re_Log("TEST NV2A CLIP PATHS tick %u completed screen %u inside %u fallback %u empty %u planes %u edges %u cuts %u",

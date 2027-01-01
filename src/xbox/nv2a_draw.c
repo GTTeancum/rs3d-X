@@ -14,6 +14,9 @@
 #if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
 #include "xbox/render_detail.h"
 #endif
+#if defined(RS3D_NV2A_TEXTURE_CLEAR_WORDS)
+#include "xbox/texture_clear_words.h"
+#endif
 #if defined(RS3D_NV2A_MORTON_UPLOAD)
 #include "xbox/morton_upload.h"
 #endif
@@ -83,6 +86,11 @@ static XboxNvTexture fresh_descriptor;
 #if defined(RS3D_NV2A_STATE_CACHE)
 static XboxNvState previous_state;
 static bool draw_state_valid, vertex_format_valid;
+#if defined(RS3D_NV2A_SCISSOR_DEMAND) && defined(RS3D_NV2A_DETAIL_PROFILE)
+#include "xbox/scissor_demand.h"
+static XboxScissorTracker scissor_tracker;
+XboxScissorDemand xbox_NvTakeScissorDemand(void){return xbox_ScissorTake(&scissor_tracker);}
+#endif
 static bool same_pixel_program(const XboxNvState *a,const XboxNvState *b)
 {
     return a->color==b->color && a->alpha==b->alpha && a->fog==b->fog &&
@@ -394,6 +402,9 @@ static bool begin(uint32_t clear_argb, int picture, bool clear)
 #if defined(RS3D_NV2A_STATE_CACHE)
     // Target selection, pb_reset and any clear may alter GPU state.
     draw_state_valid=vertex_format_valid=false;
+#if defined(RS3D_NV2A_SCISSOR_DEMAND) && defined(RS3D_NV2A_DETAIL_PROFILE)
+    xbox_ScissorReset(&scissor_tracker,XBOX_SCISSOR_BEGIN);
+#endif
 #endif
 #if defined(RS3D_NV2A_FINAL_SHOW_BLIT)
     // Only this completed, non-clearing display-target begin grants ownership.
@@ -511,7 +522,12 @@ bool xbox_NvTextureCreate(XboxNvTexture *t, uint32_t width, uint32_t height,
     if (!memory)
         return false;
     *t = (XboxNvTexture){memory, width, height, pitch, swizzled};
-    memset(memory, 0, pitch * height);
+    // Same newly allocated byte extent, including linear row padding.
+    // Keep the clear before residency/accounting, upload and the final fence.
+#if defined(XBOX_NATIVE_TEXTURE_CLEAR_WORDS)
+    if(!xbox_TryZeroTextureWords(memory,(size_t)pitch*height))
+#endif
+        memset(memory, 0, pitch * height);
     ++live_textures;
 #if defined(RS3D_NV2A_FRESH_TEXTURE_UPLOAD)
     // Only this allocator can mint the witness. Borrowed surfaces cannot.
@@ -740,8 +756,17 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
 #if defined(RS3D_NV2A_STATE_CACHE)
     if(!draw_state_valid || !same_pixel_program(s,&previous_state))
         pixel_program(s->color, s->alpha, s->fog, s->fog_argb);
-    if(!draw_state_valid || !same_raster_state(s,&previous_state))
+    if(!draw_state_valid || !same_raster_state(s,&previous_state)){
+#if defined(RS3D_NV2A_SCISSOR_DEMAND) && defined(RS3D_NV2A_DETAIL_PROFILE)
+        // Observe only. The original complete raster-state write remains
+        // unconditional after its original eligibility decision.
+        xbox_ScissorSet(&scissor_tracker,draw_state_valid,s->scissor,previous_state.scissor);
+#endif
         set_state(s);
+    }
+#if defined(RS3D_NV2A_SCISSOR_DEMAND) && defined(RS3D_NV2A_DETAIL_PROFILE)
+    else xbox_ScissorHit(&scissor_tracker);
+#endif
     previous_state=*s;
     draw_state_valid=true;
 #else
@@ -918,6 +943,9 @@ bool xbox_NvCopyForFinalShow(unsigned picture)
 #endif
 #if defined(RS3D_NV2A_STATE_CACHE)
                 draw_state_valid=vertex_format_valid=false;
+#if defined(RS3D_NV2A_SCISSOR_DEMAND) && defined(RS3D_NV2A_DETAIL_PROFILE)
+                xbox_ScissorReset(&scissor_tracker,XBOX_SCISSOR_BLIT);
+#endif
 #endif
                 return true;
             }
