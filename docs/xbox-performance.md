@@ -568,3 +568,59 @@ presentations, 4,300,800 current and 4,300,800 displayed pixel
 comparisons, 268,276 matching nonbackground pixels and all eight
 zero error words. Both guests returned exact PASS receipts and
 normal QMP exits; no flight performance gain is yet established.
+
+### R116 actual clip group timing
+
+With the seven validated defaults plus run-finite, unchanged-plane
+and certified private submission enabled together, the 300-frame
+Fest route completed mode 0 at 13.10 FPS, minimum sampled free
+13.27 MiB, all RAM queries and normal QMP exit. Nine full flight
+windows processed 3,179,847 gathered vertices and 1,059,949 input
+triangles, with gathering 6,529 ms and submit 8,534 ms (205.32 ms
+per 100,000 gathered vertices and 805.13 ms per 100,000 input
+triangles). The actual gather object is normalized byte-identical
+to R113, whose two title runs observed 16.69 and 14.15 FPS and
+101.26–139.39 ms per 100,000 gathered vertices. The higher gather
+time is not evidence of a reverted source optimization. Different
+scene histories, downstream work and VM timing variability prevent
+isolated causation. No consistent improvement was established by
+the additional group, so the three independent options remain off.
+
+## R117: optional inline projected triangle copy
+
+`RS3D_NV2A_INLINE_PROJECTED_COPY=1` uses the supported compiler's
+fixed-size inline copy only after all three world projections
+succeed, writing the same 96 bytes from private CPU stack staging
+to the destination. It does not write GPU or WC memory or alter
+the earlier projection, rejection, overlap or count ordering.
+Unsupported compilers and the strict reference retain the old
+copy. Default off. In an earlier genuine 30-flip flight window,
+69,731 wholly-inside triangles required 6,694,176 bytes of this
+copy; this establishes work coverage, not a speed prediction.
+
+The host and native guarded differential covered 16,384 cases
+and 192 overlapping cases (48 commits, 144 late refusals), with
+4,054 reference size-96 calls and zero candidate calls. Native
+code emits the exact 24-dword copy before publishing count 3.
+The stock-RAM native guest returned its exact 16-word receipt
+and normal QMP exit. Ordinary title timing is pending.
+
+## R117: optional inline CPU scissor bytes
+
+`RS3D_NV2A_INLINE_SCISSOR_BYTES=1` replaces only the native CPU
+eight-byte scissor decode copy and byte equality in the existing
+full state predicate. Unsupported compiler paths retain the old
+copy and compare. All original validation, short-circuit checks,
+GPU scissor writes, fence and state invalidation behavior remain.
+No GPU register write or clear is elided. Default off.
+
+Host and native CPU fixtures verified 8,192 real decoder records
+(including 5,120 faults), every individual scissor bit, guarded
+boundaries, alignment variations and cached state ordering. Native
+target eliminates just the one relevant memcpy and one memcmp;
+six unrelated draw-unit memcpy references are unchanged. A real
+native raster differential covered 12 pairs and 24 presented
+generations, 7,372,800 current and 7,372,800 displayed pixel
+comparisons, identical method/cache counts and eight zero failure
+words. All three R117 fixture guests returned exact receipts and
+normal exits. Ordinary title performance is not yet established.

@@ -74,6 +74,7 @@ export RS_GOG=1
 # R100/R101: exact-preserving clipping/submission optimizations default on; set each flag to 0 to compare.
 export RS_LEAN_PREFLIGHT=${RS3D_NV2A_LEAN_PREFLIGHT:-1}
 export RS_ARENA_DMA=${RS3D_NV2A_ARENA_DMA:-1}
+export RS_SCISSOR_BYTES=${RS3D_NV2A_INLINE_SCISSOR_BYTES:-0}
 # Xbox defaults to the existing console frontend, without changing PC gameplay tuning.
 export RS_N64_FRONTEND=${RS3D_N64_FRONTEND:-1}
 # Lock only the retail PC distance targets (16/24); 0 restores adaptive LOD.
@@ -127,6 +128,7 @@ export RS_PRESENT_CREDIT=${RS3D_NV2A_PRESENT_CREDIT:-0}
 # Experimental stock A8R8G8B8 final-present SRCCOPY; generic copies/fences stay unchanged.
 export RS_FINAL_SHOW_BLIT=${RS3D_NV2A_FINAL_SHOW_BLIT:-0}
 export RS_XID_NO_WAIT=${RS3D_XID_NO_WAIT:-0}
+export RS_PROJECTED_COPY=${RS3D_NV2A_INLINE_PROJECTED_COPY:-0}
 # Optional exact Xbox CPU-side material staging; native update ordering stays unchanged.
 export RS_BORROW_RGBA=${RS3D_NV2A_BORROW_RGBA:-0}
 export RS_PALETTE_LUT=${RS3D_NV2A_PALETTE_LUT:-0}
@@ -194,6 +196,7 @@ fi
         if [[ "$RS_PRESENT_CREDIT" == 1 ]];then flags+=(-DRS3D_NV2A_PRESENT_CREDIT=1);fi
         if [[ "$RS_FINAL_SHOW_BLIT" == 1 ]];then flags+=(-DRS3D_NV2A_FINAL_SHOW_BLIT=1);fi
         if [[ "$RS_XID_NO_WAIT" == 1 ]]; then flags+=(-DRS3D_XID_NO_WAIT=1); fi
+        if [[ "$RS_PROJECTED_COPY" == 1 ]];then flags+=(-DRS3D_NV2A_INLINE_PROJECTED_COPY=1);fi
         if [[ "$RS_BORROW_RGBA" == 1 ]]; then flags+=(-DRS3D_NV2A_BORROW_RGBA=1); fi
         if [[ "$RS_PALETTE_LUT" == 1 ]]; then flags+=(-DRS3D_NV2A_PALETTE_LUT=1); fi
         if [[ "$RS_PALETTE_STORAGE" == 1 ]]; then flags+=(-DRS3D_NV2A_PALETTE_STORAGE=1); fi
@@ -201,6 +204,7 @@ fi
         if [[ "$RS_REPLAY" == 1 ]]; then flags+=(-DRS3D_TEST_PAD_REPLAY=1); fi
         if [[ "$RS_PROGRESS" == 1 ]]; then flags+=(-DRS3D_TEST_PROGRESS=1); fi
         if [[ "$RS_ARENA_DMA" == 1 ]]; then flags+=(-DRS3D_NV2A_ARENA_DMA=1); fi
+        if [[ "$RS_SCISSOR_BYTES" == 1 ]];then flags+=(-DRS3D_NV2A_INLINE_SCISSOR_BYTES=1);fi
         nxdk-cc -c "${flags[@]}" "$f" -o "$RS_OUT/objects/$o.obj" >"$RS_OUT/logs/$o.log" 2>&1 || {
             echo "Compile failed: $f" >&2; cat "$RS_OUT/logs/$o.log" >&2; exit 1;
         }

@@ -2,6 +2,7 @@
 #include "xbox/modern_state.h"
 #include <bgfx/c99/bgfx.h>
 #include <string.h>
+#include "xbox/scissor_bytes.h"
 
 // The all-runs preflight only validates; actual submission always rechecks
 // the current draw and materializes full GPU state. Both use one decoder.
@@ -79,7 +80,8 @@ static inline __attribute__((always_inline)) bool decodeState(const ModernDraw *
                      (d->fogColor & 0xff00u) | ((d->fogColor >> 16) & 255u);
     }
     if (!validate_only) {
-        memcpy(s.scissor, d->scissor, sizeof s.scissor);
+        _Static_assert(sizeof s.scissor==8 && sizeof d->scissor==8,"scissor ABI");
+        xbox_CopyScissor(s.scissor,d->scissor);
         *out = s;
     }
     return true;

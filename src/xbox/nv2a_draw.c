@@ -37,6 +37,7 @@ XboxNvBlitReceipt xbox_NvBlitReceipt(void){return final_receipt;}
 #endif
 #include <stddef.h>
 #include <string.h>
+#include "xbox/scissor_bytes.h"
 
 // Native vertex program consumes post-transform XYZ (in screen/depth units),
 // homogeneous W, float RGBA, and linear-rectangle texel coordinates.
@@ -95,7 +96,7 @@ static bool same_raster_state(const XboxNvState *a,const XboxNvState *b)
     return a->cull==b->cull && a->alpha_test==b->alpha_test &&
            a->depth==b->depth && a->depth_write==b->depth_write &&
            a->rgba_write_mask==b->rgba_write_mask && a->blend==b->blend &&
-           !memcmp(a->scissor,b->scissor,sizeof a->scissor);
+           xbox_EqualScissor(a->scissor,b->scissor);
 }
 #endif
 

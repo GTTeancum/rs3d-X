@@ -34,6 +34,7 @@ if [[ ${RS3D_NV2A_COMMON_PLANE_STOP:-0} == 1 ]];then renderer_flags+=" -DRS3D_NV
 for option in RS3D_NV2A_GATHER_WIDE_TL_COPY RS3D_SUBMIT_DIRECT_STAGE RS3D_NV2A_ARENA_DMA RS3D_NV2A_MORTON_UPLOAD RS3D_NV2A_STATE_CACHE RS3D_NV2A_PACKET_BATCH RS3D_NV2A_DRAW_COMMIT RS3D_NV2A_DRAW_KEY_EQUAL RS3D_NV2A_GATHER_CLIP_SIGN RS3D_NV2A_GATHER_TERRAIN_COLOR RS3D_FAST_FINITE RS3D_FAST_CLAMP RS3D_NV2A_PACKED_VERTEX;do
   if [[ "${!option:-0}" == 1 ]];then renderer_flags+=" -D$option=1";fi
 done
+if [[ ${RS3D_NV2A_INLINE_SCISSOR_BYTES:-0} == 1 ]];then renderer_flags+=" -DRS3D_NV2A_INLINE_SCISSOR_BYTES=1";fi
 if [[ ${RS3D_NV2A_GATHER_CLIP4:-0} == 1 ]];then renderer_flags+=" -DRS3D_NV2A_GATHER_CLIP4=1";fi
 if [[ ${RS3D_NV2A_SKIP_EMPTY_PLANES:-0} == 1 ]];then renderer_flags+=" -DRS3D_NV2A_SKIP_EMPTY_PLANES=1";fi
 if [[ ${RS3D_NV2A_DEFER_CLIP_COLOR:-0} == 1 ]];then renderer_flags+=" -DRS3D_NV2A_DEFER_CLIP_COLOR=1";fi
@@ -44,6 +45,7 @@ if [[ ${RS3D_TEST_TERRAIN_KEY_NATIVE:-0} == 1 ]];then
     cp "$root/tests/xbox/terrain_base_key_native.h" "$out/"
     renderer_flags+=" -DRS3D_TEST_TERRAIN_KEY_NATIVE=1"
 fi
+if [[ ${RS3D_NV2A_INLINE_PROJECTED_COPY:-0} == 1 ]];then renderer_flags+=" -DRS3D_NV2A_INLINE_PROJECTED_COPY=1";fi
 cat > "$out/Makefile" <<MAKEFILE
 XBE_TITLE = Native_DL_Fixture
 GEN_XISO = modern-dl-fixture.iso

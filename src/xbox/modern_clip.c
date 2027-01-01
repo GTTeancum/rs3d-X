@@ -4,6 +4,11 @@
 #include <math.h>
 #include "xbox/float_bits.h"
 #include <string.h>
+#if defined(RS3D_NV2A_INLINE_PROJECTED_COPY) && defined(__has_builtin)
+# if __has_builtin(__builtin_memcpy_inline)
+#  define XBOX_HAVE_INLINE_PROJECTED_COPY 1
+# endif
+#endif
 
 #if defined(RS3D_NV2A_CLIP_COUNTS)
 #include "xbox/clip_path_counts.h"
@@ -168,7 +173,14 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
             projected[i].color=in[i].tl.color;
             projected[i].specular=(uint32_t)buf[0][i].fog<<24;
         }
+        // Commit only after all three projections succeed. Both ranges are
+        // ordinary CPU memory; projected is private to this invocation.
+#if defined(XBOX_HAVE_INLINE_PROJECTED_COPY)
+        _Static_assert(sizeof projected==96,"three unchanged TL vertices");
+        __builtin_memcpy_inline(out,projected,sizeof projected);
+#else
         memcpy(out,projected,sizeof projected);
+#endif
 #if defined(RS3D_NV2A_CLIP_COUNTS)
         path_count.inside=add_count(path_count.inside,1);
 #endif
