@@ -935,3 +935,72 @@ direct and cached paths for two patches with 72 actual nodes,
 one, zero/interior/overflow accounting, and the exact existing
 307,200-pixel native receipt with normal exit. This is not
 actual mission walk demand. The observer remains off by default.
+
+### R124 fixed-88 title and calibration observation
+
+The fixed-88-only Fest title completed all 300 mode-0 frames,
+all memory queries and normal QMP exit at 14.00 FPS, minimum
+sampled free 13.41 MiB. Nine complete flight windows reported
+1,059,688 input triangles and 8,087 ms submit time. Gathering
+processed 3,179,064 vertices in 6,633 ms. The result does not
+establish improved whole-title timing over the prior
+seven-default observations; the option remains off.
+
+A donor-free same-image key comparison timing experiment
+explicitly rejected its clock calibration in the guest: the
+QPC interval scaled to 127.33 ms at its reported frequency,
+while the independent interrupt-clock interval was 81 ms.
+It returned a real failure receipt before collecting the
+timing samples. This is not a comparison-speed result.
+A revised benchmark must record both clock domains separately
+rather than silently relaxing this gate.
+
+## R124: matched scissor workload diagnostic
+
+A separate synthetic matched-work image exercises the real
+reference and candidate setter over identical 384-draw
+workloads, counterbalanced ABBA/BAAB. It retains normal full
+FIFO/GR completion, does not trace timed setter calls, and
+checks full target, back and positively CRTC-selected images.
+The stock-RAM native fixture passed all 20 matched frames
+(6,144,000 pixels per view), 4,968 identical nonwindow words
+per arm, and 7,344 versus 102 window FIFO dwords, zero failures
+and normal exit. All 16 raw timing samples passed the
+independent phase/order/fidelity parser.
+
+Submission median was nominally 4.66 to 3.83 ms on the QPC
+scale and 5 to 3 independent kernel-tick ms; the candidate
+submitted faster in three of four matched blocks on both
+clocks. Total submit plus original drain was faster in two
+of four QPC blocks but only one of four kernel-tick blocks.
+The separate total medians were nominal QPC 10.40 to 9.45 ms
+versus independent kernel 7.5 to 8 ms. The clock domains
+disagree in magnitude and total median direction. No
+repeatable total cost improvement is established, and these
+are not absolute latency or title FPS predictions. Scissor
+reuse still defaults off.
+
+## R124: optional exact vertex offset span
+
+`RS3D_NV2A_OFFSET_SPAN=1` only applies when the current vertex
+format is valid and the entire first vertex belongs to the
+already-qualified, live contiguous vertex DMA window. It
+emits the same four offset methods in their original order
+and packet block, with their exact offsetof-derived bus
+addresses. First-format, partial, revoked and unsupported
+spans retain the four original checks and per-field kernel
+lookup fallback. No format, shader, arena lifetime, texture
+address or GPU state is cached or elided beyond the existing
+proof. Default off.
+
+The host checked 174,840 positive/negative/alias/edge cases;
+default-off and disabled feature target code matched the
+original. Actual native stock-RAM comparison verified 104
+offset words against real kernel physical addresses, 16
+format words, six accepted fast arms, 12 real fallback
+lookups per arm, two arena rollovers, 1,228,800 current and
+1,228,800 displayed pixels each, and all eight zero failure
+words with exact receipt and normal QMP exit. The native
+fixture used the original 40-byte packed layout. Combined
+32-byte compact layout and offset coverage remains a
+separate qualification; no game speed claim.

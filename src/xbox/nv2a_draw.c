@@ -38,6 +38,10 @@ static XboxNvBlitReceipt final_receipt;
 static void final_count(uint32_t *v){if(*v!=UINT32_MAX)++*v;}
 XboxNvBlitReceipt xbox_NvBlitReceipt(void){return final_receipt;}
 #endif
+#if defined(RS3D_NV2A_OFFSET_SPAN) && defined(RS3D_NV2A_STATE_CACHE) && defined(RS3D_NV2A_PACKET_BATCH) && defined(RS3D_NV2A_ARENA_DMA)
+#define XBOX_VERTEX_OFFSET_PACKET 1
+#include "xbox/vertex_offset_span.h"
+#endif
 #include <stddef.h>
 #include <string.h>
 #include "xbox/scissor_bytes.h"
@@ -736,6 +740,24 @@ static uint32_t *attribute_packet(uint32_t *p,unsigned index,unsigned size,unsig
         address=physical(data);
     return pb_push1(p, NV097_SET_VERTEX_DATA_ARRAY_OFFSET + index * 4, address);
 }
+#if defined(XBOX_VERTEX_OFFSET_PACKET)
+// Only the known format within this target may take the short CPU path.
+// Do not cache or omit offsets: all four original NV097 methods still go
+// through pbkit in their original order and begin/end block. Any refusal is
+// handled by attribute_packet, including its separate per-field fallbacks.
+static inline bool emit_known_vertex_offsets(uint32_t **packet,const NativeVertex *v)
+{
+    uint32_t bus;
+    if(!vertex_format_valid || !xbox_VertexDmaSpan(&vertex_dma,v,sizeof *v,&bus))return false;
+    uint32_t *p=*packet;
+    p=pb_push1(p,NV097_SET_VERTEX_DATA_ARRAY_OFFSET+0*4,bus+offsetof(NativeVertex,position));
+    p=pb_push1(p,NV097_SET_VERTEX_DATA_ARRAY_OFFSET+3*4,bus+offsetof(NativeVertex,color));
+    p=pb_push1(p,NV097_SET_VERTEX_DATA_ARRAY_OFFSET+4*4,bus+offsetof(NativeVertex,fog));
+    p=pb_push1(p,NV097_SET_VERTEX_DATA_ARRAY_OFFSET+9*4,bus+offsetof(NativeVertex,tex));
+    *packet=p;
+    return true;
+}
+#endif
 #if !defined(RS3D_NV2A_PACKET_BATCH)
 static void attribute(unsigned index,unsigned size,unsigned format,const void *data)
 {
@@ -871,10 +893,16 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
 #if !defined(RS3D_NV2A_DRAW_COMMIT)
     p=pb_begin();
 #endif
+#if defined(XBOX_VERTEX_OFFSET_PACKET)
+    if(!emit_known_vertex_offsets(&p,upload)){
+#endif
     p=attribute_packet(p,0,4,NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F,&upload[0].position);
     p=attribute_packet(p,3,4,NV_COLOR_FORMAT,&upload[0].color);
     p=attribute_packet(p,4,4,NV_COLOR_FORMAT,&upload[0].fog);
     p=attribute_packet(p,9,NV_TEX_SIZE,NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F,&upload[0].tex);
+#if defined(XBOX_VERTEX_OFFSET_PACKET)
+    }
+#endif
 #if !defined(RS3D_NV2A_DRAW_COMMIT)
     pb_end(p);
 #endif

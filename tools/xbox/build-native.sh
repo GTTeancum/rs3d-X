@@ -74,6 +74,8 @@ export RS_GOG=1
 # R100/R101: exact-preserving clipping/submission optimizations default on; set each flag to 0 to compare.
 export RS_LEAN_PREFLIGHT=${RS3D_NV2A_LEAN_PREFLIGHT:-1}
 export RS_ARENA_DMA=${RS3D_NV2A_ARENA_DMA:-1}
+# Optional CPU packet specialization only; every native attribute offset stays.
+export RS_OFFSET_SPAN=${RS3D_NV2A_OFFSET_SPAN:-0}
 export RS_SCISSOR_BYTES=${RS3D_NV2A_INLINE_SCISSOR_BYTES:-0}
 # Xbox defaults to the existing console frontend, without changing PC gameplay tuning.
 export RS_N64_FRONTEND=${RS3D_N64_FRONTEND:-1}
@@ -89,6 +91,9 @@ export RS_STATE_CACHE=${RS3D_NV2A_STATE_CACHE:-1}
 export RS_TEXTURE_DIM_BSR=${RS3D_NV2A_TEXTURE_DIM_BSR:-0}
 export RS_TEXTURE_CLEAR_WORDS=${RS3D_NV2A_TEXTURE_CLEAR_WORDS:-0}
 export RS_PACKET_BATCH=${RS3D_NV2A_PACKET_BATCH:-1}
+if [[ "$RS_OFFSET_SPAN" == 1 ]] && [[ "$RS_ARENA_DMA" != 1 || "$RS_STATE_CACHE" != 1 || "$RS_PACKET_BATCH" != 1 ]];then
+    echo 'Offset-span packets need the existing DMA arena, state cache and packet batch.' >&2;exit 2
+fi
 export RS_DRAW_COMMIT=${RS3D_NV2A_DRAW_COMMIT:-0}
 # R104–R106 exact render-key comparison measured in Fest and Corellia.
 export RS_DRAW_KEY_EQUAL=${RS3D_NV2A_DRAW_KEY_EQUAL:-1}
@@ -250,6 +255,7 @@ fi
         if [[ "$RS_LEAN_PREFLIGHT" == 1 ]]; then flags+=(-DRS3D_NV2A_LEAN_PREFLIGHT=1); fi
         if [[ "$RS_REPLAY" == 1 ]]; then flags+=(-DRS3D_TEST_PAD_REPLAY=1); fi
         if [[ "$RS_PROGRESS" == 1 ]]; then flags+=(-DRS3D_TEST_PROGRESS=1); fi
+        if [[ "$RS_OFFSET_SPAN" == 1 ]];then flags+=(-DRS3D_NV2A_OFFSET_SPAN=1);fi
         if [[ "$RS_ARENA_DMA" == 1 ]]; then flags+=(-DRS3D_NV2A_ARENA_DMA=1); fi
         if [[ "$RS_SCISSOR_BYTES" == 1 ]];then flags+=(-DRS3D_NV2A_INLINE_SCISSOR_BYTES=1);fi
         nxdk-cc -c "${flags[@]}" "$f" -o "$RS_OUT/objects/$o.obj" >"$RS_OUT/logs/$o.log" 2>&1 || {
