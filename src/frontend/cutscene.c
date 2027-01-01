@@ -3,6 +3,9 @@
 // scene builders are still original.
 // Original source path D:\Scoundrel\Code\RoguePC\src\frontend\cutscene.c.
 #include "frontend/common.h"
+#if defined(NXDK) && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+#include "xbox/hd720_device.h"
+#endif
 #include "vr/vr.h"
 #include <math.h>
 #include "bgfx_glue/modern.h"
@@ -811,6 +814,9 @@ __attribute__((noipa)) void __cdecl Cutscene_InitDisplay(HalView* view, s8 type)
 #ifdef RE_VR
     if (vr_Session())
         menuScale_Wide(1);                // in the size of an eye's picture
+#endif
+#if defined(NXDK) && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+    xbox_HdSetDomain(false);  // preserve the authored cutscene frame and letterbox
 #endif
     gsys_ChangeMode(&app->video, &app->hal, &app->sound);
     g_LevelResGroup = gsys_RegisterResource("data");

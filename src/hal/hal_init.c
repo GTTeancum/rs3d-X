@@ -4,6 +4,9 @@
 #include <string.h>
 #include "re/hook.h"
 #include "hal/hal.h"
+#if defined(NXDK) && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+#include "xbox/hd720_device.h"
+#endif
 #include "dx_glue/menu_scale.h"   // RE_ENHANCEMENTS: wide menus
 #include "pc/option_pages.h"      // and the option for them
 #ifdef RE_MODERN_RENDERER
@@ -59,6 +62,9 @@ u8 __fastcall hal_InitCommon(u16 width, u16 height, u32 bpp, u32 borderTop, u32 
     g_halModeHeight = (s16)((u32)height + borderTop + borderBottom);
     g_halBpp = (u16)bpp;
     g_halAspect = 1.3333334f;
+#if defined(NXDK) && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+    if (xbox_HdIsMission()) g_halAspect = 1280.0f / 720.0f;
+#endif
 #ifdef RE_ENHANCEMENTS
     // Wide screens show more to the sides. Sizes narrower than 4:3 (1280x1024) are for a 4:3 monitor, as in the original.
     // Not with Wide screen off on the video page (option_pages.c): the original's stretched 4:3.

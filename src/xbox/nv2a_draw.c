@@ -1,5 +1,6 @@
 #if defined(NXDK)
 #include "xbox/nv2a_draw.h"
+#include "xbox/raster_size.h"
 #include "xbox/submit_phase_profile.h"
 
 #include <hal/video.h>
@@ -155,6 +156,10 @@ static void finish_gpu(void)
     vertex_used=0;
 }
 
+#if defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+#include "xbox/hd720_picture.inl"
+#endif
+
 static uint32_t physical(const void *p)
 {
     return (uint32_t)MmGetPhysicalAddress((void*)p);
@@ -300,11 +305,21 @@ static bool init(unsigned extras)
 {
     if (initialized)
         return false;
+#if defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+    // Title has two logical pictures, not two extra 720p allocations.
+    // Other initialization APIs are the separate 480 comparison/fixtures.
+    if(extras!=2 || !XVideoSetMode(XBOX_RASTER_W,XBOX_RASTER_H,32,60))return false;
+    pb_extra_buffers(0);
+#else
     if (!XVideoSetMode(640, 480, 32, REFRESH_DEFAULT))
         return false;
     pb_extra_buffers(extras);
+#endif
     if (pb_init() != 0)
         return false;
+#if defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+    if(!hinit()){pb_show_debug_screen();pb_kill();pb_hd_forget();return false;}
+#endif
 #ifdef RS3D_NV2A_SERIAL
     vertex_capacity=VERTICES_PER_DRAW;
 #else
@@ -320,6 +335,9 @@ static bool init(unsigned extras)
             0,NV2A_ADDRESS_LIMIT,0,PAGE_READWRITE|PAGE_WRITECOMBINE);
     }
     if (!vertices_gpu) {
+#if defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+        pb_show_debug_screen();pb_hd_forget();howner.initialized=0;
+#endif
         pb_kill();
         return false;
     }
@@ -372,6 +390,9 @@ bool xbox_NvShutdown(void)
 {
     if (!initialized || live_textures)
         return false;
+#if defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+    if(frame_open||!hdrelease())return false;
+#endif
 #if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
     xbox_NvLeaseBarrier(XBOX_LEASE_SHUTDOWN);
     // No next display enqueue: after the hardware+callback drain the SDK switches
@@ -390,7 +411,9 @@ bool xbox_NvShutdown(void)
 #if defined(RS3D_NV2A_FINAL_SHOW_BLIT)
     final_blit_eligible=final_blit_ready=false;
 #endif
+#if !defined(RS3D_NV2A_NATIVE_HD720) || !RS3D_NV2A_NATIVE_HD720
     pb_show_debug_screen();
+#endif
     pb_kill();
     initialized = frame_open = extra_valid[0] = extra_valid[1] = false;
     extra_count = 0; target = -1;
@@ -406,6 +429,9 @@ static bool begin(uint32_t clear_argb, int picture, bool clear)
     if (!initialized || frame_open || picture >= (int)extra_count ||
         (picture >= 0 && !clear && !extra_valid[picture]))
         return false;
+#if defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+    if(picture<0||!hdclaim((unsigned)picture,clear))return false;
+#endif
 #if defined(RS3D_NV2A_PRESENT_PHASES)
     const bool measure_show=picture<0 && xbox_RdetailShowActive();
     uint64_t show_start=measure_show?xbox_RdetailNow():0;
@@ -426,8 +452,13 @@ static bool begin(uint32_t clear_argb, int picture, bool clear)
     uint64_t after_pace=measure_show?xbox_RdetailNow():0;
 #endif
     pb_reset();
+#if defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+    if(!pb_hd_target(hwrite.dst)){(void)xbox_HdEnd(&howner,&hwrite,false);hfailed=true;return false;}
+    extra_valid[picture]=false;
+#else
     if (picture >= 0) { pb_target_extra_buffer(picture); extra_valid[picture] = false; }
     else pb_target_back_buffer();
+#endif
     // pbkit's target setup enables perspective/W depth (CONTROL0 bit16).
     // Our XYZRHW input already projects depth to screen Z, and W is only
     // the texture perspective denominator. Select the actual Z buffer
@@ -442,8 +473,8 @@ static bool begin(uint32_t clear_argb, int picture, bool clear)
     pb_end(control);
     target = picture;
     if (clear) {
-        pb_erase_depth_stencil_buffer(0, 0, 640, 480);
-        pb_fill(0, 0, 640, 480, clear_argb);
+        pb_erase_depth_stencil_buffer(0, 0, XBOX_RASTER_W, XBOX_RASTER_H);
+        pb_fill(0, 0, XBOX_RASTER_W, XBOX_RASTER_H, clear_argb);
     }
 #if defined(RS3D_NV2A_PRESENT_PHASES)
     uint64_t before_fence=measure_show?xbox_RdetailNow():0;
@@ -482,6 +513,9 @@ bool xbox_NvEndExtra(void)
     if (!initialized || !frame_open || target < 0) return false;
     finish_gpu();
     frame_open = false;
+#if defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+    if(!xbox_HdEnd(&howner,&hwrite,true)){hfailed=true;return false;}
+#endif
     extra_valid[target] = true; target = -1;
     return true;
 }
@@ -780,7 +814,7 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
         (unsigned)s->alpha > XBOX_NV_MODULATE || (unsigned)s->cull > XBOX_NV_CULL_CCW ||
         (unsigned)s->depth > XBOX_NV_DEPTH_LEQUAL || (unsigned)s->blend > XBOX_NV_BLEND_ADD ||
         (s->rgba_write_mask & ~15u) || !s->scissor[2] || !s->scissor[3] ||
-        s->scissor[0] + s->scissor[2] > 640 || s->scissor[1] + s->scissor[3] > 480 ||
+        s->scissor[0] + s->scissor[2] > XBOX_RASTER_W || s->scissor[1] + s->scissor[3] > XBOX_RASTER_H ||
         ((s->color != XBOX_NV_VERTEX || s->alpha != XBOX_NV_VERTEX) &&
          (!t || !t->memory || (!t->swizzled && (!s->clamp_u || !s->clamp_v)))))
         return false;
@@ -988,7 +1022,11 @@ const uint32_t *xbox_NvReadBack(uint32_t *pitch)
     final_blit_eligible=false; // an unqualified inspection does not reopen a display begin
 #endif
     *pitch = pb_back_buffer_pitch();
+#if defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+    return howner.writing&&target==(int)hwrite.logical?pb_hd_slot_cpu(hwrite.dst):NULL;
+#else
     return (const uint32_t*)(const void*)(target >= 0 ? pb_extra_buffer(target) : pb_back_buffer());
+#endif
 }
 
 const uint32_t *xbox_NvReadPicture(unsigned picture, uint32_t *pitch)
@@ -999,13 +1037,23 @@ const uint32_t *xbox_NvReadPicture(unsigned picture, uint32_t *pitch)
 #endif
     finish_gpu();
     *pitch = pb_back_buffer_pitch();
+#if defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+    pb_present_ring_receipt r;if(!hdwait(&r)||!howner.valid[picture])return NULL;
+    return pb_hd_slot_cpu(howner.pic[picture]);
+#else
     return (const uint32_t*)(const void*)pb_extra_buffer(picture);
+#endif
 }
 
 const uint32_t *xbox_NvReadExtra(uint32_t *pitch) { return xbox_NvReadPicture(0, pitch); }
 
 const uint32_t *xbox_NvReadPresented(uint32_t *pitch)
 {
+#if defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+    pb_present_ring_receipt r;
+    if(!initialized||!pitch||frame_open||!hdwait(&r)||!hstats.retired)return NULL;
+    finish_gpu();*pitch=hlayout.color_pitch;return pb_hd_slot_cpu(howner.scan);
+#else
     if (!initialized || !presented || !pitch || frame_open) return NULL;
 #if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
     if(lease.cpu)li(&lease.stats.reasons[XBOX_LEASE_READ]);
@@ -1013,6 +1061,7 @@ const uint32_t *xbox_NvReadPresented(uint32_t *pitch)
     finish_gpu();
     *pitch = pb_back_buffer_pitch();
     return presented;
+#endif
 }
 
 bool xbox_NvCopyPictureToBack(unsigned picture)

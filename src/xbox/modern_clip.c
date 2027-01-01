@@ -34,6 +34,8 @@ XboxClipPathCounts xbox_ClipPathCountsTake(void)
 }
 #endif
 
+#include "xbox/raster_size.h"
+
 // Translation of vs_game.sc's position and original fog equations to
 // homogeneous pixel/depth coordinates. Clip before perspective division.
 typedef struct ClipVertex {
@@ -46,9 +48,9 @@ static float plane(const ClipVertex *v, unsigned p)
     case 0: return v->depth;
     case 1: return v->w-v->depth;
     case 2: return v->px;
-    case 3: return 640.0f*v->w-v->px;
+    case 3: return XBOX_RASTER_WF*v->w-v->px;
     case 4: return v->py;
-    default:return 480.0f*v->w-v->py;
+    default:return XBOX_RASTER_HF*v->w-v->py;
     }
 }
 
@@ -115,10 +117,10 @@ static bool project_position(const ClipVertex *v,D3DTLVERTEX *out)
     float inv=1.0f/v->w;
     float x=v->px*inv,y=v->py*inv,z=v->depth*inv;
     if(!xbox_Finite32(x)||!xbox_Finite32(y)||!xbox_Finite32(z)||!xbox_Finite32(inv)||
-        x<-0.001f||x>640.001f||y<-0.001f||y>480.001f||z<-0.00001f||z>1.00001f)
+        x<-0.001f||x>XBOX_RASTER_W_EPS||y<-0.001f||y>XBOX_RASTER_H_EPS||z<-0.00001f||z>1.00001f)
         return false;
-    D3DTLVERTEX d={.sx=xbox_ClampFinite(x,640.0f),
-        .sy=xbox_ClampFinite(y,480.0f),.sz=xbox_ClampFinite(z,1.0f),
+    D3DTLVERTEX d={.sx=xbox_ClampFinite(x,XBOX_RASTER_WF),
+        .sy=xbox_ClampFinite(y,XBOX_RASTER_HF),.sz=xbox_ClampFinite(z,1.0f),
         .rhw=inv,.tu=v->u,.tv=v->v};
     *out=d;
     return true;

@@ -1,5 +1,6 @@
 #if defined(NXDK) && defined(RE_MODERN_RENDERER)
 #include "xbox/modern_state.h"
+#include "xbox/raster_size.h"
 #include <bgfx/c99/bgfx.h>
 #include <string.h>
 #include "xbox/scissor_bytes.h"
@@ -16,8 +17,8 @@ static inline __attribute__((always_inline)) bool decodeState(const ModernDraw *
         d->colorSource > XBOX_NV_MODULATE || d->alphaSource > XBOX_NV_MODULATE ||
         d->dropAlpha0 > 1 || d->fog > 1 || d->shadowed || d->shiny ||
         !d->scissor[2] || !d->scissor[3] ||
-        d->scissor[0] + d->scissor[2] > 640 ||
-        d->scissor[1] + d->scissor[3] > 480)
+        d->scissor[0] + d->scissor[2] > XBOX_RASTER_W ||
+        d->scissor[1] + d->scissor[3] > XBOX_RASTER_H)
         return false;
 
     XboxNvState s = {0};

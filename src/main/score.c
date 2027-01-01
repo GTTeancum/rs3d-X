@@ -1530,7 +1530,7 @@ void __cdecl Hud_Draw(DrawMsgArgs* args, Hud* h)
     if (a > 1.0f)
         a = 1.0f;
     h->menuRgba[3] = (u8)(s32)(128.0f * a);
-#ifdef RE_ENHANCEMENTS
+#if defined(RE_ENHANCEMENTS) || (defined(NXDK) && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720)
     {
         // The backdrop covers a 4:3 view. A wide screen shows more to the sides (hal_view.c): widen it by as much.
         const f32 aspect = g_halAspect;   // g_halAspect, width / height

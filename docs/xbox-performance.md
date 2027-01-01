@@ -1207,3 +1207,37 @@ QMP quit. This is actual native 720p output and physical
 ownership qualification on synthetic geometry, not a booted
 720p game, stock mission memory guarantee or FPS result.
 The original title path is being integrated separately.
+
+### R132 integrated opt-in native HD route
+
+`RS3D_NV2A_NATIVE_HD720=1` selects the true 720p renderer.
+It remains opt-in while full mission tests are pending; it
+requires the actual encoder mode and refuses unavailable 720p
+instead of rendering a lower-resolution game image. The original
+N64 frontend and CPU lock ABI remain logical 640×480. The
+world projection uses the unchanged recovered perspective
+function with 16:9 horizontal/vertical aspect, authored vertical
+lens/near/far, and corresponding native physical clip/scissor.
+The original stock maximum view distance is retained. The 3D
+geometry itself rasterizes at 1280×720, with center-safe frontend
+and HUD layout. The physical renderer preserves two logical
+pictures on three scanout slots, positively retiring ownership
+before any reuse and bypassing the final fullscreen copy in the
+ordinary direct-present path.
+
+Native production-device tests passed both original 16/32-bit
+logical lock modes, sparse overlay conversion, untouched native
+pixels, no-op repaint, both side pillars and exact domain reset.
+The stock 64 MiB fixture recorded ten issued and ten positively
+retired CRT images, maximum one pending, six native preservation
+copies and one whole remap, zero errors and clean shutdown/quit.
+A separate physical-size clip/state fixture passed all 778
+cases, 182,784 exact projected bytes, and twelve scissor cases;
+flag-off native clip/state objects are byte identical. The real
+unchanged camera matrix body matched 2,100 nonhorizontal
+coefficients and 1,540 projected test points for 140 pairs of
+lenses, including wider visible sides. The integrated private
+owner title linked natively. These are isolated correctness
+checks; whole-title 720p flight, mission peak RAM and hardware
+performance remain to be verified. No game image or media is
+included in this source commit.

@@ -2,6 +2,9 @@
 // attract demo cycling, next-state table). Frontend_Run itself (0043c230) stays original for now.
 // Original source path D:\Scoundrel\Code\RoguePC\src\frontend\main_frontend.c.
 #include "frontend/common.h"
+#if defined(NXDK) && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+#include "xbox/hd720_device.h"
+#endif
 #include "vr/vr.h"
 #include <stdio.h>
 #include "dx_glue/menu_scale.h"   // RE_ENHANCEMENTS: menus at the chosen resolution
@@ -358,6 +361,9 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
     bool introPlayed = false;
     g_FrontendState = startState;
     g_FrontendActive = 1;
+#if defined(NXDK) && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+    xbox_HdSetDomain(false);  // pending until the original successful mode switch
+#endif
 #ifdef RE_ENHANCEMENTS
     menuScale_LeaveMission(&g_AppDescriptor.video.width, &g_AppDescriptor.video.height);
 #endif

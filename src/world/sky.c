@@ -2,6 +2,9 @@
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly (differential test
 // tests/simulation/t_sky.c).
 #include "re/hook.h"
+#if defined(NXDK) && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+#include "xbox/hd720_device.h"
+#endif
 #include "main/viewport.h"
 #include "main/object.h"
 #include "main/extern.h"
@@ -651,6 +654,8 @@ void __cdecl Sky_AddClearRects(DrawMsgArgs* msg, SkyVars* sv, ObjFrame* cam)
         hal_MtxTransformPoint(viewMtx, &world, &v);
 #ifdef RE_ENHANCEMENTS
         p[i].x = v.x * zoom / v.z / g_halAspect;   // g_halAspect
+#elif defined(NXDK) && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+        p[i].x = xbox_HdIsMission() ? v.x * zoom / v.z / g_halAspect : v.x * zoom / v.z * 0.75f;
 #else
         p[i].x = v.x * zoom / v.z * 0.75f;
 #endif

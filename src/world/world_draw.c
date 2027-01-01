@@ -4,6 +4,9 @@
 // Everything here that the original stores as f32 is `volatile f32`, so that it is rounded there;
 // the rest stays in extended precision as in the original.
 #include "tile_local.h"
+#if defined(NXDK) && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+#include "xbox/hd720_device.h"
+#endif
 #include "main/game.h"
 #include "main/game_flags.h"
 #include "main/viewport.h"
@@ -586,6 +589,8 @@ HeightPatch* __cdecl World_Draw(HalVec3* centre, HeightPatch** nearList, f32 fov
     v.z = v.z * g_ViewReach;
 #ifdef RE_ENHANCEMENTS
     v.x = v.x * (g_halAspect * 0.75f);   // g_halAspect: the same depth, wider
+#elif defined(NXDK) && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+    if (xbox_HdIsMission()) v.x = v.x * (g_halAspect * 0.75f);
 #endif
 
     HalMatrix m = *cam;

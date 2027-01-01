@@ -47,7 +47,7 @@ static inline u8* Reserve(u8* dl, u32 n)
 }
 
 static inline void PutF(u8* d, u32 off, f32 v) { memcpy(d + off, &v, 4); }
-#ifdef RE_ENHANCEMENTS
+#if defined(RE_ENHANCEMENTS) || (defined(NXDK) && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720)
 // The 2D code (HUD, texts, reticles) stretches 4:3 positions and sizes over the width of the screen. On a wide screen they
 // are narrowed to the 4:3 part in the middle: right proportions, and what is projected for 4:3 (reticles, lock marker) stays
 // on its target. Pictures over the whole width (fades, wipes) stay as they are.
@@ -97,7 +97,7 @@ void __fastcall hal_EmitBitmap(HalBitmap* bm, HalView* view)
 #ifdef RE_VR
     const u8 reticle = (u8)vr_IsReticle(bm);
 #endif
-#ifdef RE_ENHANCEMENTS
+#if defined(RE_ENHANCEMENTS) || (defined(NXDK) && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720)
     HalBitmap narrow;
     if (g_halAspect > 1.334f) {
         narrow = *bm;

@@ -52,6 +52,17 @@ RE_FUNC(0x0043AC40, void, __cdecl,   LoadSave_Init, ());       // 0043ac40
 RE_FUNC(0x00475368, void, __cdecl,   Radar_Init, ());          // 00475368
 RE_FUNC(0x004DBF00, void, __cdecl,   PC_StartShell, ());
 RE_FUNC(0x0046C2C4, void, __cdecl,    App_SetDisplayMode, (s32 mode));          // body is a bare ret
+#if defined(NXDK) && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+#include "xbox/hd720_device.h"
+#endif
+#if defined(NXDK) && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+static void XboxApp_SetDisplayMode(s32 mode)
+{
+    App_SetDisplayMode(mode);
+    xbox_HdSetDomain(mode == 0);
+}
+#define App_SetDisplayMode XboxApp_SetDisplayMode
+#endif
 
 RE_VAR(0x0064AF20, DeferredCall[48], g_DeferredCalls);
 

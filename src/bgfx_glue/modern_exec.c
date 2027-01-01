@@ -37,6 +37,26 @@
 #include "xbox/gather_math.h"
 #endif
 #include "dx_glue/menu_scale.h"
+#if defined(NXDK) && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+#include "xbox/hd720_device.h"
+#include "xbox/hd720_view.h"
+static inline void raster_Verts(D3DTLVERTEX* v,u32 n) {
+    const bool mission=xbox_HdIsMission();
+    for(u32 i=0;i<n;++i){v[i].sx=xbox_HdRasterX(v[i].sx,mission);v[i].sy=xbox_HdRasterY(v[i].sy);}
+}
+static inline void raster_Factors(f32* x,f32* y){*x=xbox_HdXScale(xbox_HdIsMission());*y=1.5f;}
+static inline s32 raster_X(s32 x){return xbox_HdEdgeX(x,xbox_HdIsMission());}
+static inline s32 raster_Y(s32 y){return xbox_HdEdgeY(y);}
+static inline s32 raster_Width(void){return XBOX_RASTER_W;}
+static inline s32 raster_Height(void){return XBOX_RASTER_H;}
+#else
+#define raster_Verts menuScale_Verts
+#define raster_Factors menuScale_Factors
+#define raster_X menuScale_X
+#define raster_Y menuScale_Y
+#define raster_Width menuScale_Width
+#define raster_Height menuScale_Height
+#endif
 #include "world/world_map.h"
 #if defined(NXDK) && defined(RS3D_NV2A_GATHER_CLIP4)
 #include <stddef.h>
@@ -674,7 +694,7 @@ static void DrawFan(D3DTLVERTEX* v, u32 count)
         return;
     ModernDraw key;
     MakeKey(&key);
-    menuScale_Verts(v, count);
+    raster_Verts(v, count);
     for (u32 i = 0; i < count; i++) {   // Direct3D 6 has the pixel centres at whole numbers, the new ones at a half
         v[i].sx += 0.5f;
         v[i].sy += 0.5f;
@@ -701,8 +721,8 @@ static void Fill(s32 x0, s32 y0, s32 x1, s32 y1, u32 argb, u8 color, u8 depth, i
     memcpy(key.scissor, g.viewport, sizeof key.scissor);
     if (wholeScreen) {
         key.scissor[0] = key.scissor[1] = 0;
-        key.scissor[2] = (u16)menuScale_Width();
-        key.scissor[3] = (u16)menuScale_Height();
+        key.scissor[2] = (u16)raster_Width();
+        key.scissor[3] = (u16)raster_Height();
     }
     ModernVert* v = Reserve(&key, 6);
     if (!v)
@@ -1125,10 +1145,13 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
     key->depth[0] = g.depthScale;
     key->depth[1] = g.depthNear;
     f32 sx, sy;
-    menuScale_Factors(&sx, &sy);
+    raster_Factors(&sx, &sy);
     key->clipSpace = 1;
     key->pixel[0] = g.halfW * sx;                // as Project, menuScale_Verts and the half pixel of DrawFan
     key->pixel[1] = g.screenX * sx + 0.5f;
+#if defined(NXDK) && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+    key->pixel[1] += xbox_HdXOffset(xbox_HdIsMission());
+#endif
     key->pixel[2] = g.halfH * sy;
     key->pixel[3] = g.screenY * sy + 0.5f;
     int filmFog = 0;
@@ -1783,16 +1806,16 @@ static void SetViewport(HalDLViewport* cmd)
     }
     g.zNear = cmd->zNear;
     g.zFar = cmd->zFar;
-    const s32 x = menuScale_X(cmd->x0), y = menuScale_Y(cmd->y0);
+    const s32 x = raster_X(cmd->x0), y = raster_Y(cmd->y0);
     g.viewport[0] = (u16)x;
     g.viewport[1] = (u16)y;
-    g.viewport[2] = (u16)(menuScale_X(cmd->x1 + 1) - x);
-    g.viewport[3] = (u16)(menuScale_Y(cmd->y1 + 1) - y);
+    g.viewport[2] = (u16)(raster_X(cmd->x1 + 1) - x);
+    g.viewport[3] = (u16)(raster_Y(cmd->y1 + 1) - y);
 #ifdef RE_VR
     if (s_eye) {                          // the eye sees more than the view, and another part of it
         g.viewport[0] = g.viewport[1] = 0;
-        g.viewport[2] = (u16)menuScale_Width();
-        g.viewport[3] = (u16)menuScale_Height();
+        g.viewport[2] = (u16)raster_Width();
+        g.viewport[3] = (u16)raster_Height();
     }
 #endif
     g.fogStartZ = (g.fogStart - g.zNear) / (g.zFar - g.zNear);
@@ -1839,10 +1862,17 @@ static void BeginView(void)
     if (s_eye)
         top = bottom = 0;
 #endif
+#if defined(NXDK) && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
     if (top)
-        Fill(0, 0, menuScale_X(g_halWidth), menuScale_Y(top + 1), 0, 1, 0, 1);
+        Fill(0, 0, raster_Width(), raster_Y(top + 1), 0, 1, 0, 1);
     if (bottom)
-        Fill(0, menuScale_Y(g_halModeHeight - bottom - 1), menuScale_X(g_halWidth), menuScale_Y(g_halModeHeight), 0, 1, 0, 1);
+        Fill(0, raster_Y(g_halModeHeight - bottom - 1), raster_Width(), raster_Y(g_halModeHeight), 0, 1, 0, 1);
+#else
+    if (top)
+        Fill(0, 0, raster_X(g_halWidth), raster_Y(top + 1), 0, 1, 0, 1);
+    if (bottom)
+        Fill(0, raster_Y(g_halModeHeight - bottom - 1), raster_X(g_halWidth), raster_Y(g_halModeHeight), 0, 1, 0, 1);
+#endif
     g.zTest = g.zWrite = 1;
 }
 
@@ -1876,13 +1906,17 @@ void modern_ResetState(void)
     g.fixedRhw = 1.0f;
     g.zNear = 1.0f;
     g.zFar = 2.0f;
-    g.viewport[2] = (u16)menuScale_Width();
-    g.viewport[3] = (u16)menuScale_Height();
+    g.viewport[2] = (u16)raster_Width();
+    g.viewport[3] = (u16)raster_Height();
+#if defined(NXDK) && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+    g.viewport[0]=(u16)raster_X(0);
+    g.viewport[2]=(u16)(raster_X(640)-g.viewport[0]);
+#endif
 }
 
 void modern_ScaleView(s32 oldW, s32 oldH)
 {
-    const s32 now[2] = {menuScale_Width(), menuScale_Height()}, old[2] = {oldW, oldH};
+    const s32 now[2] = {raster_Width(), raster_Height()}, old[2] = {oldW, oldH};
     for (int i = 0; i < 4; i++)
         if (old[i & 1] > 0)
             g.viewport[i] = (u16)((s32)g.viewport[i] * now[i & 1] / old[i & 1]);
@@ -2190,7 +2224,7 @@ u8 modern_RenderFrame(u8* dl)
             break;
         case DLOP_CLEAR: {
             const HalDLClear* c = (const HalDLClear*)p;
-            Fill(0, 0, menuScale_Width(), menuScale_Height(),
+            Fill(0, 0, raster_Width(), raster_Height(),
                  (u32)c->a << 24 | (u32)c->r << 16 | (u32)c->g << 8 | c->b, c->clearColor, c->clearDepth, 0);
             p += 8;
             break;

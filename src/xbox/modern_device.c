@@ -16,6 +16,15 @@
 #include "xbox/render_detail.h"
 #endif
 #include "xbox/bgfx_texture.h"
+#if defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+#include "xbox/hd720_device.h"
+#include "xbox/hd720_shell.h"
+#include "xbox/raster_size.h"
+#define XHD_DEVICE 1
+static unsigned hd_pending_domain,hd_committed_domain;
+void xbox_HdSetDomain(bool mission){__atomic_store_n(&hd_pending_domain,(unsigned)mission,__ATOMIC_RELEASE);}
+bool xbox_HdIsMission(void){return __atomic_load_n(&hd_committed_domain,__ATOMIC_ACQUIRE)!=0;}
+#endif
 #if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
 #include "xbox/present_lease_api.h"
 #endif
@@ -69,6 +78,21 @@ static bool valid_mode(s16 w,s16 h,u32 bpp,s16 top,s16 bottom)
         ((bpp&255)==16||(bpp&255)==32);
 }
 
+#if defined(XHD_DEVICE)
+static bool show(unsigned picture){return xbox_NvHdShow(picture);}
+#define show_flip show
+// A return from full-width flight to the original N64 frontend must not leave
+// the old world in its side margins. Preserve A/B's central authored pictures.
+static bool hd_frontend_bars(void){
+    XboxNvState s={.color=XBOX_NV_VERTEX,.alpha=XBOX_NV_VERTEX,.rgba_write_mask=15,.scissor={0,0,XBOX_RASTER_W,XBOX_RASTER_H}};
+    D3DTLVERTEX v[12]={0};const unsigned a[2]={0,XHS_RIGHT},b[2]={XHS_LEFT,XBOX_RASTER_W};
+    for(unsigned side=0;side<2;++side){const unsigned x[6]={a[side],b[side],a[side],b[side],b[side],a[side]};
+        const unsigned y[6]={0,0,XBOX_RASTER_H,0,XBOX_RASTER_H,XBOX_RASTER_H};
+        for(unsigned k=0;k<6;++k)v[side*6+k]=(D3DTLVERTEX){(f32)x[k],(f32)y[k],0,1,0xff000000,0,0,0};}
+    for(unsigned i=0;i<2;++i)if(!xbox_NvBeginPicture(i,false,0)||!xbox_NvDrawTL(v,12,&s,NULL)||!xbox_NvEndExtra())return false;
+    return show(front);
+}
+#else
 #if defined(RS3D_NV2A_FINAL_SHOW_BLIT)
 #define XBOX_FINAL_SHOW_COPY(p) (game_flip?xbox_NvCopyForFinalShow(p):xbox_NvCopyPictureToBack(p))
 static bool show_impl(unsigned picture,bool game_flip)
@@ -96,15 +120,22 @@ static bool show_flip(unsigned picture){return show_impl(picture,true);}
 #else
 #define show_flip show
 #endif
+#endif
 u8 modern_SetMode(s16 w,s16 h,u32 bpp,s16 top,s16 bottom,u32 vsync)
 {
-    // The physical mode is stock 480p; bpp is the original logical lock format.
+    // Width, height and bpp here always describe the original CPU lock ABI;
+    // the physical Xbox device may be a separately verified native HD target.
     (void)vsync;
     if(!up||locked||!valid_mode(w,h,bpp,top,bottom))return 0;
 #if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
     xbox_NvLeaseBarrier(XBOX_LEASE_MODE);
 #endif
 
+#if defined(XHD_DEVICE)
+    if(!xbox_NvHdQuiesce())return 0;
+    const bool next_domain=__atomic_load_n(&hd_pending_domain,__ATOMIC_ACQUIRE)!=0;
+    const bool switch_domain=next_domain!=xbox_HdIsMission();
+#endif
     const bool changed=mode.width!=w||mode.bpp!=(bpp&255);
     if(changed){
         unsigned bytes=N*((bpp&255)/8);
@@ -126,7 +157,20 @@ u8 modern_SetMode(s16 w,s16 h,u32 bpp,s16 top,s16 bottom,u32 vsync)
     mode.width=w;mode.height=h;mode.top=top;mode.bottom=bottom;mode.bpp=bpp&255;
     g_menuScaleD3D.width=w;g_menuScaleD3D.modeHeight=H;
     menuScale_Pick(w,H);
+#if defined(XHD_DEVICE)
+    if(changed&&!show(front))fatal("initial display");
+    if(!changed&&switch_domain&&!next_domain){
+        if(!hd_frontend_bars())fatal("native frontend margins");
+        front_stale=true;
+    }
+    if(!xbox_NvHdQuiesce())return 0;
+    // hal_InitCommon follows successful modern_SetMode, and only sees a
+    // layout whose surface transactions are complete. Pending alone has no effect.
+    __atomic_store_n(&hd_committed_domain,(unsigned)next_domain,__ATOMIC_RELEASE);
+    if(changed||switch_domain)modern_ResetState(); // initial viewport reads the just-committed physical domain
+#else
     if(changed){modern_ResetState();if(!show(front))fatal("initial display");}
+#endif
     return 1;
 }
 
@@ -168,6 +212,9 @@ void modern_Shutdown(void)
     free(rgba);rgba=NULL;
 #endif
     soft=back_copy=NULL;memset(&mode,0,sizeof mode);up=false;
+#if defined(XHD_DEVICE)
+    __atomic_store_n(&hd_committed_domain,0u,__ATOMIC_RELEASE); // preserve next requested domain
+#endif
 }
 void modern_Flip(void)
 {
@@ -204,6 +251,11 @@ void modern_Flip(void)
         re_Log("TEST NV2A FINAL LEASE tick %u authored %u fast %u sync %u early %u drains %u ack %u retired %u handoff %u pauses %u scope %u", (uint32_t)now,l.attempts,l.fast,l.sync,l.early,l.drains,l.admitted,l.retired,l.handoffs,l.blocked,l.scopeEnds);
 #endif
 
+#endif
+#if defined(XHD_DEVICE)
+        XboxHdPresentStats h=xbox_NvHdStats();
+        re_Log("TEST NATIVE HD tick %u domain %u width %u height %u requests %u retired %u selected %08x observed_vbl %u interval1 %u interval2 %u interval3plus %u uncertain %u maxout %u cow %u whole %u",
+            (u32)now,(u32)xbox_HdIsMission(),(u32)XBOX_RASTER_W,(u32)XBOX_RASTER_H,h.issued,h.retired,h.last_bus,h.last_observed_vbl,h.one,h.two,h.many,h.unknown,h.max_pending,h.native_copy,h.whole_remap);
 #endif
         memset(&profile,0,sizeof profile);
         profile.window_start=now;
@@ -261,7 +313,13 @@ static bool read_picture(unsigned pic,uint8_t *dest)
     if(!p||pitch<W*4)return false;
     for(unsigned y=0;y<H;++y)
         for(unsigned x=0;x<W;++x){
+#if defined(XHD_DEVICE)
+            if(pitch!=XBOX_RASTER_W*4)return false;
+            const unsigned px=XHS_LEFT+xbox_HdLogicalCenter(x),py=xbox_HdLogicalCenter(y);
+            u32 c=*(const uint32_t*)((const uint8_t*)p+py*pitch+px*4);
+#else
             u32 c=*(const uint32_t*)((const uint8_t*)p+y*pitch+x*4);
+#endif
             unsigned i=y*W+x;
             if(mode.bpp==16)((u16*)dest)[i]=(u16)(((c>>8)&0xf800)|((c>>5)&0x07e0)|((c>>3)&0x001f));
             else ((u32*)dest)[i]=c&0xffffff;
@@ -285,6 +343,11 @@ u8 modern_LockFrameBuffer(u8 back,HalFrameBufferInfo *info)
         if (!read_picture(front,p)) return 0;
         front_stale=false;
     }
+#if defined(XHD_DEVICE)
+    // Existing HAL framebuffer/render semaphores serialize this snapshot. The
+    // next back lock always rereads actual picture B, so its CPU scratch is free.
+    if(!back)memcpy(back_copy,soft,N*(mode.bpp/8));
+#endif
     locked=true;locked_back=back!=0;
     memset(info,0,sizeof *info);
     info->pixels=p;info->width=mode.width;info->height=mode.height;
@@ -302,6 +365,20 @@ u8 modern_UnlockFrameBuffer(void)
     // back mirror is scratch; the synchronous native update does not retain it.
     uint8_t *rgba=back_copy;
 #endif
+#if defined(XHD_DEVICE)
+    unsigned changed=xbox_HdDirtyRGBA(soft,back_copy,rgba,N,mode.bpp);
+    if(changed){
+        XboxNvState s={.color=XBOX_NV_TEXTURE,.alpha=XBOX_NV_TEXTURE,.alpha_test=true,.rgba_write_mask=15,
+            .clamp_u=true,.clamp_v=true,.linear_filter=false,.scissor={XHS_LEFT,0,XHS_RIGHT-XHS_LEFT,XBOX_RASTER_H}};
+        const D3DTLVERTEX q[]={{XHS_LEFT,0,0,1,0xffffffff,0,0,0},{XHS_RIGHT,0,0,1,0xffffffff,0,1,0},
+            {XHS_LEFT,XBOX_RASTER_H,0,1,0xffffffff,0,0,1},{XHS_RIGHT,0,0,1,0xffffffff,0,1,0},
+            {XHS_RIGHT,XBOX_RASTER_H,0,1,0xffffffff,0,1,1},{XHS_LEFT,XBOX_RASTER_H,0,1,0xffffffff,0,0,1}};
+        if(!xbox_NvTextureUpdate(&shell,0,0,W,H,rgba,W*4)||!xbox_NvBeginPicture(front,false,0)||
+           !xbox_NvDrawTL(q,6,&s,&shell)||!xbox_NvEndExtra())fatal("native shell dirty overlay");
+    }
+    if(!show(front))fatal("native shell show");
+    return 1;
+#else
     for(unsigned i=0;i<N;++i){
         u8 *d=rgba+i*4;
         if(mode.bpp==16){
@@ -321,6 +398,7 @@ u8 modern_UnlockFrameBuffer(void)
         !xbox_NvBeginPicture(front,false,0)||!xbox_NvDrawTL(quad,6,&s,&shell)||
         !xbox_NvEndExtra()||!show(front))fatal("shell upload");
     return 1;
+#endif
 }
 u8 modern_SetGamma(f32 gamma)
 {
