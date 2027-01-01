@@ -1,6 +1,7 @@
 #if defined(NXDK) && defined(RE_MODERN_RENDERER)
 #include "xbox/modern_clip.h"
 #include "xbox/clip_run.h"
+#include "xbox/projection_reuse_demand.h"
 #include <math.h>
 #include "xbox/float_bits.h"
 #include <string.h>
@@ -154,6 +155,7 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
 #if defined(RS3D_NV2A_CLIP_COUNTS)
         path_count.screen=add_count(path_count.screen,1);
 #endif
+        XPR_ROUTE(d,in,XPR_SCREEN);
         *count=3;return true;
     }
 #ifdef RS3D_TEST_CLIP_RUN_FINITE
@@ -242,6 +244,7 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
 #if defined(RS3D_NV2A_CLIP_COUNTS)
         path_count.inside=add_count(path_count.inside,1);
 #endif
+        XPR_ROUTE(d,in,XPR_INSIDE);
         *count=3;return true;
     }
 #endif
@@ -345,6 +348,7 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
 #if defined(RS3D_NV2A_CLIP_COUNTS)
         fallback_work(1,measured_planes,measured_edges,measured_cuts);
 #endif
+        XPR_ROUTE(d,in,XPR_EMPTY);
         *count=0;return true;
     }
     if(n>9)return false;
@@ -355,6 +359,7 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
 #if defined(RS3D_NV2A_CLIP_COUNTS)
     fallback_work(0,measured_planes,measured_edges,measured_cuts);
 #endif
+    XPR_ROUTE(d,in,XPR_CUT);
     *count=m;return true;
 }
 #ifdef XBOX_CLIP_FINITE_RUN

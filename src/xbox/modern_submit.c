@@ -1,6 +1,7 @@
 #if defined(NXDK) && defined(RE_MODERN_RENDERER)
 #include "xbox/modern_submit.h"
 #include "xbox/submit_phase_profile.h"
+#include "xbox/projection_reuse_demand.h"
 
 #include "xbox/modern_state.h"
 #include "xbox/modern_clip.h"
@@ -45,11 +46,16 @@ static bool flush(uint32_t *n,const XboxNvState *state,const XboxNvTexture *tex,
     if(!xbox_NvDrawTL(batch,*n,state,tex))return false;
 #endif
     XSP_CLOSE_PACKET();
+    XPR_ACTIVE(xbox_pr_reset());
     ++stats->packets;*n=0;
     return true;
 }
 
+#ifdef XBOX_PROJECTION_DEMAND
+static bool xbox_projection_observed_body(const ModernVert *v,uint32_t count,
+#else
 bool xbox_ModernSubmitDraws(const ModernVert *v,uint32_t count,
+#endif
                             const ModernDraw *draws,uint32_t drawCount,
                             XboxModernTextureResolver resolve,void *context,
                             XboxModernSubmitStats *stats)
@@ -91,6 +97,7 @@ bool xbox_ModernSubmitDraws(const ModernVert *v,uint32_t count,
         // qualified before it; the proof is private to this draw invocation.
         XboxClipFiniteRun clip_run={0};
 #endif
+        XPR_ACTIVE(xbox_pr_run(d));
         XSP_OUTER(XSP_CLIP);
         uint32_t n=0;
         for(uint32_t j=0;j<d->count;j+=3){
@@ -103,11 +110,13 @@ bool xbox_ModernSubmitDraws(const ModernVert *v,uint32_t count,
 #else
             D3DTLVERTEX *dst = tri;
 #endif
+            XPR_ACTIVE(xbox_pr_arm(d,v+d->first+j));
 #ifdef XBOX_CLIP_FINITE_RUN
             if(!xbox_ClipTriangleForRun(&clip_run,d,v+d->first+j,dst,&m))return false;
 #else
             if(!xbox_ModernClipTriangle(d,v+d->first+j,dst,&m))return false;
 #endif
+            XPR_ACTIVE(xbox_pr_seen(d,v+d->first+j,dst,m));
             ++result.inputTriangles;
             if(!m){++result.clippedAway;continue;}
             if(m%3||m>XBOX_MODERN_CLIPPED_MAX)return false;
@@ -131,4 +140,15 @@ bool xbox_ModernSubmitDraws(const ModernVert *v,uint32_t count,
     }
     *stats=result;return true;
 }
+#ifdef XBOX_PROJECTION_DEMAND
+bool xbox_ModernSubmitDraws(const ModernVert *v,uint32_t count,
+                            const ModernDraw *draws,uint32_t drawCount,
+                            XboxModernTextureResolver resolve,void *context,
+                            XboxModernSubmitStats *stats)
+{
+    xbox_pr_open();
+    bool ok=xbox_projection_observed_body(v,count,draws,drawCount,resolve,context,stats);
+    xbox_pr_close(ok);return ok;
+}
+#endif
 #endif

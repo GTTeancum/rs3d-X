@@ -1150,3 +1150,34 @@ a comparable optimization result nor a physical Xbox estimate.
 This motivates reducing repeated canonical clip/stage and FIFO
 work. All observer code remains default off. Native 720p will
 need independent measurements.
+
+### R128 terrain specialization ordinary-title comparison
+
+The actual 480p stock-64 MiB Fest frame 1–300 rate with
+only the optional terrain triangle specialization added was
+13.37 FPS (22,359 guest ms). It passed strict frame/RAM and
+normal QMP quit, with sampled minimum 13.262 MiB free. The
+nine complete windows had 1,048,446 source triangles and
+1,093,425 emitted triangles, 113,439 packets and 8,051 ms
+of gross submission. This is within or below prior variation;
+no sustained gain is established. The option stays off.
+
+### R129 shared projection opportunity observer
+
+A separate default-off sampled observer tests exact emitted
+projection reuse opportunities without substituting any vertex,
+changing primitive order or weakening validation. Two bounded
+diagnostic tables total 32 KiB. They separately check complete
+source rows/projected TL and geometry-only inputs/results, so a
+UV/material seam does not masquerade as full output reuse.
+Only actual clipping return paths, current draw/flush generation
+and validated FP state qualify.
+
+The host meter and real ordered submission differential passed
+54 accepted and seven dropped calls, 843 unchanged packets,
+206,475 bit-exact TL vertices and ten parser controls; all three
+unobserved native COFF objects matched byte-for-byte. A dedicated
+donor-free stock-64 MiB native fixture returned its exact
+24-word result and positive PASS, followed by normal QMP quit.
+This qualifies the observer on known test geometry only. There
+is no actual title demand result or production reuse yet.

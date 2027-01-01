@@ -1,6 +1,7 @@
 #if defined(RS3D_NV2A_DETAIL_PROFILE)
 #include "xbox/render_detail.h"
 #include "xbox/submit_phase_profile.h"
+#include "xbox/projection_reuse_demand.h"
 
 #if defined(RS3D_NV2A_CLIP_COUNTS)
 #include "xbox/clip_path_counts.h"
@@ -13,6 +14,9 @@
 #include <xboxkrnl/xboxkrnl.h>
 uint64_t xbox_RdetailNow(void){return KeQueryPerformanceCounter();}
 void re_Log(const char *fmt,...);
+#endif
+#ifdef XBOX_PROJECTION_DEMAND
+#include "xbox/projection_reuse_demand.inc"
 #endif
 #ifdef XBOX_SUBMIT_PHASE_OBSERVER
 #include "xbox/submit_phase_meter.inc"
@@ -144,6 +148,19 @@ static uint32_t ms(uint64_t ticks,uint64_t frequency)
 void xbox_RdetailEmit(uint32_t epoch)
 {
     XboxRenderDetail v=xbox_RdetailTake();
+#ifdef XBOX_PROJECTION_DEMAND
+    const XboxProjectionDemand pr=xbox_pr_take();
+    re_Log("TEST PROJECTION SAMPLE tick %u calls/chosen/good/drop/nested/sat %u %u %u %u %u %u runs/resets/state %u %u %u",
+        epoch,pr.submits,pr.sampled,pr.complete,pr.dropped,pr.nested,pr.saturated,pr.runs,pr.resets,pr.state_changes);
+    re_Log("TEST PROJECTION ROUTE tick %u screen/inside/empty/cut %u %u %u %u world hist0/1/2/3 %u %u %u %u inside hist0/1/2/3 %u %u %u %u",
+        epoch,pr.route[0],pr.route[1],pr.route[2],pr.route[3],pr.world_hist[0],pr.world_hist[1],pr.world_hist[2],pr.world_hist[3],
+        pr.inside_hist[0],pr.inside_hist[1],pr.inside_hist[2],pr.inside_hist[3]);
+    re_Log("TEST PROJECTION CORNERS tick %u world/raw/compatible/exact/conflict/all3fallback/collisions %u %u %u %u %u %u %u",
+        epoch,pr.corners,pr.raw_hits,pr.compatible,pr.exact,pr.conflicting,pr.fallback_all3,pr.collisions);
+    re_Log("TEST PROJECTION POSITION tick %u raw/compatible/exact/conflict/all3fallback/collisions/payload %u %u %u %u %u %u %u hist0/1/2/3 %u %u %u %u",
+        epoch,pr.pos_hits,pr.pos_compatible,pr.pos_exact,pr.pos_conflicting,pr.pos_fallback_all3,pr.pos_collisions,pr.payload_differ,
+        pr.pos_hist[0],pr.pos_hist[1],pr.pos_hist[2],pr.pos_hist[3]);
+#endif
     uint64_t hz=KeQueryPerformanceFrequency();
 #ifdef XBOX_SUBMIT_PHASE_OBSERVER
     const XboxSubmitPhaseSample q=sp_take();

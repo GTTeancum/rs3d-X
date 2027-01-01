@@ -110,6 +110,7 @@ export RS_CERTIFIED_CLIP_BATCH=${RS3D_NV2A_CERTIFIED_CLIP_BATCH:-0}
 export RS_INLINE_FINITE_BITS=${RS3D_NV2A_INLINE_FINITE_BITS:-1}
 export RS_DIRECT_STAGE=${RS3D_SUBMIT_DIRECT_STAGE:-1}
 export RS_DETAIL_PROFILE=${RS3D_NV2A_DETAIL_PROFILE:-0}
+export RS_PROJECTION_REUSE_DEMAND=${RS3D_NV2A_PROJECTION_REUSE_DEMAND:-0}
 export RS_SUBMIT_PHASES=${RS3D_NV2A_SUBMIT_PHASES:-0}
 # Optional original D3D6 render-mode dithering command, off until native evidence is accepted.
 export RS_GATHER_CLIP4=${RS3D_NV2A_GATHER_CLIP4:-0}
@@ -132,6 +133,9 @@ if [[ "$RS_COMPACT_NATIVE_UV" == 1 && "$RS_PACKED_VERTEX" != 1 ]];then
 fi
 export RS_SKIP_EMPTY_PLANES=${RS3D_NV2A_SKIP_EMPTY_PLANES:-1}
 export RS_PROFILE=${RS3D_NV2A_PROFILE:-0}
+if [[ "$RS_PROJECTION_REUSE_DEMAND" == 1 && ( "$RS_PROFILE" != 1 || "$RS_DETAIL_PROFILE" != 1 || "$RS_COMPACT_QUEUE" != 1 ) ]];then
+    echo 'projection reuse demand requires compact queue + profile + detail profile' >&2;exit 2
+fi
 if [[ "$RS_SUBMIT_PHASES" == 1 && ( "$RS_PROFILE" != 1 || "$RS_DETAIL_PROFILE" != 1 ) ]];then
     echo 'Submit phases require explicit RS3D_NV2A_PROFILE=1 and RS3D_NV2A_DETAIL_PROFILE=1.' >&2;exit 2
 fi
@@ -232,6 +236,7 @@ fi
         if [[ "$RS_GATHER_CLIP4" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_CLIP4=1); fi
         if [[ "$RS_ORIGINAL_DITHER" == 1 ]]; then flags+=(-DRS3D_NV2A_ORIGINAL_DITHER=1); fi
         if [[ "$RS_DETAIL_PROFILE" == 1 ]]; then flags+=(-DRS3D_NV2A_DETAIL_PROFILE=1); fi
+        if [[ "$RS_PROJECTION_REUSE_DEMAND" == 1 ]];then flags+=(-DRS3D_NV2A_PROJECTION_REUSE_DEMAND=1);fi
         if [[ "$RS_SUBMIT_PHASES" == 1 ]]; then flags+=(-DRS3D_NV2A_SUBMIT_PHASES=1); fi
         if [[ "$RS_DEFER_CLIP_COLOR" == 1 ]];then flags+=(-DRS3D_NV2A_DEFER_CLIP_COLOR=1);fi
         if [[ "$RS_CLIP_UNCHANGED_PLANE" == 1 ]];then flags+=(-DRS3D_NV2A_CLIP_UNCHANGED_PLANE=1);fi
