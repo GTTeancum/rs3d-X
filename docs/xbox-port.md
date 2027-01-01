@@ -1297,3 +1297,29 @@ by the production build. All four steering directions, Pause,
 Continue, subsequent steering and neutral flight to frame 390
 completed, followed by normal QMP quit. No measured performance
 gain or forced 24-tile radius is claimed.
+
+### Ordinary campaign craft coverage
+
+R94 reused one native owner build with three separate private
+discs and ordinary N64 frontend replays. This was the earlier
+adaptive-distance baseline; R97 separately verified the new
+default fixed PC maximum. Every route entered the original
+passcode and rank-0 pilot, used the actual bridge and hangar
+selection, and reached the original mission's own initialization
+and live updates without injecting player state:
+
+| Mission | Allowed craft | Actual hangar slot/mask | Live player object | +LX steering updates |
+|---|---|---|---:|---:|
+| Nonnah (2) | A-wing (2) | 6 / 0x4 | 50 | 9 |
+| Kile II (7) | Y-wing (1) | 3 / 0x2 | 47 | 8 |
+| Calamari (15) | V-wing (3) | 2 / 0x8 | 41 | 4 |
+
+The Calamari route advanced 15 normal bridge choices and the
+original chapter scroller. All three mission runs verified the
+actual selected craft's creation and control callbacks, native
+stick decoding to 499, release, changing player and camera
+poses, frame 90, and normal QMP quit. These private read-only
+observations establish craft navigation and initial flight,
+not secondary use, mission victory, awards, physical-controller
+behavior, or performance. No game assets or private observers
+are distributed.
