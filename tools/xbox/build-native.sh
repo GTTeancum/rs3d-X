@@ -118,6 +118,10 @@ export RS_FRESH_TEXTURE_UPLOAD=${RS3D_NV2A_FRESH_TEXTURE_UPLOAD:-0}
 export RS_MORTON_UPLOAD=${RS3D_NV2A_MORTON_UPLOAD:-1}
 export RS_COMPACT_QUEUE=${RS3D_NV2A_COMPACT_QUEUE:-1}
 export RS_TERRAIN_KEY=${RS3D_NV2A_GATHER_TERRAIN_KEY:-1}
+export RS_TERRAIN_TRI_SPECIALIZE=${RS3D_NV2A_TERRAIN_TRI_SPECIALIZE:-0}
+if [[ "$RS_TERRAIN_TRI_SPECIALIZE" == 1 && ( "$RS_TERRAIN_KEY" != 1 || "$RS_COMPACT_QUEUE" != 1 ) ]];then
+    echo 'terrain triangle specialization needs compact native terrain base keys' >&2;exit 2
+fi
 export RS_FAST_CLAMP=${RS3D_FAST_CLAMP:-1}
 export RS_PACKED_VERTEX=${RS3D_NV2A_PACKED_VERTEX:-1}
 # Optional 32-byte native upload. No shader change; all UV arithmetic stays original.
@@ -232,6 +236,7 @@ fi
         if [[ "$RS_MORTON_UPLOAD" == 1 ]]; then flags+=(-DRS3D_NV2A_MORTON_UPLOAD=1); fi
         if [[ "$RS_COMPACT_QUEUE" == 1 ]]; then flags+=(-DRS3D_NV2A_COMPACT_QUEUE=1); fi
         if [[ "$RS_TERRAIN_KEY" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_TERRAIN_KEY=1); fi
+        if [[ "$RS_TERRAIN_TRI_SPECIALIZE" == 1 ]];then flags+=(-DRS3D_NV2A_TERRAIN_TRI_SPECIALIZE=1);fi
         if [[ "$RS_TERRAIN_SORT_DEMAND" == 1 ]];then flags+=(-DRS3D_NV2A_TERRAIN_SORT_DEMAND=1);fi
         if [[ "$RS_TERRAIN_KEY_DEMAND" == 1 ]];then flags+=(-DRS3D_NV2A_TERRAIN_KEY_DEMAND=1);fi
         if [[ "$RS_TERRAIN_RUN_DEMAND" == 1 ]];then flags+=(-DRS3D_NV2A_TERRAIN_RUN_DEMAND=1);fi

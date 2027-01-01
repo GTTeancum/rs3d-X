@@ -18,6 +18,34 @@ static void terrain_add(HalDLBlock *b,unsigned *offset,const void *cmd,unsigned 
     terrain_require(*offset+size<=sizeof b->data,1);memcpy(b->data+*offset,cmd,size);*offset+=size;
 }
 static uint32_t terrain_control_picture[640u*480u];
+#if defined(RS3D_NV2A_TERRAIN_TRI_SPECIALIZE)
+uint32_t xbox_test_terrain_tri_enable, xbox_test_terrain_tri_calls;
+volatile uint32_t xbox_terrain_tri_receipt[12];
+static void terrain_check_specialized(HalDLBlock *block,uint32_t expected_sum)
+{
+    volatile uint32_t *p=xbox_terrain_tri_receipt;
+    p[0]=UINT32_C(0x54524933);p[1]=xbox_test_terrain_tri_calls;
+    terrain_require(!p[1],18); // first two passes ran the generic producer
+    xbox_test_terrain_tri_enable=1;xbox_test_use_terrain_base=1;
+    terrain_key_count=terrain_cull_mask=0;
+    terrain_require(modern_RenderFrame(block->data),19);modern_Flip();
+    p[2]=xbox_test_terrain_tri_calls;p[3]=terrain_key_count;p[4]=terrain_cull_mask;
+    terrain_require(p[2]==72 && p[3]==3 && p[4]==6,20);
+    u32 pitch=0;const u32 *pic=xbox_NvReadPresented(&pitch);
+    terrain_require(pic && pitch>=640u*4u,21);
+    uint32_t mismatch=0,sum=2166136261u;
+    for(unsigned y=0;y<480;y++){
+        const uint32_t *line=(const uint32_t*)((const uint8_t*)pic+y*pitch);
+        for(unsigned x=0;x<640;x++){
+            const uint32_t v=line[x];sum=(sum^v)*16777619u;
+            mismatch+=v!=terrain_control_picture[y*640+x];
+        }
+    }
+    p[5]=640u*480u;p[6]=mismatch;p[7]=expected_sum;p[8]=sum;p[9]=3;
+    terrain_require(!mismatch && expected_sum==sum,22);
+    xbox_test_terrain_tri_enable=0;p[11]=UINT32_C(0x50415353);
+}
+#endif
 static void verify_terrain_key_native(void) {
     volatile uint32_t *r=xbox_terrain_dl_receipt;r[0]=UINT32_C(0x544b444c);
     terrain_require(modern_SetMode(640,480,32,0,0,1),2);
@@ -92,5 +120,9 @@ static void verify_terrain_key_native(void) {
         terrain_require(r[9]==0xff60c030u&&r[10]==0xff112233u&&fg>30000&&bg>100000,9+pass);
         terrain_require(!mismatch,11);
     }
-    terrain_require(r[11]==r[12],12);r[13]=2;r[15]=UINT32_C(0x50415353);
+    terrain_require(r[11]==r[12],12);
+#if defined(RS3D_NV2A_TERRAIN_TRI_SPECIALIZE)
+    terrain_check_specialized(&block,r[12]);
+#endif
+    r[13]=2;r[15]=UINT32_C(0x50415353);
 }

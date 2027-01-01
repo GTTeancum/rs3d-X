@@ -1239,6 +1239,25 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
 #endif
 }
 
+#if defined(XBOX_TERRAIN_KEY_PROTOTYPES) && defined(RS3D_NV2A_TERRAIN_TRI_SPECIALIZE)
+#if !defined(__clang__)
+#error terrain triangle specialization requires the NXDK Clang call-site inliner
+#endif
+#if defined(RS3D_TEST_TERRAIN_KEY_NATIVE)
+extern uint32_t xbox_test_terrain_tri_enable, xbox_test_terrain_tri_calls;
+#endif
+// Only DrawHeightmap's proven eligible sorted triangles enter here. No new
+// polygon body, global-state assumption, changed FP expression, cull, allocation
+// shortcut or comparison bypass. Give Clang the same arguments as that call.
+static __attribute__((noinline,nonnull(1,3))) void GpuTerrainTri(const u16* idx, u8 textured, TerrainBaseKeys* terrain)
+{
+#if defined(RS3D_TEST_TERRAIN_KEY_NATIVE)
+    ++xbox_test_terrain_tri_calls; // the genuine fixture distinguishes this clone; absent in the title
+#endif
+    [[clang::always_inline]] GpuPolyWithBase(idx, 3, textured, 1, terrain);
+}
+#endif
+
 #ifdef XBOX_TERRAIN_KEY_PROTOTYPES
 static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
 {
@@ -1670,9 +1689,18 @@ static void DrawHeightmap(const HeightPatch* c, u8 textured)
 #ifdef XBOX_TERRAIN_KEY_PROTOTYPES
         // DrawPoly dispatches directly to GpuPoly under these exact conditions.
         // The common-plane test, per-polygon FP work, Fan and Reserve all still run.
-        if (useBase)
+        if (useBase) {
+#if defined(RS3D_NV2A_TERRAIN_TRI_SPECIALIZE)
+#if defined(RS3D_TEST_TERRAIN_KEY_NATIVE)
+            if (!xbox_test_terrain_tri_enable)
+                GpuPolyWithBase(s_sort[i].v, 3, textured, 1, &base);
+            else
+#endif
+                GpuTerrainTri(s_sort[i].v, textured, &base);
+#else
             GpuPolyWithBase(s_sort[i].v, 3, textured, 1, &base);
-        else
+#endif
+        } else
 #endif
             DrawPoly(s_sort[i].v, 3, textured, 1);
     }

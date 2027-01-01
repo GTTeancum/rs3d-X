@@ -46,6 +46,10 @@ if [[ ${RS3D_NV2A_CLIP_RUN_FINITE:-0} == 1 ]];then renderer_flags+=" -DRS3D_NV2A
 if [[ ${RS3D_NV2A_CLIP_UNCHANGED_PLANE:-0} == 1 ]];then renderer_flags+=" -DRS3D_NV2A_CLIP_UNCHANGED_PLANE=1";fi
 if [[ ${RS3D_NV2A_CLIP_NORMAL_RANGE:-0} == 1 ]];then renderer_flags+=" -DRS3D_NV2A_CLIP_NORMAL_RANGE=1";fi
 if [[ ${RS3D_NV2A_GATHER_TERRAIN_KEY:-0} == 1 ]];then renderer_flags+=" -DRS3D_NV2A_GATHER_TERRAIN_KEY=1";fi
+if [[ ${RS3D_NV2A_TERRAIN_TRI_SPECIALIZE:-0} == 1 ]];then
+    [[ ${RS3D_NV2A_COMPACT_QUEUE:-0} == 1 && ${RS3D_NV2A_GATHER_TERRAIN_KEY:-0} == 1 ]] || { echo 'terrain triangle specialization needs compact native terrain base keys' >&2;exit 2; }
+    renderer_flags+=" -DRS3D_NV2A_TERRAIN_TRI_SPECIALIZE=1"
+fi
 if [[ ${RS3D_NV2A_TERRAIN_SORT_DEMAND:-0} == 1 ]];then
     [[ ${RS3D_NV2A_DETAIL_PROFILE:-0} == 1 ]] || { echo 'terrain sort demand needs detail profile' >&2;exit 2; }
     renderer_flags+=" -DRS3D_NV2A_TERRAIN_SORT_DEMAND=1"

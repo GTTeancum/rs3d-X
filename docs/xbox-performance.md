@@ -1066,3 +1066,42 @@ on this isolated software-emulated workload despite fewer
 static instructions. Do not enable it by default or include
 it in the next combined optimization trial. This does not
 measure physical console cycles or establish a title FPS.
+
+### R126 combined compact layout, offset span and scissor reuse
+
+With the seven established defaults unchanged, a fresh stock
+64 MiB title run enabled only the three additional qualified
+options together (compact native UV, vertex offset span and
+raster scissor reuse). The original Fest route reached frame
+300 and the strict memory verifier and QMP quit passed. The
+frame 1–300 guest-tick rate was 14.264 FPS (20,962 ms), with
+nine complete 30-flip windows accounting for 3,276,375 native
+output vertices and 7,823 ms of submission over 19,135 ms.
+The peak sampled flight usage was 50.527 MiB, with at least
+13.473 MiB free. This lies within the prior reference range;
+no repeatable whole-title speed advantage is proven. Leave all
+three options off by default. The slower fixed-88 candidate and
+deferred presentation were excluded. Next isolate submission
+costs rather than removing any geometry or draw distance.
+
+### R126 terrain triangle specialization qualification
+
+The default-off `RS3D_NV2A_TERRAIN_TRI_SPECIALIZE` option
+specializes the existing native triangle builder at the single
+sorted terrain callsite with its already-known three corners,
+Gouraud mode and non-null prebuilt key. The generic body stays
+unchanged; textured state and all original culling, allocation,
+clip and floating-point operations remain dynamic. Ordinary
+host differentials matched all 10,944 direct cases (including
+612 real unmasked FP traps). The real terrain-producer fixture
+matched 18,634,244 raw bytes across 364 cases, 57,780 sorted
+nodes and 191,616 emitted vertices including allocation faults.
+The disabled native code was identical; the optional clone is
+421 static instructions versus 523 in the generic builder.
+
+The stock 64 MiB native DLOP test then passed its actual guest
+12-word receipt: 72 specialized calls, three base-key builds,
+six draw records and all 307,200 compared pixels matching,
+with zero errors and a normal QMP quit. This establishes
+native fixture correctness, not a title performance gain.
+The option stays off pending an ordinary title measurement.
