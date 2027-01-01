@@ -71,7 +71,8 @@ for p in sorted((root/'src').rglob('*.c')):
 PY
 export RS_ROOT="$root" RS_OUT="$out" RS_THIRD="$out/third_party"
 export RS_GOG=1
-export RS_LEAN_PREFLIGHT=${RS3D_NV2A_LEAN_PREFLIGHT:-0}
+# R100/R101: exact-preserving clipping/submission optimizations default on; set each flag to 0 to compare.
+export RS_LEAN_PREFLIGHT=${RS3D_NV2A_LEAN_PREFLIGHT:-1}
 export RS_ARENA_DMA=${RS3D_NV2A_ARENA_DMA:-1}
 # Xbox defaults to the existing console frontend, without changing PC gameplay tuning.
 export RS_N64_FRONTEND=${RS3D_N64_FRONTEND:-1}
@@ -79,13 +80,13 @@ export RS_N64_FRONTEND=${RS3D_N64_FRONTEND:-1}
 export RS_STOCK_MAX_DRAW_DISTANCE=${RS3D_STOCK_MAX_DRAW_DISTANCE:-1}
 # Comparison builds can retain the original serialized vertex upload.
 export RS_SERIAL_RENDER=${RS3D_NV2A_SERIAL:-0}
-export RS_COMMON_PLANE_STOP=${RS3D_NV2A_COMMON_PLANE_STOP:-0}
+export RS_COMMON_PLANE_STOP=${RS3D_NV2A_COMMON_PLANE_STOP:-1}
 # Renderer comparison and timing; the validated state cache is default.
 export RS_STATE_CACHE=${RS3D_NV2A_STATE_CACHE:-1}
 export RS_PACKET_BATCH=${RS3D_NV2A_PACKET_BATCH:-1}
 export RS_SHELL_SCRATCH=${RS3D_NV2A_SHARED_SHELL_SCRATCH:-0}
 export RS_FAST_FINITE=${RS3D_FAST_FINITE:-1}
-export RS_INLINE_FINITE_BITS=${RS3D_NV2A_INLINE_FINITE_BITS:-0}
+export RS_INLINE_FINITE_BITS=${RS3D_NV2A_INLINE_FINITE_BITS:-1}
 export RS_DIRECT_STAGE=${RS3D_SUBMIT_DIRECT_STAGE:-1}
 export RS_DETAIL_PROFILE=${RS3D_NV2A_DETAIL_PROFILE:-0}
 # Optional original D3D6 render-mode dithering command, off until native evidence is accepted.
@@ -94,7 +95,7 @@ export RS_MORTON_UPLOAD=${RS3D_NV2A_MORTON_UPLOAD:-1}
 export RS_COMPACT_QUEUE=${RS3D_NV2A_COMPACT_QUEUE:-1}
 export RS_FAST_CLAMP=${RS3D_FAST_CLAMP:-1}
 export RS_PACKED_VERTEX=${RS3D_NV2A_PACKED_VERTEX:-1}
-export RS_SKIP_EMPTY_PLANES=${RS3D_NV2A_SKIP_EMPTY_PLANES:-0}
+export RS_SKIP_EMPTY_PLANES=${RS3D_NV2A_SKIP_EMPTY_PLANES:-1}
 export RS_PROFILE=${RS3D_NV2A_PROFILE:-0}
 # Path-only diagnostic uses the existing detailed/silent profile boundary.
 export RS_CLIP_COUNTS=${RS3D_NV2A_CLIP_COUNTS:-0}
