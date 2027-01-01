@@ -65,6 +65,15 @@ static bool valid_mode(s16 w,s16 h,u32 bpp,s16 top,s16 bottom)
 
 static bool show(unsigned picture)
 {
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+    if(xbox_RdetailShowActive()){
+        if(!xbox_NvBeginDisplay())return false;
+        uint64_t t=xbox_RdetailNow();
+        if(!xbox_NvCopyPictureToBack(picture))return false;
+        xbox_RdetailShowCopy(xbox_RdetailNow()-t);
+        return xbox_NvPresent();
+    }
+#endif
     return xbox_NvBeginDisplay()&&xbox_NvCopyPictureToBack(picture)&&xbox_NvPresent();
 }
 u8 modern_SetMode(s16 w,s16 h,u32 bpp,s16 top,s16 bottom,u32 vsync)
@@ -139,7 +148,13 @@ void modern_Flip(void)
 #if defined(RS3D_NV2A_PROFILE)
     DWORD flip_start=GetTickCount();
 #endif
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+    xbox_RdetailShowScope(1);
+#endif
     if(!show(front))fatal("flip");
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+    xbox_RdetailShowScope(0);
+#endif
     front_stale=true;
 #if defined(RS3D_NV2A_PROFILE)
     DWORD now=GetTickCount();

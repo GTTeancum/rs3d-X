@@ -104,15 +104,22 @@ export RS_ORIGINAL_DITHER=${RS3D_NV2A_ORIGINAL_DITHER:-0}
 export RS_FRESH_TEXTURE_UPLOAD=${RS3D_NV2A_FRESH_TEXTURE_UPLOAD:-0}
 export RS_MORTON_UPLOAD=${RS3D_NV2A_MORTON_UPLOAD:-1}
 export RS_COMPACT_QUEUE=${RS3D_NV2A_COMPACT_QUEUE:-1}
+export RS_TERRAIN_KEY=${RS3D_NV2A_GATHER_TERRAIN_KEY:-0}
 export RS_FAST_CLAMP=${RS3D_FAST_CLAMP:-1}
 export RS_PACKED_VERTEX=${RS3D_NV2A_PACKED_VERTEX:-1}
 export RS_SKIP_EMPTY_PLANES=${RS3D_NV2A_SKIP_EMPTY_PLANES:-1}
 export RS_PROFILE=${RS3D_NV2A_PROFILE:-0}
+# Passive CPU time in six exact display phases; no changes to waits or presentation.
+export RS_PRESENT_PHASES=${RS3D_NV2A_PRESENT_PHASES:-0}
+if [[ "$RS_PRESENT_PHASES" == 1 ]];then export RS_DETAIL_PROFILE=1 RS_PROFILE=1;fi
 # Path-only diagnostic uses the existing detailed/silent profile boundary.
+export RS_DEFER_CLIP_COLOR=${RS3D_NV2A_DEFER_CLIP_COLOR:-0}
 export RS_CLIP_COUNTS=${RS3D_NV2A_CLIP_COUNTS:-0}
 if [[ "$RS_CLIP_COUNTS" == 1 ]];then export RS_DETAIL_PROFILE=1 RS_PROFILE=1;fi
 export RS_WIDE_TL_COPY=${RS3D_NV2A_GATHER_WIDE_TL_COPY:-0}
 export RS_TEXTURE_PUSH_DIRECT=${RS3D_NV2A_TEXTURE_PUSH_DIRECT:-0}
+# Optional credit for a strictly proven completed previous scanout; never turns off GPU waits.
+export RS_PRESENT_CREDIT=${RS3D_NV2A_PRESENT_CREDIT:-0}
 export RS_XID_NO_WAIT=${RS3D_XID_NO_WAIT:-0}
 # Optional exact Xbox CPU-side material staging; native update ordering stays unchanged.
 export RS_BORROW_RGBA=${RS3D_NV2A_BORROW_RGBA:-0}
@@ -162,16 +169,20 @@ fi
         if [[ "$RS_GATHER_CLIP4" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_CLIP4=1); fi
         if [[ "$RS_ORIGINAL_DITHER" == 1 ]]; then flags+=(-DRS3D_NV2A_ORIGINAL_DITHER=1); fi
         if [[ "$RS_DETAIL_PROFILE" == 1 ]]; then flags+=(-DRS3D_NV2A_DETAIL_PROFILE=1); fi
+        if [[ "$RS_DEFER_CLIP_COLOR" == 1 ]];then flags+=(-DRS3D_NV2A_DEFER_CLIP_COLOR=1);fi
         if [[ "$RS_CLIP_COUNTS" == 1 ]];then flags+=(-DRS3D_NV2A_CLIP_COUNTS=1);fi
+        if [[ "$RS_PRESENT_PHASES" == 1 ]];then flags+=(-DRS3D_NV2A_PRESENT_PHASES=1);fi
         if [[ "$RS_FRESH_TEXTURE_UPLOAD" == 1 ]]; then flags+=(-DRS3D_NV2A_FRESH_TEXTURE_UPLOAD=1); fi
         if [[ "$RS_MORTON_UPLOAD" == 1 ]]; then flags+=(-DRS3D_NV2A_MORTON_UPLOAD=1); fi
         if [[ "$RS_COMPACT_QUEUE" == 1 ]]; then flags+=(-DRS3D_NV2A_COMPACT_QUEUE=1); fi
+        if [[ "$RS_TERRAIN_KEY" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_TERRAIN_KEY=1); fi
         if [[ "$RS_FAST_CLAMP" == 1 ]]; then flags+=(-DRS3D_FAST_CLAMP=1); fi
         if [[ "$RS_PACKED_VERTEX" == 1 ]]; then flags+=(-DRS3D_NV2A_PACKED_VERTEX=1); fi
         if [[ "$RS_SKIP_EMPTY_PLANES" == 1 ]]; then flags+=(-DRS3D_NV2A_SKIP_EMPTY_PLANES=1); fi
         if [[ "$RS_PROFILE" == 1 || "$RS_DETAIL_PROFILE" == 1 ]]; then flags+=(-DRS3D_NV2A_PROFILE=1); fi
         if [[ "$RS_WIDE_TL_COPY" == 1 ]];then flags+=(-DRS3D_NV2A_GATHER_WIDE_TL_COPY=1);fi
         if [[ "$RS_TEXTURE_PUSH_DIRECT" == 1 ]]; then flags+=(-DRS3D_NV2A_TEXTURE_PUSH_DIRECT=1); fi
+        if [[ "$RS_PRESENT_CREDIT" == 1 ]];then flags+=(-DRS3D_NV2A_PRESENT_CREDIT=1);fi
         if [[ "$RS_XID_NO_WAIT" == 1 ]]; then flags+=(-DRS3D_XID_NO_WAIT=1); fi
         if [[ "$RS_BORROW_RGBA" == 1 ]]; then flags+=(-DRS3D_NV2A_BORROW_RGBA=1); fi
         if [[ "$RS_PALETTE_LUT" == 1 ]]; then flags+=(-DRS3D_NV2A_PALETTE_LUT=1); fi

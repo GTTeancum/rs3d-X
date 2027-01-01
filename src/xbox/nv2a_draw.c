@@ -15,6 +15,9 @@
 #include "xbox/vertex_arena_dma.h"
 _Static_assert(PAGE_SIZE==XBOX_ARENA_PAGE,"Xbox DMA page size");
 #endif
+#if defined(RS3D_NV2A_PRESENT_CREDIT)
+#include "xbox/present_credit.h"
+#endif
 #include <stddef.h>
 #include <string.h>
 
@@ -95,6 +98,44 @@ static uint32_t physical(const void *p)
 {
     return (uint32_t)MmGetPhysicalAddress((void*)p);
 }
+
+#if defined(RS3D_NV2A_PRESENT_CREDIT)
+static XboxPaceState pace_state;
+static XboxNvPaceReceipt pace_receipt;
+static void pace_inc(uint32_t *n){if(*n!=UINT32_MAX)++*n;}
+static uint32_t pace_back(void){
+    void *p=pb_back_buffer();return p?physical(p):0;
+}
+static XboxPaceScan pace_scan(void){
+    // Read-only CRT scanout (not XVideoGetFB, not the last submitted pointer).
+    // PCRTC_START is at 0x00600800. Match the pinned SDK's ISR/DPC mask.
+    uint32_t first=pb_get_vbl_counter();
+    uint32_t crt=VIDEOREG(0x00600800u)&0x03ffffffu;
+    uint32_t last=pb_get_vbl_counter();
+    return (XboxPaceScan){last,crt,first==last};
+}
+static void pace_back_display(bool authored_copy)
+{
+    if(pace_state.valid){
+        if(xbox_PaceTake(&pace_state,authored_copy,pace_back(),pace_scan())){
+            pace_inc(&pace_receipt.credits);
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+            xbox_RdetailShowPace(1);
+#endif
+            return;
+        }
+    }
+    // Original wait in every unproven, generic-clear, first or unknown case.
+    pb_wait_for_vbl();pace_inc(&pace_receipt.waits);
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+    xbox_RdetailShowPace(0);
+#endif
+    if(pace_state.valid)xbox_PaceObserve(&pace_state,pace_scan());
+}
+XboxNvPaceReceipt xbox_NvPaceReceipt(void){
+    XboxNvPaceReceipt r=pace_receipt;r.tracking=pace_state.valid;return r;
+}
+#endif
 
 static void upload_vertex_program(void)
 {
@@ -229,6 +270,15 @@ static bool init(unsigned extras)
     extra_count = extras;
     initialized = true;
     pb_show_front_screen();
+#if defined(RS3D_NV2A_PRESENT_CREDIT)
+    pace_receipt=(XboxNvPaceReceipt){0};
+    // A VBL landing during the startup register read is not a semantic
+    // change to the SDK. Retry only this read-only initial qualification.
+    pace_state=(XboxPaceState){0};
+    for(unsigned attempt=0;attempt<3 && !pace_state.valid;++attempt)
+        xbox_PaceInit(&pace_state,pb_back_buffer_width(),pb_back_buffer_height(),pb_back_buffer_pitch(),
+                      pace_scan(),pace_back());
+#endif
     upload_vertex_program();
     finish_gpu();
     return true;
@@ -249,6 +299,9 @@ bool xbox_NvShutdown(void)
     MmFreeContiguousMemory(vertices_gpu);
     vertices_gpu = NULL;
     vertex_capacity=vertex_used=0;
+#if defined(RS3D_NV2A_PRESENT_CREDIT)
+    pace_state=(XboxPaceState){0};
+#endif
     pb_show_debug_screen();
     pb_kill();
     initialized = frame_open = extra_valid[0] = extra_valid[1] = false;
@@ -262,7 +315,18 @@ static bool begin(uint32_t clear_argb, int picture, bool clear)
     if (!initialized || frame_open || picture >= (int)extra_count ||
         (picture >= 0 && !clear && !extra_valid[picture]))
         return false;
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+    const bool measure_show=picture<0 && xbox_RdetailShowActive();
+    uint64_t show_start=measure_show?xbox_RdetailNow():0;
+#endif
+#if defined(RS3D_NV2A_PRESENT_CREDIT)
+    if(picture<0)pace_back_display(!clear);
+#else
     if (picture < 0) pb_wait_for_vbl();
+#endif
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+    uint64_t after_pace=measure_show?xbox_RdetailNow():0;
+#endif
     pb_reset();
     if (picture >= 0) { pb_target_extra_buffer(picture); extra_valid[picture] = false; }
     else pb_target_back_buffer();
@@ -283,7 +347,13 @@ static bool begin(uint32_t clear_argb, int picture, bool clear)
         pb_erase_depth_stencil_buffer(0, 0, 640, 480);
         pb_fill(0, 0, 640, 480, clear_argb);
     }
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+    uint64_t before_fence=measure_show?xbox_RdetailNow():0;
+#endif
     finish_gpu();
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+    if(measure_show)xbox_RdetailShowBegin(after_pace-show_start,before_fence-after_pace,xbox_RdetailNow()-before_fence);
+#endif
 #if defined(RS3D_NV2A_STATE_CACHE)
     // Target selection, pb_reset and any clear may alter GPU state.
     draw_state_valid=vertex_format_valid=false;
@@ -754,9 +824,33 @@ bool xbox_NvPresent(void)
 {
     if (!initialized || !frame_open || target >= 0)
         return false;
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+    const bool measure_show=xbox_RdetailShowActive();
+    uint64_t start=measure_show?xbox_RdetailNow():0;
+#endif
     finish_gpu();
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+    uint64_t queue_start=measure_show?xbox_RdetailNow():0;
+    uint32_t retries=0;
+#endif
     presented = (const uint32_t*)(const void*)pb_back_buffer();
-    while (pb_finished()) {}
+#if defined(RS3D_NV2A_PRESENT_CREDIT)
+    XboxPaceScan before={0};
+    uint32_t submitted=0;
+    if(pace_state.valid){submitted=presented?physical(presented):0;before=pace_scan();}
+#endif
+    while (pb_finished()) {
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+        if(measure_show && retries!=UINT32_MAX)++retries;
+#endif
+    }
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+    if(measure_show)xbox_RdetailShowEnd(queue_start-start,xbox_RdetailNow()-queue_start,retries);
+#endif
+#if defined(RS3D_NV2A_PRESENT_CREDIT)
+    pace_inc(&pace_receipt.queued);
+    if(pace_state.valid)xbox_PaceSubmitted(&pace_state,submitted,before,pace_scan());
+#endif
     frame_open = false;
     return true;
 }

@@ -43,6 +43,12 @@ bool xbox_NvInit(void);
 bool xbox_NvInitWithExtra(void);
 bool xbox_NvInitPictures(void);
 bool xbox_NvBeginDisplay(void);
+#if defined(RS3D_NV2A_PRESENT_CREDIT)
+// Read-only cumulative observed waits/credits and successful enqueues, never a
+// display acknowledgment or an input to the pacing decision.
+typedef struct XboxNvPaceReceipt {uint32_t credits,waits,queued,tracking;} XboxNvPaceReceipt;
+XboxNvPaceReceipt xbox_NvPaceReceipt(void);
+#endif
 bool xbox_NvBeginPicture(unsigned picture, bool clear, uint32_t clear_argb);
 bool xbox_NvCopyPictureToBack(unsigned picture);
 const uint32_t *xbox_NvReadPicture(unsigned picture, uint32_t *pitch);

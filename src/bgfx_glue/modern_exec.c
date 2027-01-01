@@ -236,8 +236,16 @@ static ModernVert* Reserve(const ModernDraw* key, u32 count)
     return out;
 }
 
+#if defined(RS3D_TEST_TERRAIN_KEY_NATIVE)
+extern uint32_t xbox_test_use_terrain_base;
+extern void xbox_TestTerrainBaseNote(unsigned cull);
+#define RS3D_TEST_TERRAIN_BASE_NOTE(c) xbox_TestTerrainBaseNote(c)
+#endif
 static void MakeKey(ModernDraw* out)
 {
+#ifdef RS3D_TEST_TERRAIN_BASE_NOTE
+    RS3D_TEST_TERRAIN_BASE_NOTE(g.cull);
+#endif
     ModernDraw key;
     memset(&key, 0, sizeof key);
     key.state = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A |
@@ -1012,7 +1020,18 @@ static void NotePanel(const u16* idx, u32 count)
 }
 #endif
 
+#if defined(MODERN_NATIVE_TL_QUEUE) && defined(RS3D_NV2A_GATHER_TERRAIN_KEY) && !defined(RE_VR) && !defined(RE_S30) && !defined(RE_ENHANCEMENTS)
+#define XBOX_TERRAIN_KEY_PROTOTYPES 1
+// Only the current synchronous sorted terrain patch supplies this stack object.
+// One class is NONE; all remaining nodes keep the same pre-patch cull byte.
+typedef struct TerrainBaseKeys {
+    ModernDraw key[2];
+    u8 valid, cull[2];
+} TerrainBaseKeys;
+static void GpuPolyWithBase(const u16* idx, u32 count, u8 textured, u8 gouraud, TerrainBaseKeys* terrain)
+#else
 static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
+#endif
 {
     // A shadow caster counts off screen too.
     const int solid = g.blend == BLEND_OFF;
@@ -1042,54 +1061,67 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
     }
     if (all)
         return;
-    ModernDraw key;
-    MakeKey(&key);
-    key.depth[0] = g.depthScale;
-    key.depth[1] = g.depthNear;
+    ModernDraw localKey;
+    ModernDraw* key = &localKey;
+#ifdef XBOX_TERRAIN_KEY_PROTOTYPES
+    if (terrain) {
+        const u8 slot = g.cull == CULL_NONE ? 0 : 1;
+        const u8 bit = (u8)(1u << slot);
+        key = &terrain->key[slot];
+        if (!(terrain->valid & bit) || terrain->cull[slot] != g.cull) {
+            MakeKey(key);                 // includes all padding and untouched suffix bits
+            terrain->cull[slot] = g.cull;
+            terrain->valid |= bit;
+        }
+    } else
+#endif
+        MakeKey(key);
+    key->depth[0] = g.depthScale;
+    key->depth[1] = g.depthNear;
     f32 sx, sy;
     menuScale_Factors(&sx, &sy);
-    key.clipSpace = 1;
-    key.pixel[0] = g.halfW * sx;                // as Project, menuScale_Verts and the half pixel of DrawFan
-    key.pixel[1] = g.screenX * sx + 0.5f;
-    key.pixel[2] = g.halfH * sy;
-    key.pixel[3] = g.screenY * sy + 0.5f;
+    key->clipSpace = 1;
+    key->pixel[0] = g.halfW * sx;                // as Project, menuScale_Verts and the half pixel of DrawFan
+    key->pixel[1] = g.screenX * sx + 0.5f;
+    key->pixel[2] = g.halfH * sy;
+    key->pixel[3] = g.screenY * sy + 0.5f;
     int filmFog = 0;
     u32 hidden = 0;
     if (g.fogOn) {
-        key.fogZ[0] = g.fogStartZ;
-        key.fogZ[1] = g.fogScale;
+        key->fogZ[0] = g.fogStartZ;
+        key->fogZ[1] = g.fogScale;
 #ifdef RE_VR
         filmFog = s_filmFog && s_modelView && g.depthScale > 0.0f;
 #endif
         if (!filmFog && s_frameFog == MODERN_FOG_DISTANCE && g.fogEnd > g.fogStart && s_modelView) {
-            key.fogZ[2] = g.fogStart;
-            key.fogZ[3] = 1.0f / (g.fogEnd - g.fogStart);
+            key->fogZ[2] = g.fogStart;
+            key->fogZ[3] = 1.0f / (g.fogEnd - g.fogStart);
         }
     }
     // The lens of the largest view, for the ambient occlusion: Mtx44_Perspective's projection (x = m[0] x, w = m[14] z)
     // then pixel = x / w * pixel[0] + pixel[1].
     const u32 area = (u32)g.viewport[2] * g.viewport[3];
     if (s_frameAo && s_projection && area > s_lensArea && s_projection->m[0] != 0.0f && s_projection->m[5] != 0.0f &&
-        key.pixel[0] != 0.0f && key.pixel[2] != 0.0f) {
+        key->pixel[0] != 0.0f && key->pixel[2] != 0.0f) {
         s_lensArea = area;
-        s_lens[0] = s_projection->m[14] / (s_projection->m[0] * key.pixel[0]);
-        s_lens[1] = key.pixel[1];
-        s_lens[2] = s_projection->m[14] / (s_projection->m[5] * key.pixel[2]);
-        s_lens[3] = key.pixel[3];
+        s_lens[0] = s_projection->m[14] / (s_projection->m[0] * key->pixel[0]);
+        s_lens[1] = key->pixel[1];
+        s_lens[2] = s_projection->m[14] / (s_projection->m[5] * key->pixel[2]);
+        s_lens[3] = key->pixel[3];
 #ifdef RE_VR
         if (s_eye) {
-            s_lens[0] = 1.0f / (s_eye->world[0][0] * key.pixel[0]);
-            s_lens[1] = key.pixel[1] + s_eye->world[0][2] * key.pixel[0];
-            s_lens[2] = 1.0f / (s_eye->world[1][1] * key.pixel[2]);
-            s_lens[3] = key.pixel[3] + s_eye->world[1][2] * key.pixel[2];
+            s_lens[0] = 1.0f / (s_eye->world[0][0] * key->pixel[0]);
+            s_lens[1] = key->pixel[1] + s_eye->world[0][2] * key->pixel[0];
+            s_lens[2] = 1.0f / (s_eye->world[1][1] * key->pixel[2]);
+            s_lens[3] = key->pixel[3] + s_eye->world[1][2] * key->pixel[2];
         }
 #endif
     }
-    key.shiny = !s_shine || !solid ? 0 : s_polyRow >= 0 ? 1 : s_objectMetal && !g.alphaTest && !s_terrain ? 2 : 0;
-    if (key.shiny)
+    key->shiny = !s_shine || !solid ? 0 : s_polyRow >= 0 ? 1 : s_objectMetal && !g.alphaTest && !s_terrain ? 2 : 0;
+    if (key->shiny)
         for (int k = 0; k < 3; k++)   // y is down in the world
-            key.up[k] = s_viewHasCamera ? -s_viewLens[k * 3 + 1] : k == 1 ? -1.0f : 0.0f;
-    key.shadowed = (u8)(group + 1 > 0 ? (group + 1) | (s_terrain ? 0x80 : 0) : 0);
+            key->up[k] = s_viewHasCamera ? -s_viewLens[k * 3 + 1] : k == 1 ? -1.0f : 0.0f;
+    key->shadowed = (u8)(group + 1 > 0 ? (group + 1) | (s_terrain ? 0x80 : 0) : 0);
 #if !defined(MODERN_NATIVE_TL_QUEUE)
     f32 view[4][3];
 #endif
@@ -1136,7 +1168,7 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
     // keys and row values, but no unused PC-only position/normal/view copies.
     // The terrain-only branch below can enter only with s_polyRow < 0
     // and explicitly emits row -1, identical to an unlit Fan here.
-    Fan(&key, t, count, s_polyRow >= 0 ? s_lit : NULL, s_polyRow, NULL);
+    Fan(key, t, count, s_polyRow >= 0 ? s_lit : NULL, s_polyRow, NULL);
 #else
     // Terrain under ray-traced shadows is lit by the sun here (game_fs.sh): its smooth normals go with it, unlit (row -1).
     LitCorner ground[4];
@@ -1146,12 +1178,19 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
             memcpy(ground[i].pos, c->view, sizeof ground[i].pos);
             memcpy(ground[i].normal, c->normal, sizeof ground[i].normal);
         }
-        Fan(&key, t, count, ground, -1, (const f32 (*)[3])view);
+        Fan(key, t, count, ground, -1, (const f32 (*)[3])view);
         return;
     }
-    Fan(&key, t, count, s_polyRow >= 0 ? s_lit : NULL, s_polyRow, s_needView ? (const f32 (*)[3])view : NULL);
+    Fan(key, t, count, s_polyRow >= 0 ? s_lit : NULL, s_polyRow, s_needView ? (const f32 (*)[3])view : NULL);
 #endif
 }
+
+#ifdef XBOX_TERRAIN_KEY_PROTOTYPES
+static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
+{
+    GpuPolyWithBase(idx, count, textured, gouraud, NULL);
+}
+#endif
 
 static void DrawPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
 {
@@ -1509,6 +1548,16 @@ static void DrawHeightmap(const HeightPatch* c, u8 textured)
 
     const u8 cull = g.cull;
     s_polyRow = -1;
+#ifdef XBOX_TERRAIN_KEY_PROTOTYPES
+    TerrainBaseKeys base;
+    base.valid = 0;                     // neither prototype is read until its real MakeKey
+    const int useBase = !g.fixedDepth && !s_shine && !s_rtView && !s_frameAo &&
+                        !s_needView && s_frameFog == MODERN_FOG_ORIGINAL && s_lightMode == MODERN_LIGHT_ORIGINAL
+#if defined(RS3D_TEST_TERRAIN_KEY_NATIVE)
+                        && xbox_test_use_terrain_base
+#endif
+                        ;
+#endif
     for (s32 i = s_sortTail; i != -1; i = s_sort[i].prev) {
         if (cull == CULL_CW)
             g.cull = s_sort[i].skirt ? CULL_NONE : CULL_CW;
@@ -1519,7 +1568,14 @@ static void DrawHeightmap(const HeightPatch* c, u8 textured)
             if (group >= 0)
                 s_groupTerrain[group] = 1;
         }
-        DrawPoly(s_sort[i].v, 3, textured, 1);
+#ifdef XBOX_TERRAIN_KEY_PROTOTYPES
+        // DrawPoly dispatches directly to GpuPoly under these exact conditions.
+        // The common-plane test, per-polygon FP work, Fan and Reserve all still run.
+        if (useBase)
+            GpuPolyWithBase(s_sort[i].v, 3, textured, 1, &base);
+        else
+#endif
+            DrawPoly(s_sort[i].v, 3, textured, 1);
     }
     s_noCast = s_terrain = 0;
     g.cull = cull;

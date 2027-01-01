@@ -326,3 +326,79 @@ identical to the previous 16-word receipt (8,320 + 8,320 sampled
 pixels with guards). All quit normally. The three new options remain
 default off pending actual title timing. No whole-game or hardware
 performance claim is made from these component tests.
+
+### R110 native group title result
+
+The three optional queue/method paths together completed 300 ordinary
+Fest gameplay frames, all RAM queries and normal QMP exit at 13.14 FPS
+and 13.07 MiB minimum sampled free. This did not improve on the previous
+key-only 13.49–13.55 FPS observations. All three options remain off.
+
+## R111: passive presentation phases and guarded pacing experiment
+
+`RS3D_NV2A_PRESENT_PHASES=1` measures six CPU-observed phases inside the
+authored `modern_Flip` display operation without changing any waits,
+queue, buffers, or rendering. The optional observer is off by default.
+Its 300-frame ordinary Fest run completed at 13.45 guest FPS, with
+13.42 MiB minimum sampled free and normal QMP exit. Nine complete
+in-flight windows (270 authored flips) had exactly 30 begin/copy/queue
+operations per window and no queue retries. The guest tick-clock gross
+show interval was 5,828 of 19,711 ms (29.6%). The QPC-derived phase clock
+reported 8,660 ms total, so the two clocks must not be substituted for
+one another. Within that single QPC phase total:
+
+| Phase | Share |
+|---|---:|
+| Post-copy GPU fence | 54.0% |
+| Pre-display VBL pacing | 28.8% |
+| Initial GPU fence | 8.3% |
+| Target setup/reset | 6.5% |
+| Present queue | 1.8% |
+| CPU quad submission | 0.65% |
+
+Verify matched epochs with `python3 tests/xbox/verify-present-phases.py`
+using a canonical guest log and the inclusive complete-window tick
+bounds. The profile establishes the larger display bottleneck, not GPU
+execution time or physical hardware FPS.
+
+`RS3D_NV2A_PRESENT_CREDIT=1` is an independent, default-off experiment.
+It only credits an already observed real blank when the immediately
+preceding successful present has actually been selected for scanout by
+a later real blank and the next target is a distinct qualified free
+buffer. Sequence/ownership checks reject stale addresses, ambiguous
+reuse, wrap, unknown or first presentations; generic paths keep the
+original wait. All GPU fences, original copy, FIFO enqueue, queue-full
+retry and actual scanout remain. The host state-machine proof covered
+81,920 independent FIFO histories, 10,389 valid positive credits and
+1,296 modeled full-queue retries. Two real native scanout fixture guests
+produced and visibly selected 12 distinct generations in order,
+verified 3,648 current, 3,648 actually displayed and 3,344 held-front
+sample pixels, rotated all three physical buffers, and quit normally.
+The candidate recorded three real waits and nine credits. This is
+positive native correctness evidence; actual title timing is pending.
+
+## R112: optional terrain key reuse and deferred clip color
+
+- `RS3D_NV2A_GATHER_TERRAIN_KEY=1`: within a qualified native terrain
+  draw, cache only the exact byte/integer base render key, per admitted
+  cull class. The original per-polygon floating-point, depth, view,
+  fog, shiny, shadow and other decisions, triangle sorting, visibility,
+  allocation behavior and ordered queue operations remain. The host
+  differential compared 18,634,244 bytes in each dither configuration,
+  1,092 patches, 57,780 nodes and 191,616 vertices, including allocation
+  failures. Eligible key construction fell from 27,900 to 942 with
+  4,536 fallback calls unchanged. A real native synthetic DLOP_HEIGHTMAP
+  fixture exercised both render paths, reduced 72 constructions to
+  three, and matched every one of 307,200 presented pixels (76,800
+  foreground and 230,400 background), with the same frame hash and
+  normal exit. No ordinary-game cache hit count or speed is claimed.
+- `RS3D_NV2A_DEFER_CLIP_COLOR=1`: postpone only the exact packed-color
+  to float corner conversions until the actual clipping fallback. The
+  packed inside path already reads the original color. All reference,
+  screen, fallback, fog/alpha and plane operations remain. Host and
+  real native differential matched all 16,384 cases including
+  256 screen, 4,006 inside, 8,664 fallback (2,003 empty), 3,458 refused,
+  all six plane masks and eight RC/FTZ combinations, 63,057 output
+  vertices with exact state and terminal receipt. Normal QMP exit.
+
+Both geometry changes remain off; ordinary title timing follows.

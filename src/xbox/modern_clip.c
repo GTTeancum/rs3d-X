@@ -118,7 +118,9 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
         v->py=s->sy*d->pixel[2]+v->w*d->pixel[3];
         v->depth=d->depth[0]>0.0f?d->depth[0]*(v->w-d->depth[1]):s->sz*v->w;
         v->u=s->tu;v->v=s->tv;
+#if !defined(RS3D_NV2A_DEFER_CLIP_COLOR) || defined(RS3D_CLIP_REFERENCE)
         for(unsigned k=0;k<4;++k)v->color[k]=(float)((s->color>>(k*8))&255u);
+#endif
         v->fog=d->fog?(float)quant(255.0f-(s->sz-d->fogZ[0])*d->fogZ[1]):255.0f;
         if(!xbox_Finite32(v->px)||!xbox_Finite32(v->py)||!xbox_Finite32(v->depth))return false;
     }
@@ -149,6 +151,16 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
         path_count.inside=add_count(path_count.inside,1);
 #endif
         *count=3;return true;
+    }
+#endif
+#if defined(RS3D_NV2A_DEFER_CLIP_COLOR) && !defined(RS3D_CLIP_REFERENCE)
+    // plane() and the wholly-inside project_position() never read these
+    // channels: that path uses the original packed color. Initialize all
+    // 12 before the first clipping copy/intersection. Each 0..255 byte is
+    // exactly representable in binary32 even under non-default FP modes.
+    for(unsigned i=0;i<3;++i){
+        const uint32_t color=in[i].tl.color;
+        for(unsigned k=0;k<4;++k)buf[0][i].color[k]=(float)((color>>(k*8))&255u);
     }
 #endif
 #if defined(RS3D_NV2A_CLIP_COUNTS)

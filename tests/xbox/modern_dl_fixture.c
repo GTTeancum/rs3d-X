@@ -92,6 +92,9 @@ static void displayed(unsigned slot,u32 expected)
     xbox_dl_receipt[slot]=c;
     require(c==expected,"display color");
 }
+#if defined(RS3D_TEST_TERRAIN_KEY_NATIVE)
+#include "terrain_base_key_native.h"
+#endif
 int main(void)
 {
     xbox_dl_receipt[0]=0x5253444c;
@@ -115,6 +118,9 @@ int main(void)
     xbox_dl_receipt[10]=lock_color(true,0x123456);
     modern_Flip();displayed(11,0xff123456);
     require(timer_enter==3&&timer_leave==3&&modern_SetGamma(1.3f),"reset and gamma");
+#if defined(RS3D_TEST_TERRAIN_KEY_NATIVE)
+    verify_terrain_key_native();
+#endif
     modern_TexFreeAll();modern_Shutdown();
     xbox_dl_receipt[12]=1;xbox_dl_receipt[15]=0x50415353;
     for(;;)Sleep(1000);

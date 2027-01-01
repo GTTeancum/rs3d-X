@@ -49,6 +49,27 @@ void xbox_RdetailFreshUpload(unsigned fresh)
     else s.fenced_uploads=add(s.fenced_uploads,1);
 }
 #endif
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+static unsigned show_scope;
+void xbox_RdetailShowScope(unsigned enter){show_scope=enter;}
+unsigned xbox_RdetailShowActive(void){return show_scope;}
+#if defined(RS3D_NV2A_PRESENT_CREDIT)
+void xbox_RdetailShowPace(unsigned credit){
+    if(!show_scope)return;
+    if(credit)s.show_credits=add(s.show_credits,1);else s.show_waits=add(s.show_waits,1);
+}
+#endif
+void xbox_RdetailShowBegin(uint64_t pace,uint64_t setup,uint64_t fence)
+{
+    s.show_begins=add(s.show_begins,1);s.show_pace+=pace;s.show_setup+=setup;s.show_begin_fence+=fence;
+}
+void xbox_RdetailShowCopy(uint64_t ticks){s.show_copies=add(s.show_copies,1);s.show_copy+=ticks;}
+void xbox_RdetailShowEnd(uint64_t fence,uint64_t queue,uint32_t retries)
+{
+    s.show_finishes=add(s.show_finishes,1);s.show_end_fence+=fence;s.show_queue+=queue;
+    s.show_retries=add(s.show_retries,retries);
+}
+#endif
 XboxRenderDetail xbox_RdetailTake(void)
 {
     XboxRenderDetail r=s;
@@ -71,6 +92,14 @@ void xbox_RdetailEmit(uint32_t epoch)
     const XboxClipPathCounts paths=xbox_ClipPathCountsTake();
     re_Log("TEST NV2A CLIP PATHS tick %u completed screen %u inside %u fallback %u empty %u planes %u edges %u cuts %u",
         epoch,paths.screen,paths.inside,paths.fallback,paths.empty,paths.planes,paths.edges,paths.cuts);
+#endif
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+    re_Log("TEST PRESENT PHASES tick %u begins/copies/queued %u %u %u retries %u ms pace/setup/beginFence/copy/endFence/queue %u %u %u %u %u %u",
+        epoch,v.show_begins,v.show_copies,v.show_finishes,v.show_retries,ms(v.show_pace,hz),ms(v.show_setup,hz),
+        ms(v.show_begin_fence,hz),ms(v.show_copy,hz),ms(v.show_end_fence,hz),ms(v.show_queue,hz));
+#if defined(RS3D_NV2A_PRESENT_CREDIT)
+    re_Log("TEST PRESENT CREDIT tick %u waits/credits %u %u",epoch,v.show_waits,v.show_credits);
+#endif
 #endif
     re_Log("TEST CPU GATHER tick %u samples %u vertices %u stride %u lastArenaBytes %u peakArenaBytes %u gatherMs %u preSubmitMs %u",
         epoch,v.gather_count,v.vertices,v.stride,v.arena_bytes,v.arena_peak,ms(v.gather_ticks,hz),ms(v.prep_ticks,hz));

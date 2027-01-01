@@ -9,6 +9,13 @@ typedef struct XboxRenderDetail {
 #if defined(RS3D_NV2A_FRESH_TEXTURE_UPLOAD)
     uint32_t fresh_uploads, fenced_uploads;
 #endif
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+    uint32_t show_begins,show_copies,show_finishes,show_retries;
+#if defined(RS3D_NV2A_PRESENT_CREDIT)
+    uint32_t show_waits,show_credits;
+#endif
+    uint64_t show_pace,show_setup,show_begin_fence,show_copy,show_end_fence,show_queue;
+#endif
     uint64_t gather_ticks,prep_ticks,fence_ticks,write_ticks;
 } XboxRenderDetail;
 uint64_t xbox_RdetailNow(void);
@@ -18,6 +25,18 @@ void xbox_RdetailResidency(unsigned create,uint32_t bytes);
 void xbox_RdetailUpload(unsigned swizzled,uint32_t bytes,uint64_t fence,uint64_t write);
 #if defined(RS3D_NV2A_FRESH_TEXTURE_UPLOAD)
 void xbox_RdetailFreshUpload(unsigned fresh);
+#endif
+#if defined(RS3D_NV2A_PRESENT_PHASES)
+// Select only show(front) called by modern_Flip; repaint, shell and mode setup
+// must not enter the 30 authored-flip denominator or receive QPC timestamps.
+void xbox_RdetailShowScope(unsigned enter);
+unsigned xbox_RdetailShowActive(void);
+#if defined(RS3D_NV2A_PRESENT_CREDIT)
+void xbox_RdetailShowPace(unsigned credit);
+#endif
+void xbox_RdetailShowBegin(uint64_t pace,uint64_t setup,uint64_t fence);
+void xbox_RdetailShowCopy(uint64_t ticks);
+void xbox_RdetailShowEnd(uint64_t fence,uint64_t queue,uint32_t retries);
 #endif
 XboxRenderDetail xbox_RdetailTake(void);
 void xbox_RdetailEmit(uint32_t epoch);
