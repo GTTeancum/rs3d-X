@@ -710,3 +710,29 @@ extend the original run, 72 accepted target appends, no anomalies
 and exactly the prior 307,200-pixel displayed frame. Its exact
 receipt passed and the guest exited normally. Actual flight
 demand and performance remain separate from this fixture.
+
+### R119 actual observer-only Fest demand
+
+The seven-default title with all three passive observers and no
+additional experimental optimizations completed 300 mode-0 frames,
+all RAM queries, 13.22 MiB minimum sampled free and normal QMP exit.
+The following counts are reconciled against nine whole 30-flip
+windows contained within the actual frame 1–300 interval, not
+menu or terminal partial windows:
+
+- Terrain: 54,190 eligible sorted patches, 1,034,234 nodes,
+  844,857 admitted and 67,064 actual base key constructions.
+  No allocation failures. There were 91,083 new and 753,774
+  extended draw runs; all 751,515 contiguous same-cull successful
+  candidates truly extended an equal original key, with zero
+  differences or accounting anomalies.
+- Scissor: 115,897 native draws, 65,811 full raster-state setter
+  calls, 50,086 full cache hits. Of these raster setter calls,
+  64,731 (98.359%) used the same eight-byte scissor as the valid
+  preceding state, 540 changed it, and 540 were the first after a
+  target begin. Zero unknown or blit epochs. This corresponds
+  to 2,200,854 repeated FIFO dwords in the complete flight windows
+  (34 dwords per original unchanged-scissor setter group).
+
+These are actual demand counts, not a measured speedup. The
+observers skip no comparisons, writes, draws or allocations.
