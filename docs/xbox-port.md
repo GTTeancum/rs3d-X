@@ -1323,3 +1323,15 @@ observations establish craft navigation and initial flight,
 not secondary use, mission victory, awards, physical-controller
 behavior, or performance. No game assets or private observers
 are distributed.
+
+R95 followed the ordinary Kile II selection in a separate matching
+adaptive-baseline native build. Two isolated original B-button
+secondary-control pulses were observed at frames 45–49 and 75–79.
+The original selected Y-wing's live secondary state was in
+release-mode 0; it consumed one ammo unit (20→19) and the real
+game created a matching player-owned secondary object (126 at
+frame 75). The independent private verifier checked the original
+input, state transition, debit, post-create owner and actual final
+event at frame 120 with normal QMP quit. This establishes the
+original game control and allocation path, not a hit, damage,
+victory or save progression.
