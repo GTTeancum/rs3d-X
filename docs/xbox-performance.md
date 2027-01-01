@@ -875,3 +875,63 @@ routes. The first 18.34 FPS Fest speedup was not repeated, so
 no consistent whole-title improvement is established and the
 option remains off by default. No physical Xbox FPS prediction
 follows from these software-emulated guest-clock observations.
+
+### R123 scissor-only actual title observation
+
+With the seven prior defaults and only scissor reuse enabled,
+Fest completed 300 mode-0 frames at 14.33 FPS, minimum sampled
+free 13.28 MiB, all RAM queries and normal QMP exit. Nine complete
+windows recorded 1,030,815 input triangles, 116,544 packets and
+7,643 ms submission (741.45 ms per 100,000 input triangles).
+This is within earlier seven-default flight timing variability,
+despite exact native command/pixel proof and measured repetition
+demand. The option remains off. A matched same-image workload
+is being prepared to isolate the packet cost from scene and
+whole-emulator timing variance.
+
+## R123: optional compact native UV vertex layout
+
+`RS3D_NV2A_COMPACT_NATIVE_UV=1` uses the actual packed layout
+with a two-component float fetch for attr9, preserving U/V
+arithmetic and the production shader. The existing component
+defaults supply +0 and 1 for the other lanes; packed stride
+falls from 40 to 32 bytes, arena capacity remains 16,380
+vertices and offsets derive from the actual layout. Nonpacked
+and default-off paths retain their original output.
+
+The host packing differential covered 3,776 vertices and
+30,208 exact payload dwords in 16 FP control modes including
+exception flags. Native off/nonpacked control code was
+unchanged. The donor-free actual native fixture used a separate
+inspection shader only to distinguish deliberately poisoned F4
+from fresh and cached F2 attribute defaults; it restored the
+original production VS for nine original-shader current/scanout
+pairs across projective swizzled/linear, filtering/fog and real
+arena rollover. All 5,529,600 current and 5,529,600 selected
+pixel observations, 80 format words, 116 offsets, two real
+rollovers, and the raw packing control passed. The extra
+eight error words were zero, exact receipt and normal QMP exit.
+The pinned emulator latch source independently initializes
+the unused lanes to +0/1. This establishes guest equivalence,
+not a silicon performance guarantee. Default off pending
+title or distinct matched-work timing.
+
+## R123: passive original terrain sort-walk demand
+
+`RS3D_NV2A_TERRAIN_SORT_DEMAND=1` records the existing list-walk
+comparisons/hops, direction, maximum and histogram without adding
+a floating comparison or changing insertion, culling or geometry.
+The host oracle independently reconstructs original insertion
+order from final link topology: all 57,780 nodes across 1,092
+synthetic patches matched, 179,571 actual hops and 202,230
+comparisons, maximum 128, all nine bins, separate capacity,
+unordered and signed-zero stress controls. The existing
+18,634,244-byte geometry/fault stream was identical; target
+off code and clock relocation counts unchanged.
+
+The stock-RAM real synthetic terrain fixture verified both
+direct and cached paths for two patches with 72 actual nodes,
+31 forward and 39 backward walks, 70 comparisons/hops, peak
+one, zero/interior/overflow accounting, and the exact existing
+307,200-pixel native receipt with normal exit. This is not
+actual mission walk demand. The observer remains off by default.

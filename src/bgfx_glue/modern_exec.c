@@ -1447,12 +1447,23 @@ typedef struct SortNode {
 static SortNode s_sort[MAX_SORT];
 static s32 s_sortCount, s_sortHint, s_sortTail;
 static u32 s_sortDir;
+#if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE) && defined(RS3D_NV2A_TERRAIN_SORT_DEMAND)
+#define XBOX_SORT_WALK_OBSERVER 1
+static XboxTerrainSortDemand s_sortWalk;
+#endif
 
 // The search starts at the triangle inserted last, which also decides the order of equal depths.
 static void SortInsert(u32 a, u32 b, u32 c, u8 skirt)
 {
-    if (s_sortCount == MAX_SORT)
+    if (s_sortCount == MAX_SORT) {
+#ifdef XBOX_SORT_WALK_OBSERVER
+        ++s_sortWalk.dropped;
+#endif
         return;
+    }
+#ifdef XBOX_SORT_WALK_OBSERVER
+    unsigned hops=0;
+#endif
     const s16 at = (s16)s_sortCount++;
     SortNode* n = &s_sort[at];
     n->depth = ((s_verts[a].z + s_verts[b].z) + s_verts[c].z) * (1.0f / 3.0f);
@@ -1464,18 +1475,40 @@ static void SortInsert(u32 a, u32 b, u32 c, u8 skirt)
     if (i == -1) {
         s_sortTail = at;
     } else if (s_sortDir ^ (u32)!(n->depth >= s_sort[i].depth)) {
+#ifdef XBOX_SORT_WALK_OBSERVER
+        ++s_sortWalk.forward;
+#endif
         do {
+#ifdef XBOX_SORT_WALK_OBSERVER
+            ++hops;
+#endif
             prev = i;
             i = s_sort[i].next;
         } while (i != -1 && (s_sortDir ^ (u32)!(n->depth >= s_sort[i].depth)));
         next = i;
     } else {
+#ifdef XBOX_SORT_WALK_OBSERVER
+        ++s_sortWalk.backward;
+#endif
         do {
+#ifdef XBOX_SORT_WALK_OBSERVER
+            ++hops;
+#endif
             next = i;
             i = s_sort[i].prev;
         } while (i != -1 && (s_sortDir ^ (u32)(n->depth >= s_sort[i].depth)));
         prev = i;
     }
+#ifdef XBOX_SORT_WALK_OBSERVER
+    // The ORIGINAL predicate and both loop headers are untouched.
+    // Each entered loop body advanced exactly one link. If ended with i!=-1,
+    // the final original predicate actually ran once more and stopped there.
+    const unsigned stopped=i!=-1;
+    s_sortWalk.hops+=hops;s_sortWalk.interior+=stopped;s_sortWalk.compares+=hops+stopped;
+    if(hops>s_sortWalk.peak)s_sortWalk.peak=hops;
+    const unsigned bin=!hops ? 0 : hops>=128 ? 8 : 32u-(unsigned)__builtin_clz(hops);
+    ++s_sortWalk.hist[bin];
+#endif
     n->prev = prev;
     n->next = next;
     if (prev != -1)
@@ -1576,6 +1609,9 @@ static void DrawHeightmap(const HeightPatch* c, u8 textured)
             }
     }
 
+#ifdef XBOX_SORT_WALK_OBSERVER
+    s_sortWalk=(XboxTerrainSortDemand){.patches=1}; // one actual sorted patch, no clock
+#endif
     s_sortHint = s_sortTail = -1;
     s_sortCount = 0;
     s_sortDir = ~c->unk_2e & 1;
@@ -1600,6 +1636,9 @@ static void DrawHeightmap(const HeightPatch* c, u8 textured)
         for (s32 e = 1, s = 2 * n - 1; e < n - 1; e += 2, s += 2 * n)
             SortInsert(s, s + n, s - n, 1);
 
+#ifdef XBOX_SORT_WALK_OBSERVER
+    s_sortWalk.nodes=(u32)s_sortCount;xbox_RdetailTerrainSortPatch(&s_sortWalk);
+#endif
     const u8 cull = g.cull;
     s_polyRow = -1;
 #ifdef XBOX_TERRAIN_KEY_PROTOTYPES

@@ -106,6 +106,22 @@ void xbox_RdetailTerrainRunPatch(const XboxTerrainRunDemand* p)
     r->unexpected=add(r->unexpected,p->unexpected);
 }
 #endif
+#if defined(RS3D_NV2A_TERRAIN_SORT_DEMAND)
+void xbox_RdetailTerrainSortPatch(const XboxTerrainSortDemand* p)
+{
+    XboxTerrainSortDemand* d=&s.terrain_sort;
+    d->patches=add(d->patches,p->patches);
+    d->nodes=add(d->nodes,p->nodes);
+    d->dropped=add(d->dropped,p->dropped);
+    d->forward=add(d->forward,p->forward);
+    d->backward=add(d->backward,p->backward);
+    d->interior=add(d->interior,p->interior);
+    d->hops=add(d->hops,p->hops);
+    d->compares=add(d->compares,p->compares);
+    if(p->peak>d->peak)d->peak=p->peak;
+    for(unsigned j=0;j<9;++j)d->hist[j]=add(d->hist[j],p->hist[j]);
+}
+#endif
 XboxRenderDetail xbox_RdetailTake(void)
 {
     XboxRenderDetail r=s;
@@ -154,6 +170,13 @@ void xbox_RdetailEmit(uint32_t epoch)
     const XboxTerrainRunDemand* t=&v.terrain_run;
     re_Log("TEST TERRAIN RUN tick %u attempts/accepted/failed %u %u %u started/extended %u %u same/equal/different %u %u %u unexpected %u",
         epoch,t->attempts,t->accepted,t->failed,t->started,t->extended,t->same,t->equal,t->different,t->unexpected);
+#endif
+#if defined(RS3D_NV2A_TERRAIN_SORT_DEMAND)
+    const XboxTerrainSortDemand* walk=&v.terrain_sort;
+    re_Log("TEST TERRAIN SORT tick %u patches/nodes/dropped %u %u %u forward/back/interior %u %u %u hops/comparisons/peak %u %u %u",
+        epoch,walk->patches,walk->nodes,walk->dropped,walk->forward,walk->backward,walk->interior,walk->hops,walk->compares,walk->peak);
+    re_Log("TEST TERRAIN SORT HIST tick %u bins0/1/2/4/8/16/32/64/128 %u %u %u %u %u %u %u %u %u",
+        epoch,walk->hist[0],walk->hist[1],walk->hist[2],walk->hist[3],walk->hist[4],walk->hist[5],walk->hist[6],walk->hist[7],walk->hist[8]);
 #endif
     re_Log("TEST CPU GATHER tick %u samples %u vertices %u stride %u lastArenaBytes %u peakArenaBytes %u gatherMs %u preSubmitMs %u",
         epoch,v.gather_count,v.vertices,v.stride,v.arena_bytes,v.arena_peak,ms(v.gather_ticks,hz),ms(v.prep_ticks,hz));

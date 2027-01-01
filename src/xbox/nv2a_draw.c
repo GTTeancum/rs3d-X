@@ -51,17 +51,33 @@ typedef struct NativeVertex {
 #if defined(RS3D_NV2A_PACKED_VERTEX)
     float position[4];
     uint32_t color;
+#if defined(RS3D_NV2A_COMPACT_NATIVE_UV)
+    float tex[2];
+#else
     float tex[4];
+#endif
     uint32_t fog;
 #else
     float position[4], color[4], tex[4], fog[4];
 #endif
 } NativeVertex;
 #if defined(RS3D_NV2A_PACKED_VERTEX)
+#if defined(RS3D_NV2A_COMPACT_NATIVE_UV)
+// Native floating attr9 fetch with two components supplies (u,v,0,1). The
+// shader remains the original four-instruction pass-through; never change
+// UV math, filtering, coordinate normalization or component order.
+_Static_assert(sizeof(NativeVertex)==32 && offsetof(NativeVertex,position)==0 &&
+    offsetof(NativeVertex,color)==16 && offsetof(NativeVertex,tex)==20 &&
+    offsetof(NativeVertex,fog)==28,"compact native vertex DMA layout");
+#define NV_TEX_SIZE 2
+#else
 _Static_assert(sizeof(NativeVertex)==40,"packed NV2A vertex stride");
+#define NV_TEX_SIZE 4
+#endif
 #define NV_COLOR_FORMAT NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_UB_D3D
 #else
 #define NV_COLOR_FORMAT NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F
+#define NV_TEX_SIZE 4
 #endif
 enum { VERTICES_PER_DRAW = 4095, VERTEX_ARENA = VERTICES_PER_DRAW * 4,
        NV2A_ADDRESS_LIMIT = 0x03ffb000 };
@@ -792,7 +808,9 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
 #endif
         o->tex[0] = t ? v[i].tu * (t->swizzled ? 1 : t->width) : 0;
         o->tex[1] = t ? v[i].tv * (t->swizzled ? 1 : t->height) : 0;
+#if !defined(RS3D_NV2A_PACKED_VERTEX) || !defined(RS3D_NV2A_COMPACT_NATIVE_UV)
         o->tex[2] = 0; o->tex[3] = 1;
+#endif
 #if defined(RS3D_NV2A_PACKED_VERTEX)
         o->fog=(v[i].specular>>24)*0x01010101u;
 #else
@@ -856,7 +874,7 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
     p=attribute_packet(p,0,4,NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F,&upload[0].position);
     p=attribute_packet(p,3,4,NV_COLOR_FORMAT,&upload[0].color);
     p=attribute_packet(p,4,4,NV_COLOR_FORMAT,&upload[0].fog);
-    p=attribute_packet(p,9,4,NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F,&upload[0].tex);
+    p=attribute_packet(p,9,NV_TEX_SIZE,NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F,&upload[0].tex);
 #if !defined(RS3D_NV2A_DRAW_COMMIT)
     pb_end(p);
 #endif
@@ -864,7 +882,7 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
     attribute(0,4,NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F,&upload[0].position);
     attribute(3,4,NV_COLOR_FORMAT,&upload[0].color);
     attribute(4,4,NV_COLOR_FORMAT,&upload[0].fog);
-    attribute(9,4,NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F,&upload[0].tex);
+    attribute(9,NV_TEX_SIZE,NV097_SET_VERTEX_DATA_ARRAY_FORMAT_TYPE_F,&upload[0].tex);
 #endif
 #if defined(RS3D_NV2A_STATE_CACHE)
     vertex_format_valid=true;

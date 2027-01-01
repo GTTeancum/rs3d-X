@@ -7,6 +7,12 @@ typedef struct XboxTerrainRunDemand {
     uint32_t attempts,accepted,failed,started,extended,same,equal,different,unexpected;
 } XboxTerrainRunDemand;
 #endif
+#if defined(RS3D_NV2A_TERRAIN_SORT_DEMAND)
+typedef struct XboxTerrainSortDemand {
+    uint32_t patches,nodes,dropped,forward,backward,interior,hops,compares,peak;
+    uint32_t hist[9]; // 0,1,2-3,4-7,8-15,16-31,32-63,64-127,128+
+} XboxTerrainSortDemand;
+#endif
 typedef struct XboxRenderDetail {
     uint32_t gather_count,vertices,stride,arena_bytes,arena_peak;
     uint32_t clean,plain,keyed,paletted,mips,material_bytes;
@@ -30,6 +36,9 @@ typedef struct XboxRenderDetail {
 #endif
 #if defined(RS3D_NV2A_TERRAIN_RUN_DEMAND)
     XboxTerrainRunDemand terrain_run;
+#endif
+#if defined(RS3D_NV2A_TERRAIN_SORT_DEMAND)
+    XboxTerrainSortDemand terrain_sort;
 #endif
     uint64_t gather_ticks,prep_ticks,fence_ticks,write_ticks;
 } XboxRenderDetail;
@@ -61,6 +70,9 @@ void xbox_RdetailTerrainKeyPatch(uint32_t nodes,unsigned eligible,uint32_t admit
 #endif
 #if defined(RS3D_NV2A_TERRAIN_RUN_DEMAND)
 void xbox_RdetailTerrainRunPatch(const XboxTerrainRunDemand* patch);
+#endif
+#if defined(RS3D_NV2A_TERRAIN_SORT_DEMAND)
+void xbox_RdetailTerrainSortPatch(const XboxTerrainSortDemand* patch);
 #endif
 XboxRenderDetail xbox_RdetailTake(void);
 void xbox_RdetailEmit(uint32_t epoch);

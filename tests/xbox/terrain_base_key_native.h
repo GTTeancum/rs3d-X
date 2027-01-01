@@ -4,7 +4,7 @@
 #if !defined(RS3D_NV2A_GATHER_TERRAIN_KEY) || !defined(MODERN_NATIVE_TL_QUEUE)
 #error native terrain-key witness needs the actual compact terrain-key renderer
 #endif
-#if defined(RS3D_NV2A_TERRAIN_KEY_DEMAND)
+#if defined(RS3D_NV2A_TERRAIN_KEY_DEMAND) || defined(RS3D_NV2A_TERRAIN_SORT_DEMAND)
 #include "xbox/render_detail.h"
 #endif
 volatile uint32_t xbox_terrain_dl_receipt[16];
@@ -47,12 +47,21 @@ static void verify_terrain_key_native(void) {
     HalDLHeader end={.op=DLOP_END};terrain_add(&block,&offset,&end,sizeof end);
     for(unsigned pass=0;pass<2;pass++){
         terrain_key_count=terrain_cull_mask=0;xbox_test_use_terrain_base=pass;
-#if defined(RS3D_NV2A_TERRAIN_KEY_DEMAND)
+#if defined(RS3D_NV2A_TERRAIN_KEY_DEMAND) || defined(RS3D_NV2A_TERRAIN_SORT_DEMAND)
         (void)xbox_RdetailTake();
 #endif
         terrain_require(modern_RenderFrame(block.data),3+pass);
-#if defined(RS3D_NV2A_TERRAIN_KEY_DEMAND)
+#if defined(RS3D_NV2A_TERRAIN_KEY_DEMAND) || defined(RS3D_NV2A_TERRAIN_SORT_DEMAND)
         const XboxRenderDetail detail=xbox_RdetailTake();
+#endif
+#if defined(RS3D_NV2A_TERRAIN_SORT_DEMAND)
+        const XboxTerrainSortDemand* sw=&detail.terrain_sort;
+        terrain_require(sw->patches==2 && sw->nodes==72 && !sw->dropped && sw->forward==31 && sw->backward==39
+            && !sw->interior && sw->hops==70 && sw->compares==70 && sw->peak==1 &&
+            sw->hist[0]==2 && sw->hist[1]==70,17+pass);
+        for(unsigned j=2;j<9;++j)terrain_require(!sw->hist[j],19+pass);
+#endif
+#if defined(RS3D_NV2A_TERRAIN_KEY_DEMAND)
         terrain_require(detail.terrain_patches==2 && detail.terrain_nodes==72 &&
             detail.terrain_key_patches==(pass?2u:0u) && detail.terrain_key_nodes==(pass?72u:0u) &&
             detail.terrain_key_admitted==(pass?72u:0u) && detail.terrain_key_built==(pass?3u:0u) &&

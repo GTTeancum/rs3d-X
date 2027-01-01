@@ -115,11 +115,18 @@ export RS_COMPACT_QUEUE=${RS3D_NV2A_COMPACT_QUEUE:-1}
 export RS_TERRAIN_KEY=${RS3D_NV2A_GATHER_TERRAIN_KEY:-1}
 export RS_FAST_CLAMP=${RS3D_FAST_CLAMP:-1}
 export RS_PACKED_VERTEX=${RS3D_NV2A_PACKED_VERTEX:-1}
+# Optional 32-byte native upload. No shader change; all UV arithmetic stays original.
+export RS_COMPACT_NATIVE_UV=${RS3D_NV2A_COMPACT_NATIVE_UV:-0}
+if [[ "$RS_COMPACT_NATIVE_UV" == 1 && "$RS_PACKED_VERTEX" != 1 ]];then
+    echo 'Compact UV needs the packed native vertex format.' >&2;exit 2
+fi
 export RS_SKIP_EMPTY_PLANES=${RS3D_NV2A_SKIP_EMPTY_PLANES:-1}
 export RS_PROFILE=${RS3D_NV2A_PROFILE:-0}
 # Passive CPU time in six exact display phases; no changes to waits or presentation.
 export RS_PRESENT_PHASES=${RS3D_NV2A_PRESENT_PHASES:-0}
 if [[ "$RS_PRESENT_PHASES" == 1 ]];then export RS_DETAIL_PROFILE=1 RS_PROFILE=1;fi
+export RS_TERRAIN_SORT_DEMAND=${RS3D_NV2A_TERRAIN_SORT_DEMAND:-0}
+if [[ "$RS_TERRAIN_SORT_DEMAND" == 1 ]];then export RS_DETAIL_PROFILE=1 RS_PROFILE=1;fi
 export RS_TERRAIN_KEY_DEMAND=${RS3D_NV2A_TERRAIN_KEY_DEMAND:-0}
 export RS_TERRAIN_RUN_DEMAND=${RS3D_NV2A_TERRAIN_RUN_DEMAND:-0}
 if [[ "$RS_TERRAIN_RUN_DEMAND" == 1 && "$RS_TERRAIN_KEY_DEMAND" != 1 ]];then
@@ -220,9 +227,11 @@ fi
         if [[ "$RS_MORTON_UPLOAD" == 1 ]]; then flags+=(-DRS3D_NV2A_MORTON_UPLOAD=1); fi
         if [[ "$RS_COMPACT_QUEUE" == 1 ]]; then flags+=(-DRS3D_NV2A_COMPACT_QUEUE=1); fi
         if [[ "$RS_TERRAIN_KEY" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_TERRAIN_KEY=1); fi
+        if [[ "$RS_TERRAIN_SORT_DEMAND" == 1 ]];then flags+=(-DRS3D_NV2A_TERRAIN_SORT_DEMAND=1);fi
         if [[ "$RS_TERRAIN_KEY_DEMAND" == 1 ]];then flags+=(-DRS3D_NV2A_TERRAIN_KEY_DEMAND=1);fi
         if [[ "$RS_TERRAIN_RUN_DEMAND" == 1 ]];then flags+=(-DRS3D_NV2A_TERRAIN_RUN_DEMAND=1);fi
         if [[ "$RS_FAST_CLAMP" == 1 ]]; then flags+=(-DRS3D_FAST_CLAMP=1); fi
+        if [[ "$RS_COMPACT_NATIVE_UV" == 1 ]];then flags+=(-DRS3D_NV2A_COMPACT_NATIVE_UV=1);fi
         if [[ "$RS_PACKED_VERTEX" == 1 ]]; then flags+=(-DRS3D_NV2A_PACKED_VERTEX=1); fi
         if [[ "$RS_SKIP_EMPTY_PLANES" == 1 ]]; then flags+=(-DRS3D_NV2A_SKIP_EMPTY_PLANES=1); fi
         if [[ "$RS_PROFILE" == 1 || "$RS_DETAIL_PROFILE" == 1 ]]; then flags+=(-DRS3D_NV2A_PROFILE=1); fi

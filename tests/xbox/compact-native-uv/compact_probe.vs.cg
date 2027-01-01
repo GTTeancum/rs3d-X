@@ -1,0 +1,4 @@
+// Donor-free diagnostic only. Title builds use their original tl_vs, untouched.
+struct InV {float4 p:POSITION;float4 tex:TEXCOORD0;};
+struct OutV {float4 p:POSITION;float4 rgba:COLOR;};
+OutV main(InV v){OutV o;o.p=v.p;o.rgba=v.tex.zwzw;return o;}
