@@ -118,6 +118,15 @@ export RS_PROFILE=${RS3D_NV2A_PROFILE:-0}
 # Passive CPU time in six exact display phases; no changes to waits or presentation.
 export RS_PRESENT_PHASES=${RS3D_NV2A_PRESENT_PHASES:-0}
 if [[ "$RS_PRESENT_PHASES" == 1 ]];then export RS_DETAIL_PROFILE=1 RS_PROFILE=1;fi
+export RS_TERRAIN_KEY_DEMAND=${RS3D_NV2A_TERRAIN_KEY_DEMAND:-0}
+export RS_TERRAIN_RUN_DEMAND=${RS3D_NV2A_TERRAIN_RUN_DEMAND:-0}
+if [[ "$RS_TERRAIN_RUN_DEMAND" == 1 && "$RS_TERRAIN_KEY_DEMAND" != 1 ]];then
+    echo 'terrain run demand needs terrain key demand' >&2;exit 2
+fi
+if [[ "$RS_TERRAIN_KEY_DEMAND" == 1 ]];then
+    [[ "$RS_TERRAIN_KEY" == 1 && "$RS_COMPACT_QUEUE" == 1 ]] || { echo 'terrain key demand needs compact queue and actual terrain base keys' >&2;exit 2; }
+    export RS_DETAIL_PROFILE=1 RS_PROFILE=1
+fi
 # Path-only diagnostic uses the existing detailed/silent profile boundary.
 export RS_DEFER_CLIP_COLOR=${RS3D_NV2A_DEFER_CLIP_COLOR:-1}
 export RS_CLIP_UNCHANGED_PLANE=${RS3D_NV2A_CLIP_UNCHANGED_PLANE:-0}
@@ -197,6 +206,8 @@ fi
         if [[ "$RS_MORTON_UPLOAD" == 1 ]]; then flags+=(-DRS3D_NV2A_MORTON_UPLOAD=1); fi
         if [[ "$RS_COMPACT_QUEUE" == 1 ]]; then flags+=(-DRS3D_NV2A_COMPACT_QUEUE=1); fi
         if [[ "$RS_TERRAIN_KEY" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_TERRAIN_KEY=1); fi
+        if [[ "$RS_TERRAIN_KEY_DEMAND" == 1 ]];then flags+=(-DRS3D_NV2A_TERRAIN_KEY_DEMAND=1);fi
+        if [[ "$RS_TERRAIN_RUN_DEMAND" == 1 ]];then flags+=(-DRS3D_NV2A_TERRAIN_RUN_DEMAND=1);fi
         if [[ "$RS_FAST_CLAMP" == 1 ]]; then flags+=(-DRS3D_FAST_CLAMP=1); fi
         if [[ "$RS_PACKED_VERTEX" == 1 ]]; then flags+=(-DRS3D_NV2A_PACKED_VERTEX=1); fi
         if [[ "$RS_SKIP_EMPTY_PLANES" == 1 ]]; then flags+=(-DRS3D_NV2A_SKIP_EMPTY_PLANES=1); fi

@@ -79,6 +79,33 @@ void xbox_RdetailShowEnd(uint64_t fence,uint64_t queue,uint32_t retries)
     s.show_retries=add(s.show_retries,retries);
 }
 #endif
+#if defined(RS3D_NV2A_TERRAIN_KEY_DEMAND)
+void xbox_RdetailTerrainKeyPatch(uint32_t nodes,unsigned eligible,uint32_t admitted,uint32_t built,unsigned cull_mask)
+{
+    s.terrain_patches=add(s.terrain_patches,1);s.terrain_nodes=add(s.terrain_nodes,nodes);
+    if(!eligible)return;
+    s.terrain_key_patches=add(s.terrain_key_patches,1);s.terrain_key_nodes=add(s.terrain_key_nodes,nodes);
+    s.terrain_key_admitted=add(s.terrain_key_admitted,admitted);s.terrain_key_built=add(s.terrain_key_built,built);
+    if(!cull_mask)s.terrain_zero=add(s.terrain_zero,1);
+    else if(cull_mask==3)s.terrain_two=add(s.terrain_two,1);
+    else s.terrain_one=add(s.terrain_one,1);
+}
+#endif
+#if defined(RS3D_NV2A_TERRAIN_RUN_DEMAND)
+void xbox_RdetailTerrainRunPatch(const XboxTerrainRunDemand* p)
+{
+    XboxTerrainRunDemand* r=&s.terrain_run;
+    r->attempts=add(r->attempts,p->attempts);
+    r->accepted=add(r->accepted,p->accepted);
+    r->failed=add(r->failed,p->failed);
+    r->started=add(r->started,p->started);
+    r->extended=add(r->extended,p->extended);
+    r->same=add(r->same,p->same);
+    r->equal=add(r->equal,p->equal);
+    r->different=add(r->different,p->different);
+    r->unexpected=add(r->unexpected,p->unexpected);
+}
+#endif
 XboxRenderDetail xbox_RdetailTake(void)
 {
     XboxRenderDetail r=s;
@@ -117,6 +144,16 @@ void xbox_RdetailEmit(uint32_t epoch)
 #if defined(RS3D_NV2A_PRESENT_CREDIT)
     re_Log("TEST PRESENT CREDIT tick %u waits/credits %u %u",epoch,v.show_waits,v.show_credits);
 #endif
+#endif
+#if defined(RS3D_NV2A_TERRAIN_KEY_DEMAND)
+    re_Log("TEST TERRAIN KEY tick %u patches/nodes %u %u eligible/eligibleNodes %u %u admitted/materialized %u %u classes0/1/2 %u %u %u",
+        epoch,v.terrain_patches,v.terrain_nodes,v.terrain_key_patches,v.terrain_key_nodes,
+        v.terrain_key_admitted,v.terrain_key_built,v.terrain_zero,v.terrain_one,v.terrain_two);
+#endif
+#if defined(RS3D_NV2A_TERRAIN_RUN_DEMAND)
+    const XboxTerrainRunDemand* t=&v.terrain_run;
+    re_Log("TEST TERRAIN RUN tick %u attempts/accepted/failed %u %u %u started/extended %u %u same/equal/different %u %u %u unexpected %u",
+        epoch,t->attempts,t->accepted,t->failed,t->started,t->extended,t->same,t->equal,t->different,t->unexpected);
 #endif
     re_Log("TEST CPU GATHER tick %u samples %u vertices %u stride %u lastArenaBytes %u peakArenaBytes %u gatherMs %u preSubmitMs %u",
         epoch,v.gather_count,v.vertices,v.stride,v.arena_bytes,v.arena_peak,ms(v.gather_ticks,hz),ms(v.prep_ticks,hz));

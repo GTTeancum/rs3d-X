@@ -4,6 +4,9 @@
 #if !defined(RS3D_NV2A_GATHER_TERRAIN_KEY) || !defined(MODERN_NATIVE_TL_QUEUE)
 #error native terrain-key witness needs the actual compact terrain-key renderer
 #endif
+#if defined(RS3D_NV2A_TERRAIN_KEY_DEMAND)
+#include "xbox/render_detail.h"
+#endif
 volatile uint32_t xbox_terrain_dl_receipt[16];
 uint32_t xbox_test_use_terrain_base;
 static unsigned terrain_key_count,terrain_cull_mask;
@@ -44,7 +47,24 @@ static void verify_terrain_key_native(void) {
     HalDLHeader end={.op=DLOP_END};terrain_add(&block,&offset,&end,sizeof end);
     for(unsigned pass=0;pass<2;pass++){
         terrain_key_count=terrain_cull_mask=0;xbox_test_use_terrain_base=pass;
-        terrain_require(modern_RenderFrame(block.data),3+pass);modern_Flip();
+#if defined(RS3D_NV2A_TERRAIN_KEY_DEMAND)
+        (void)xbox_RdetailTake();
+#endif
+        terrain_require(modern_RenderFrame(block.data),3+pass);
+#if defined(RS3D_NV2A_TERRAIN_KEY_DEMAND)
+        const XboxRenderDetail detail=xbox_RdetailTake();
+        terrain_require(detail.terrain_patches==2 && detail.terrain_nodes==72 &&
+            detail.terrain_key_patches==(pass?2u:0u) && detail.terrain_key_nodes==(pass?72u:0u) &&
+            detail.terrain_key_admitted==(pass?72u:0u) && detail.terrain_key_built==(pass?3u:0u) &&
+            detail.terrain_zero==0 && detail.terrain_one==pass && detail.terrain_two==pass,13+pass);
+#endif
+#if defined(RS3D_NV2A_TERRAIN_RUN_DEMAND)
+        const XboxTerrainRunDemand* rrun=&detail.terrain_run;
+        terrain_require(rrun->attempts==pass*72u && rrun->accepted==pass*72u && !rrun->failed &&
+            rrun->started+rrun->extended==pass*72u && rrun->same==pass*69u &&
+            rrun->equal==rrun->same && !rrun->different && !rrun->unexpected,15+pass);
+#endif
+        modern_Flip();
         r[1+pass]=terrain_key_count;r[3+pass]=terrain_cull_mask;
         terrain_require(terrain_key_count==(pass?3u:72u)&&terrain_cull_mask==6,5+pass);
         u32 pitch=0;const u32 *pic=xbox_NvReadPresented(&pitch);

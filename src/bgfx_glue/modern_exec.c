@@ -1027,7 +1027,36 @@ static void NotePanel(const u16* idx, u32 count)
 typedef struct TerrainBaseKeys {
     ModernDraw key[2];
     u8 valid, cull[2];
+#if defined(RS3D_NV2A_TERRAIN_KEY_DEMAND)
+    uint32_t admitted, built;            // local optional observer, not a clock
+#if defined(RS3D_NV2A_TERRAIN_RUN_DEMAND)
+    XboxTerrainRunDemand run;
+    u32 runLastOut,runLastDraw;
+    u8 runLastCull,runValid;
+#endif
+#endif
 } TerrainBaseKeys;
+#if defined(RS3D_NV2A_TERRAIN_RUN_DEMAND)
+static void NoteTerrainReserve(TerrainBaseKeys* b,u32 out,u32 draws,u8 cull,u32 count)
+{
+    XboxTerrainRunDemand* d=&b->run;++d->attempts;
+    if(s_outCount==out){
+        ++d->failed;
+        if(s_drawCount!=draws)++d->unexpected;
+        b->runValid=0;                              // original allocation failed; no claim about compare
+        return;
+    }
+    ++d->accepted;
+    const int extend=draws && s_drawCount==draws;
+    if(extend)++d->extended;
+    else if(s_drawCount-draws==1u)++d->started;
+    else ++d->unexpected;
+    const int same=b->runValid && draws==b->runLastDraw && out==b->runLastOut && cull==b->runLastCull;
+    if(same){++d->same;if(extend)++d->equal;else ++d->different;}
+    if(s_outCount-out!=(count-2u)*3u){++d->unexpected;b->runValid=0;return;}
+    b->runLastOut=s_outCount;b->runLastDraw=s_drawCount;b->runLastCull=cull;b->runValid=1;
+}
+#endif
 static void GpuPolyWithBase(const u16* idx, u32 count, u8 textured, u8 gouraud, TerrainBaseKeys* terrain)
 #else
 static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
@@ -1065,11 +1094,20 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
     ModernDraw* key = &localKey;
 #ifdef XBOX_TERRAIN_KEY_PROTOTYPES
     if (terrain) {
+#if defined(RS3D_NV2A_TERRAIN_KEY_DEMAND)
+        ++terrain->admitted;             // after original common-plane rejection
+#endif
         const u8 slot = g.cull == CULL_NONE ? 0 : 1;
         const u8 bit = (u8)(1u << slot);
         key = &terrain->key[slot];
         if (!(terrain->valid & bit) || terrain->cull[slot] != g.cull) {
+#if defined(RS3D_NV2A_TERRAIN_RUN_DEMAND)
+            if(terrain->valid & bit)terrain->runValid=0; // a true rekey invalidates earlier class evidence
+#endif
             MakeKey(key);                 // includes all padding and untouched suffix bits
+#if defined(RS3D_NV2A_TERRAIN_KEY_DEMAND)
+            ++terrain->built;            // a real MakeKey, including any actual rekey
+#endif
             terrain->cull[slot] = g.cull;
             terrain->valid |= bit;
         }
@@ -1168,7 +1206,15 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
     // keys and row values, but no unused PC-only position/normal/view copies.
     // The terrain-only branch below can enter only with s_polyRow < 0
     // and explicitly emits row -1, identical to an unlit Fan here.
+#if defined(XBOX_TERRAIN_KEY_PROTOTYPES) && defined(RS3D_NV2A_TERRAIN_RUN_DEMAND)
+    const u32 beforeOut=s_outCount,beforeDraw=s_drawCount;const u8 beforeCull=g.cull;
+#endif
     Fan(key, t, count, s_polyRow >= 0 ? s_lit : NULL, s_polyRow, NULL);
+#if defined(XBOX_TERRAIN_KEY_PROTOTYPES) && defined(RS3D_NV2A_TERRAIN_RUN_DEMAND)
+    // Observe only. Reserve/Fan retain their exact allocator, full-prefix comparison
+    // and draw. Extending an existing run proves its actual comparison returned true.
+    if(terrain)NoteTerrainReserve(terrain,beforeOut,beforeDraw,beforeCull,count);
+#endif
 #else
     // Terrain under ray-traced shadows is lit by the sun here (game_fs.sh): its smooth normals go with it, unlit (row -1).
     LitCorner ground[4];
@@ -1551,6 +1597,12 @@ static void DrawHeightmap(const HeightPatch* c, u8 textured)
 #ifdef XBOX_TERRAIN_KEY_PROTOTYPES
     TerrainBaseKeys base;
     base.valid = 0;                     // neither prototype is read until its real MakeKey
+#if defined(RS3D_NV2A_TERRAIN_KEY_DEMAND)
+    base.admitted = base.built = 0;
+#if defined(RS3D_NV2A_TERRAIN_RUN_DEMAND)
+    base.run=(XboxTerrainRunDemand){0};base.runValid=0;   // stack-local: no inherited run across patches
+#endif
+#endif
     const int useBase = !g.fixedDepth && !s_shine && !s_rtView && !s_frameAo &&
                         !s_needView && s_frameFog == MODERN_FOG_ORIGINAL && s_lightMode == MODERN_LIGHT_ORIGINAL
 #if defined(RS3D_TEST_TERRAIN_KEY_NATIVE)
@@ -1577,6 +1629,14 @@ static void DrawHeightmap(const HeightPatch* c, u8 textured)
 #endif
             DrawPoly(s_sort[i].v, 3, textured, 1);
     }
+#if defined(XBOX_TERRAIN_KEY_PROTOTYPES) && defined(RS3D_NV2A_TERRAIN_KEY_DEMAND)
+    // Once per sorted patch; excluded branches are distinguishable from
+    // eligible patches for which the original common-plane gate rejects all.
+    xbox_RdetailTerrainKeyPatch((u32)s_sortCount, useBase, base.admitted, base.built, base.valid);
+#if defined(RS3D_NV2A_TERRAIN_RUN_DEMAND)
+    if(useBase)xbox_RdetailTerrainRunPatch(&base.run); // one aggregate per eligible sorted patch, no clock
+#endif
+#endif
     s_noCast = s_terrain = 0;
     g.cull = cull;
 }

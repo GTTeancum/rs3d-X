@@ -685,3 +685,28 @@ target code remains identical, and the enabled production
 setter's method immediates and pbkit relocations were unchanged.
 Independent host model covers all 64 bits and epoch boundaries.
 No title demand or speed claim before an observer-only run.
+
+## R119: passive terrain key and contiguous reserve demand
+
+The two independent switches `RS3D_NV2A_TERRAIN_KEY_DEMAND=1` and
+`RS3D_NV2A_TERRAIN_RUN_DEMAND=1` (the latter requires the former)
+count the original eligible sorted patch, admission and actual
+MakeKey decisions, plus successful original Fan/Reserve appends.
+A same-class contiguous extension of the same original draw proves
+that its complete key comparison accepted equality. Failure,
+rekey, changed queue tails and patch boundaries invalidate the
+observer's local witness. No allocation, key comparison, draw, or
+geometry is skipped. Both switches default off.
+
+Host control and both observers produced the exact 18,634,244-byte
+ordered geometry/fault stream: 966 eligible patches, 53,244 nodes,
+27,900 admitted, 942 actual key constructions, 27,541 successful
+appends and 359 allocation failures. All 25,518 contiguous
+candidate comparisons actually matched, with no anomaly.
+Native off COFF is identical; both clock and realloc relocation
+counts are unchanged. The real donor-free stock-RAM terrain
+fixture requires all 69 same-cull contiguous comparisons to
+extend the original run, 72 accepted target appends, no anomalies
+and exactly the prior 307,200-pixel displayed frame. Its exact
+receipt passed and the guest exited normally. Actual flight
+demand and performance remain separate from this fixture.

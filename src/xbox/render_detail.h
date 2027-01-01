@@ -2,6 +2,11 @@
 // All writes are in this backend's single serialized render-owner scope.
 #pragma once
 #include <stdint.h>
+#if defined(RS3D_NV2A_TERRAIN_RUN_DEMAND)
+typedef struct XboxTerrainRunDemand {
+    uint32_t attempts,accepted,failed,started,extended,same,equal,different,unexpected;
+} XboxTerrainRunDemand;
+#endif
 typedef struct XboxRenderDetail {
     uint32_t gather_count,vertices,stride,arena_bytes,arena_peak;
     uint32_t clean,plain,keyed,paletted,mips,material_bytes;
@@ -18,6 +23,13 @@ typedef struct XboxRenderDetail {
     uint32_t show_waits,show_credits;
 #endif
     uint64_t show_pace,show_setup,show_begin_fence,show_copy,show_end_fence,show_queue;
+#endif
+#if defined(RS3D_NV2A_TERRAIN_KEY_DEMAND)
+    uint32_t terrain_patches,terrain_nodes,terrain_key_patches,terrain_key_nodes;
+    uint32_t terrain_key_admitted,terrain_key_built,terrain_zero,terrain_one,terrain_two;
+#endif
+#if defined(RS3D_NV2A_TERRAIN_RUN_DEMAND)
+    XboxTerrainRunDemand terrain_run;
 #endif
     uint64_t gather_ticks,prep_ticks,fence_ticks,write_ticks;
 } XboxRenderDetail;
@@ -43,6 +55,12 @@ void xbox_RdetailShowPace(unsigned credit);
 void xbox_RdetailShowBegin(uint64_t pace,uint64_t setup,uint64_t fence);
 void xbox_RdetailShowCopy(uint64_t ticks);
 void xbox_RdetailShowEnd(uint64_t fence,uint64_t queue,uint32_t retries);
+#endif
+#if defined(RS3D_NV2A_TERRAIN_KEY_DEMAND)
+void xbox_RdetailTerrainKeyPatch(uint32_t nodes,unsigned eligible,uint32_t admitted,uint32_t built,unsigned cull_mask);
+#endif
+#if defined(RS3D_NV2A_TERRAIN_RUN_DEMAND)
+void xbox_RdetailTerrainRunPatch(const XboxTerrainRunDemand* patch);
 #endif
 XboxRenderDetail xbox_RdetailTake(void);
 void xbox_RdetailEmit(uint32_t epoch);
