@@ -58,3 +58,37 @@ heavy sustained combat, and bonus missions are not established by
 this sample. GSYS requested bytes are a separate internal allocator
 measurement, not additional physical RAM to add to the total.
 The diagnostic observers, original game data and raw logs remain private.
+
+## Guest-clock early-flight rate
+
+The same R98 native title logs include the Xbox `GetTickCount()`
+timestamp immediately after each observed completed frame. The rate
+below is 89 frame intervals divided by elapsed guest-clock seconds
+from frame 1 to frame 90. This measures the instrumented Xemu guest,
+not host-wall FPS, full-mission performance, or physical Xbox performance.
+
+| Mission | Elapsed milliseconds | Frames/s |
+|---|---:|---:|
+| Mos Eisley | 8450 | 10.53 |
+| Barkhesh | 8537 | 10.43 |
+| Nonnah | 6724 | 13.24 |
+| Corellia | 11120 | 8.00 |
+| Gerrard V | 12772 | 6.97 |
+| Jade Moon | 10295 | 8.64 |
+| Construction Yards | 8824 | 10.09 |
+| Kile II | 6773 | 13.14 |
+| Kessel mission 1 | 11847 | 7.51 |
+| Kessel mission 2 | 6590 | 13.51 |
+| Taloraan | 6824 | 13.04 |
+| Fest | 11873 | 7.50 |
+| Chandrila | 12234 | 7.27 |
+| Sullust | 7561 | 11.77 |
+| Moff Seerdon | 13305 | 6.69 |
+| Calamari | 14713 | 6.05 |
+
+The aggregate is 8.99 frames/s (1,424 measured intervals over
+158.442 guest-clock seconds); the arithmetic mean of the sixteen
+mission rates is 9.65 frames/s. Audio was disabled, maximum stock
+PC distance was enabled, and the read-only RAM observer was active.
+No comparison against an uninstrumented build or another host is
+established by these measurements.
