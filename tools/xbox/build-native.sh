@@ -85,13 +85,17 @@ export RS_COMMON_PLANE_STOP=${RS3D_NV2A_COMMON_PLANE_STOP:-1}
 export RS_STATE_CACHE=${RS3D_NV2A_STATE_CACHE:-1}
 export RS_PACKET_BATCH=${RS3D_NV2A_PACKET_BATCH:-1}
 export RS_DRAW_COMMIT=${RS3D_NV2A_DRAW_COMMIT:-0}
-export RS_DRAW_KEY_EQUAL=${RS3D_NV2A_DRAW_KEY_EQUAL:-0}
+# R104–R106 exact render-key comparison measured in Fest and Corellia.
+export RS_DRAW_KEY_EQUAL=${RS3D_NV2A_DRAW_KEY_EQUAL:-1}
 export RS_SHELL_SCRATCH=${RS3D_NV2A_SHARED_SHELL_SCRATCH:-0}
+export RS_GATHER_CLIP_SIGN=${RS3D_NV2A_GATHER_CLIP_SIGN:-0}
+export RS_GATHER_TERRAIN_COLOR=${RS3D_NV2A_GATHER_TERRAIN_COLOR:-0}
 export RS_FAST_FINITE=${RS3D_FAST_FINITE:-1}
 export RS_INLINE_FINITE_BITS=${RS3D_NV2A_INLINE_FINITE_BITS:-1}
 export RS_DIRECT_STAGE=${RS3D_SUBMIT_DIRECT_STAGE:-1}
 export RS_DETAIL_PROFILE=${RS3D_NV2A_DETAIL_PROFILE:-0}
 # Optional original D3D6 render-mode dithering command, off until native evidence is accepted.
+export RS_GATHER_CLIP4=${RS3D_NV2A_GATHER_CLIP4:-0}
 export RS_ORIGINAL_DITHER=${RS3D_NV2A_ORIGINAL_DITHER:-0}
 # Optional: elide only a never-submitted allocation's first texture-upload drain.
 export RS_FRESH_TEXTURE_UPLOAD=${RS3D_NV2A_FRESH_TEXTURE_UPLOAD:-0}
@@ -140,9 +144,12 @@ fi
         if [[ "$RS_DRAW_COMMIT" == 1 ]]; then flags+=(-DRS3D_NV2A_DRAW_COMMIT=1); fi
         if [[ "$RS_DRAW_KEY_EQUAL" == 1 ]]; then flags+=(-DRS3D_NV2A_DRAW_KEY_EQUAL=1); fi
         if [[ "$RS_SHELL_SCRATCH" == 1 ]]; then flags+=(-DRS3D_NV2A_SHARED_SHELL_SCRATCH=1); fi
+        if [[ "$RS_GATHER_CLIP_SIGN" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_CLIP_SIGN=1); fi
+        if [[ "$RS_GATHER_TERRAIN_COLOR" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_TERRAIN_COLOR=1); fi
         if [[ "$RS_FAST_FINITE" == 1 ]]; then flags+=(-DRS3D_FAST_FINITE=1); fi
         if [[ "$RS_INLINE_FINITE_BITS" == 1 ]]; then flags+=(-DRS3D_NV2A_INLINE_FINITE_BITS=1); fi
         if [[ "$RS_DIRECT_STAGE" == 1 ]]; then flags+=(-DRS3D_SUBMIT_DIRECT_STAGE=1); fi
+        if [[ "$RS_GATHER_CLIP4" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_CLIP4=1); fi
         if [[ "$RS_ORIGINAL_DITHER" == 1 ]]; then flags+=(-DRS3D_NV2A_ORIGINAL_DITHER=1); fi
         if [[ "$RS_DETAIL_PROFILE" == 1 ]]; then flags+=(-DRS3D_NV2A_DETAIL_PROFILE=1); fi
         if [[ "$RS_CLIP_COUNTS" == 1 ]];then flags+=(-DRS3D_NV2A_CLIP_COUNTS=1);fi

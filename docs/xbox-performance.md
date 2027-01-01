@@ -184,3 +184,45 @@ checks the visibility and ordering contract. A new optional detail
 profile counter distinguishes first-fill and fenced uploads; actual
 flight timing and regression are pending, not inferred from the
 number of elided fences.
+
+### R106 enables the render-key comparison by default
+
+The key-only candidate additionally completed the ordinary Corellia
+frontend, allowed snowspeeder selection, steering and neutral release
+through frame 90. Observed guest-clock rate was 12.91 FPS, with 14.01 MiB
+minimum sampled free RAM, all 90 memory queries successful and normal
+QMP exit. Together with the two Fest repeats and exact native display
+fixture, this supports enabling `RS3D_NV2A_DRAW_KEY_EQUAL` by default.
+Set it to 0 to restore the original byte comparison. No maximum
+view-distance, gameplay or framebuffer setting changed. This is not
+an assurance that every mission, scenario or hardware configuration
+has been validated with the new default.
+
+## R106/R107: optional gather arithmetic paths
+
+The following independent NXDK options are available but remain off
+until ordinary title measurements/regression:
+
+- `RS3D_NV2A_GATHER_CLIP_SIGN=1`: read IEEE binary32 sign for normals
+  and signed zeros, retaining the original exceptional-value FXAM
+  path for denormals, infinity and NaN. The classification decision
+  is identical; discarded normal-value x87 condition codes are not
+  claimed to match.
+- `RS3D_NV2A_GATHER_TERRAIN_COLOR=1`: use the pinned x87 conversion
+  directly, maintaining the exact conversion, rounding mode, order of
+  all four channel evaluations and separate byte stores.
+- `RS3D_NV2A_GATHER_CLIP4=1`: use the pinned scalar SSE clip matrix
+  instruction/evaluation order across four SSE1 lanes. Small batches,
+  unmasked MXCSR exceptions, and view-matrix work keep the unmodified
+  scalar path. Destination stores are unaligned-safe; no new heap
+  allocation or geometry reduction occurs.
+
+Host differential fixtures cover 12,288 sign and 15,448 four-channel
+terrain cases, all x87 modes and exceptional inputs; the clip4 fixture
+covers 8,192 synthetic matrices and 32,768 components, including rounding,
+FTZ and NaN payloads. The compiled NXDK scalar fallback was compared with
+original code and retained the normalized instruction/relocation sequence.
+Both real native donor-free guest tests completed with exact expected
+receipts and normal QMP quit. These primitive-level tests establish the
+specified arithmetic results only; no claim of gameplay FPS improvement
+or complete image parity is made for the new options.

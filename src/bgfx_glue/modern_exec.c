@@ -27,8 +27,15 @@
 #if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
 #include "xbox/render_detail.h"
 #endif
+#if defined(NXDK) && (defined(RS3D_NV2A_GATHER_CLIP_SIGN) || defined(RS3D_NV2A_GATHER_TERRAIN_COLOR))
+#include "xbox/gather_math.h"
+#endif
 #include "dx_glue/menu_scale.h"
 #include "world/world_map.h"
+#if defined(NXDK) && defined(RS3D_NV2A_GATHER_CLIP4)
+#include <stddef.h>
+#include "xbox/gather_clip4.h"
+#endif
 #include "vr/vr.h"
 #ifdef NXDK
 // The pinned NXDK libc's lrint/lrintf are unimplemented asserts.
@@ -746,7 +753,11 @@ static u8 Sides(const Vert* c)
 
 static u8 Classify(const Vert* c)
 {
+#if defined(NXDK) && defined(RS3D_NV2A_GATHER_CLIP_SIGN)
+    return xbox_GatherNegativeZ(&c->z) ? OUT_NEAR : Sides(c);
+#else
     return signbit(c->z) ? OUT_NEAR : Sides(c);
+#endif
 }
 
 // Screen position and fog, for ClipPoly.
@@ -772,7 +783,11 @@ static void Project(Vert* c)
     }
 }
 
+#if defined(NXDK) && defined(RS3D_NV2A_GATHER_CLIP4)
+static __attribute__((noinline)) void TransformScalar(const void* verts, u32 count, u8 isFloat)
+#else
 static void Transform(const void* verts, u32 count, u8 isFloat)
+#endif
 {
     const f32* m = s_clipMatrix.m;
     const f32* fv = verts;
@@ -806,6 +821,38 @@ static void Transform(const void* verts, u32 count, u8 isFloat)
         }
     }
 }
+
+#if defined(NXDK) && defined(RS3D_NV2A_GATHER_CLIP4)
+static void Transform(const void* verts, u32 count, u8 isFloat)
+{
+    // Keep the original compiled scalar function for every exception-enabled
+    // or tiny batch and for views requiring the separate three-row view matrix.
+    if ((s_needView && s_modelView) || !xbox_GatherClip4Eligible(count)) {
+        TransformScalar(verts,count,isFloat);
+        return;
+    }
+    _Static_assert(offsetof(Vert, x)==0 && offsetof(Vert, y)==4 &&
+                   offsetof(Vert, z)==8 && offsetof(Vert, w)==12, "contiguous clip coordinates");
+    if (count>MAX_VERTS) count=MAX_VERTS;
+    XboxGatherClip4 columns;
+    xbox_GatherClip4Prepare(&columns,s_clipMatrix.m);
+    const f32 *fv=verts;
+    const s16 *sv=verts;
+    for (u32 i=0;i<count;i++) {
+        f32 x,y,z;
+        if (isFloat) {
+            x=fv[0];y=fv[1];z=fv[2];fv+=3;
+        } else {
+            // All signed 16-bit values times 2^-8 remain exactly representable.
+            x=sv[0]*(1.0f/256.0f);y=sv[1]*(1.0f/256.0f);z=sv[2]*(1.0f/256.0f);sv+=4;
+        }
+        Vert *c=&s_verts[i];
+        xbox_GatherClip4Store(&c->x,&columns,x,y,z);
+        c->code=Classify(c);
+        c->view[0]=c->view[1]=c->view[2]=0.0f;
+    }
+}
+#endif
 
 static f32 Inside(const Vert* v, u8 plane)   // distance from the plane, negative outside
 {
@@ -1352,11 +1399,15 @@ static void DrawHeightmap(const HeightPatch* c, u8 textured)
     for (s32 j = n - 1; j >= 0; j--) {
         for (s32 i = 0; i < n; i++, v++) {
             const f32* col = g_hmapBufB + v * 4;
+#if defined(NXDK) && defined(RS3D_NV2A_GATHER_TERRAIN_COLOR)
+            xbox_GatherTerrainColor((u8 *)&s_verts[v].tl.color, col);
+#else
             u8* cb = (u8*)&s_verts[v].tl.color;
             cb[3] = (u8)lrintf(col[3]);
             cb[0] = (u8)lrintf(col[2]);
             cb[1] = (u8)lrintf(col[1]);
             cb[2] = (u8)lrintf(col[0]);
+#endif
             if (textured) {   // scaled here and again when drawn, as in the original
                 s_verts[v].u = ((f32)i / (f32)(n - 1) + g.uv.uBias) * g.uv.uScale;
                 s_verts[v].v = ((f32)j / (f32)(n - 1) + g.uv.vBias) * g.uv.vScale;
