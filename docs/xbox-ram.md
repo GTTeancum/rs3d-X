@@ -2,11 +2,12 @@
 
 ## R98: stock 64 MiB, maximum retail PC draw distance
 
-Seven separate Xemu boots ran the original N64 frontend through ordinary
-mission selection, native Xbox mission initialization, and the first 90
-rendered game frames. The same native title configuration used the fixed
-stock PC upper draw-distance targets (16 near, 24 far), with original
-view selection and mission exceptions intact. Audio was disabled.
+All sixteen main campaign missions were tested in separate Xemu boots
+through the original N64 frontend, ordinary mission selection, native
+Xbox mission initialization, and the first 90 rendered game frames.
+The same native title configuration used the fixed stock PC upper
+draw-distance targets (16 near, 24 far), with original view selection
+and mission exceptions intact. Audio was disabled.
 
 The Xbox kernel reports 64 MiB total physical memory. The following
 measurements use available physical pages from `MmQueryStatistics`, not
@@ -20,21 +21,40 @@ MiB (1024² bytes), rounded to two decimal places.
 | Barkhesh (1) | 44.24 | 48.86 | 49.71 | 49.71 | 14.29 | 19.74 |
 | Nonnah (2) | 40.45 | 48.13 | 48.96 | 48.96 | 15.04 | 19.53 |
 | Corellia (3) | 40.53 | 49.20 | 49.97 | 49.97 | 14.03 | 19.76 |
+| Gerrard V (4) | 41.50 | 48.86 | 49.69 | 49.69 | 14.31 | 19.55 |
+| Jade Moon (5) | 41.02 | 48.56 | 49.60 | 49.60 | 14.40 | 19.47 |
+| Construction Yards (6) | 41.50 | 49.74 | 49.43 | 49.43 | 14.26 | 19.58 |
 | Kile II (7) | 41.26 | 48.74 | 48.58 | 48.58 | 15.26 | 19.50 |
 | Kessel mission 1 (8) | 40.86 | 48.59 | 49.37 | 49.37 | 14.63 | 19.38 |
+| Kessel mission 2 (9) | 41.89 | 50.00 | 49.29 | 49.29 | 14.00 | 19.85 |
+| Taloraan (10) | 40.41 | 46.34 | 47.82 | 47.82 | 16.18 | 18.73 |
+| Fest (11) | 41.32 | 49.43 | 50.27 | 50.27 | 13.73 | 19.84 |
+| Chandrila (12) | 41.42 | 49.34 | 49.71 | 49.71 | 14.29 | 19.69 |
+| Sullust (13) | 41.64 | 49.00 | 50.07 | 50.07 | 13.93 | 19.71 |
+| Moff Seerdon (14) | 40.57 | 47.68 | 48.54 | 48.54 | 15.46 | 19.53 |
 | Calamari (15) | 41.27 | 48.32 | 47.85 | 47.85 | 15.68 | 19.55 |
 
-Each mission had 90 successful per-frame kernel statistics samples. The
-lowest sampled free value includes the immediate pre-/post-initialization
-samples as well as the flight minimum. All seven had a verified guest
-frame-90 receipt and normal emulator QMP quit. The Kessel shell supervisor
-exited with a wrapper error after the emulator's verified clean quit;
-the independent raw QMP and guest receipt verification passed.
+Each mission had 90 successful per-frame kernel statistics samples
+(1,440 across all sixteen routes). The lowest sampled free value
+includes the immediate pre-/post-initialization samples as well as the
+flight minimum. Each distinct actual mission ID 0–15 was verified,
+including the two missions sharing the Kessel label. All sixteen had
+a verified guest frame-90 receipt and normal emulator QMP quit.
+The Kessel mission 1 shell supervisor exited with a wrapper error
+after the emulator's verified clean quit; the independent raw QMP and
+guest receipt verification passed. The original Gerrard V attempt
+was disabled by a malformed controller test record; the corrected
+ordinary input replay reached the mission and passed. A separate
+host-side replay syntax checker now rejects that malformed record.
 
-Corellia has the smallest measured headroom of this initial group:
-14.03 MiB. These are early-flight and boundary snapshots, not whole-level
-peak estimates. Unobserved transient allocation peaks, audio allocations,
-heavy sustained combat, and remaining campaign/bonus missions are not
-established by this sample. GSYS requested bytes are a separate internal
-allocator measurement, not additional physical RAM to add to the total.
+Fest had the smallest measured headroom in this sweep: 13.73 MiB
+free (50.27 MiB used). Sullust was next at 13.93 MiB free.
+Kessel mission 2's minimum was immediately after initialization,
+not during the sampled flight.
+
+These are early-flight and boundary snapshots, not whole-level peak
+estimates. Unobserved transient allocation peaks, audio allocations,
+heavy sustained combat, and bonus missions are not established by
+this sample. GSYS requested bytes are a separate internal allocator
+measurement, not additional physical RAM to add to the total.
 The diagnostic observers, original game data and raw logs remain private.
