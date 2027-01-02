@@ -100,6 +100,7 @@ export RS_DRAW_KEY_EQUAL=${RS3D_NV2A_DRAW_KEY_EQUAL:-1}
 export RS_DRAW_KEY_EQUAL88=${RS3D_NV2A_DRAW_KEY_EQUAL88:-0}
 if [[ "$RS_DRAW_KEY_EQUAL88" == 1 && "$RS_DRAW_KEY_EQUAL" != 1 ]];then echo "fixed-88 keys require draw key equality" >&2;exit 2;fi
 export RS_SHELL_SCRATCH=${RS3D_NV2A_SHARED_SHELL_SCRATCH:-0}
+export RS_HD_LAZY_FULL_SHELL=${RS3D_NV2A_HD_LAZY_FULL_SHELL:-0}
 export RS_GATHER_CLIP_SIGN=${RS3D_NV2A_GATHER_CLIP_SIGN:-0}
 export RS_GATHER_TERRAIN_COLOR=${RS3D_NV2A_GATHER_TERRAIN_COLOR:-0}
 export RS_FAST_FINITE=${RS3D_FAST_FINITE:-1}
@@ -254,6 +255,7 @@ fi
         if [[ "$RS_DRAW_COMMIT" == 1 ]]; then flags+=(-DRS3D_NV2A_DRAW_COMMIT=1); fi
         if [[ "$RS_DRAW_KEY_EQUAL" == 1 ]]; then flags+=(-DRS3D_NV2A_DRAW_KEY_EQUAL=1); fi
         if [[ "$RS_DRAW_KEY_EQUAL88" == 1 ]];then flags+=(-DRS3D_NV2A_DRAW_KEY_EQUAL88=1);fi
+        if [[ "$RS_NATIVE_HD" == 1 && "$RS_HD_LAZY_FULL_SHELL" == 1 ]];then flags+=(-DRS3D_NV2A_HD_LAZY_FULL_SHELL=1);fi
         if [[ "$RS_SHELL_SCRATCH" == 1 ]]; then flags+=(-DRS3D_NV2A_SHARED_SHELL_SCRATCH=1); fi
         if [[ "$RS_GATHER_CLIP_SIGN" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_CLIP_SIGN=1); fi
         if [[ "$RS_GATHER_TERRAIN_COLOR" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_TERRAIN_COLOR=1); fi

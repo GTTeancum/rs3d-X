@@ -25,6 +25,9 @@
 #include "xbox/hd720_shell.h"
 #include "xbox/raster_size.h"
 #define XHD_DEVICE 1
+#if defined(RS3D_NV2A_HD_LAZY_FULL_SHELL) && RS3D_NV2A_HD_LAZY_FULL_SHELL
+#define XHD_LAZY_FULL 1
+#endif
 static unsigned hd_pending_domain,hd_committed_domain;
 void xbox_HdSetDomain(bool mission){__atomic_store_n(&hd_pending_domain,(unsigned)mission,__ATOMIC_RELEASE);}
 bool xbox_HdIsMission(void){return __atomic_load_n(&hd_committed_domain,__ATOMIC_ACQUIRE)!=0;}
@@ -190,12 +193,14 @@ u8 modern_Init(s16 w,s16 h,u32 bpp,s16 top,s16 bottom,u32 vsync,u32 api)
     rgba=malloc(N*4);
     if(!rgba){xbox_NvShutdown();hmap_Shutdown();modern_FreeVerts();return 0;}
 #endif
+#if !defined(XHD_LAZY_FULL)
     if(!xbox_NvTextureCreate(&shell,W,H,NULL,0)){
 #if !defined(RS3D_NV2A_SHARED_SHELL_SCRATCH)
         free(rgba);rgba=NULL;
 #endif
         xbox_NvShutdown();hmap_Shutdown();modern_FreeVerts();return 0;
     }
+#endif
     up=true;
     if(!modern_SetMode(w,h,bpp,top,bottom,vsync)){modern_Shutdown();return 0;}
     return 1;
@@ -409,6 +414,13 @@ u8 modern_UnlockFrameBuffer(void)
 #if defined(XHD_DEVICE)
     unsigned changed=xbox_HdDirtyRGBA(soft,back_copy,rgba,N,mode.bpp);
     if(changed){
+#if defined(XHD_LAZY_FULL)
+        // This texture is private to this synchronous draw. Never overwrite an
+        // unresolved owner, and never reinterpret an allocation refusal as a
+        // successful front-buffer update. Both CPU lock mirrors are unchanged.
+        if(shell.memory)fatal("unretired native full shell overlay");
+        if(!xbox_NvTextureCreate(&shell,W,H,NULL,0))fatal("native full shell overlay allocation");
+#endif
         XboxNvState s={.color=XBOX_NV_TEXTURE,.alpha=XBOX_NV_TEXTURE,.alpha_test=true,.rgba_write_mask=15,
             .clamp_u=true,.clamp_v=true,.linear_filter=false,.scissor={XHS_LEFT,0,XHS_RIGHT-XHS_LEFT,XBOX_RASTER_H}};
         const D3DTLVERTEX q[]={{XHS_LEFT,0,0,1,0xffffffff,0,0,0},{XHS_RIGHT,0,0,1,0xffffffff,0,1,0},
@@ -418,6 +430,16 @@ u8 modern_UnlockFrameBuffer(void)
            !xbox_NvDrawTL(q,6,&s,&shell)||!xbox_NvEndExtra())fatal("native shell dirty overlay");
     }
     if(!show(front))fatal("native shell show");
+#if defined(XHD_LAZY_FULL)
+    if(changed){
+        // EndExtra drained FIFO+graphics and closed the picture write, and
+        // show accepted its independent color slot. On a refused operation
+        // the original fatal path retains the backing. Never infer physical
+        // retirement from show; scanout does not read this texture.
+        xbox_NvTextureDestroy(&shell);
+        if(shell.memory)fatal("native full shell overlay retirement");
+    }
+#endif
     return 1;
 #else
     for(unsigned i=0;i<N;++i){
