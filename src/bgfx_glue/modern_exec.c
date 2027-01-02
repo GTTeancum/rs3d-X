@@ -223,13 +223,83 @@ static u32 s_drawCount, s_drawMax;
 
 // ---- output ----
 
+// Only the *first* allocation changes in the optional stock-memory profile.
+// The native producer reserves one fan (at most 12 source corners / 30 rows)
+// or a six-row fill, so the same single doubling still fits every request.
+// No per-list ceiling, allocation rollback, byte comparison or flush changes.
+#if defined(NXDK) && defined(MODERN_NATIVE_TL_QUEUE) && defined(RS3D_NV2A_QUEUE_SEED) && RS3D_NV2A_QUEUE_SEED
+#if RS3D_NV2A_QUEUE_SEED != 8192 && RS3D_NV2A_QUEUE_SEED != 16384
+#error RS3D_NV2A_QUEUE_SEED_must_be_8192_or_16384
+#endif
+_Static_assert(sizeof(ModernVert)==36 && sizeof(ModernDraw)==96, "native queue layout changed");
+enum { OUT_SEED = RS3D_NV2A_QUEUE_SEED, DRAW_SEED = 512 };
+#else
+enum { OUT_SEED = 0x10000, DRAW_SEED = 0x800 };
+#endif
+
+#if defined(NXDK) && defined(MODERN_NATIVE_TL_QUEUE) && defined(RS3D_NV2A_QUEUE_DEMAND)
+void re_Log(const char*, ...);
+static struct { u32 lists, maxVerts, maxRuns, vertGrowths, runGrowths, vertFailures, runFailures; } queueDemand;
+static void QueueDemandRefused(int runs, u32 proposed, u32 request)
+{
+    u32* errors = runs ? &queueDemand.runFailures : &queueDemand.vertFailures;
+    if (++*errors == 1) {
+        re_Log("TEST QUEUE REFUSED list %u kind %s used %u %u cap %u %u proposed %u addVerts %u",
+               queueDemand.lists+1, runs ? "runs" : "verts", s_outCount, s_drawCount, s_outMax, s_drawMax, proposed, request);
+    }
+}
+static int QueueCross(u32 old, u32 now, u32 limit) { return old<=limit && now>limit; }
+// Read-only observer only. seq is even and unchanged across a valid read.
+// An ordinary terminal frame need not happen to be the 120th log sample.
+volatile u32 xbox_queue_demand_receipt[13];
+static void QueueDemandList(void)
+{
+    const u32 oldV=queueDemand.maxVerts, oldR=queueDemand.maxRuns;
+    if(s_outCount>oldV)queueDemand.maxVerts=s_outCount;
+    if(s_drawCount>oldR)queueDemand.maxRuns=s_drawCount;
+    ++queueDemand.lists;
+    volatile u32 *receipt=xbox_queue_demand_receipt;
+    const u32 seq=queueDemand.lists*2u;
+    receipt[0]=seq|1u;
+    receipt[1]=0x51444d31u;receipt[2]=queueDemand.lists;
+    receipt[3]=s_outCount;receipt[4]=s_drawCount;
+    receipt[5]=queueDemand.maxVerts;receipt[6]=queueDemand.maxRuns;
+    receipt[7]=s_outMax;receipt[8]=s_drawMax;
+    receipt[9]=queueDemand.vertGrowths;receipt[10]=queueDemand.runGrowths;
+    receipt[11]=queueDemand.vertFailures;receipt[12]=queueDemand.runFailures;
+    receipt[0]=seq;
+    // Sparse genuine list observations. In particular, a missing >8K/>16K
+    // crossing in a complete log is distinguishable from an averaged result.
+    if(queueDemand.lists==1 || !(queueDemand.lists%120) ||
+       QueueCross(oldV,s_outCount,4096) || QueueCross(oldV,s_outCount,8192) ||
+       QueueCross(oldV,s_outCount,16384) || QueueCross(oldV,s_outCount,32768) ||
+       QueueCross(oldV,s_outCount,65536) || QueueCross(oldR,s_drawCount,256) ||
+       QueueCross(oldR,s_drawCount,512) || QueueCross(oldR,s_drawCount,1024) ||
+       QueueCross(oldR,s_drawCount,2048)) {
+        re_Log("TEST QUEUE DEMAND list %u now %u %u max %u %u cap %u %u grow %u %u refused %u %u",
+               queueDemand.lists,s_outCount,s_drawCount,queueDemand.maxVerts,queueDemand.maxRuns,
+               s_outMax,s_drawMax,queueDemand.vertGrowths,queueDemand.runGrowths,queueDemand.vertFailures,queueDemand.runFailures);
+    }
+}
+#define QUEUE_REFUSED(r,n,c) QueueDemandRefused((r),(n),(c))
+#define QUEUE_GROW(r,old) do { if(old) { if(r)++queueDemand.runGrowths; else ++queueDemand.vertGrowths; } } while(0)
+#define QUEUE_LIST() QueueDemandList()
+#else
+#define QUEUE_REFUSED(r,n,c) ((void)0)
+#define QUEUE_GROW(r,old) ((void)0)
+#define QUEUE_LIST() ((void)0)
+#endif
+
 static ModernVert* Reserve(const ModernDraw* key, u32 count)
 {
     if (s_outCount + count > s_outMax) {
-        u32 n = s_outMax ? s_outMax * 2 : 0x10000;
+        u32 n = s_outMax ? s_outMax * 2 : OUT_SEED;
         void* p = realloc(s_out, n * sizeof *s_out);
-        if (!p)
+        if (!p) {
+            QUEUE_REFUSED(0,n,count);
             return NULL;
+        }
+        QUEUE_GROW(0,s_outMax);
         s_out = p;
         s_outMax = n;
     }
@@ -246,10 +316,13 @@ static ModernVert* Reserve(const ModernDraw* key, u32 count)
     if (!s_drawCount || memcmp(&s_draws[s_drawCount - 1], key, offsetof(ModernDraw, first)) != 0) {
 #endif
         if (s_drawCount == s_drawMax) {
-            u32 n = s_drawMax ? s_drawMax * 2 : 0x800;
+            u32 n = s_drawMax ? s_drawMax * 2 : DRAW_SEED;
             void* p = realloc(s_draws, n * sizeof *s_draws);
-            if (!p)
+            if (!p) {
+                QUEUE_REFUSED(1,n,count);
                 return NULL;
+            }
+            QUEUE_GROW(1,s_drawMax);
             s_draws = p;
             s_drawMax = n;
         }
@@ -2505,6 +2578,7 @@ done:;
     xbox_RdetailGeometry(detail_gathered-detail_begin,xbox_RdetailNow()-detail_gathered,
                          s_outCount,sizeof *s_out,s_outMax*(uint32_t)sizeof *s_out);
 #endif
+    QUEUE_LIST();
     modern_Submit(s_out, s_outCount, s_draws, s_drawCount, s_lightRows, s_lightRowCount, s_lightMode, &rt);
     if (RtStatsOn())
         RtStatsFrame(statsGathered - statsStart, statsBuilt - statsGathered, StatsNow() - statsBuilt,

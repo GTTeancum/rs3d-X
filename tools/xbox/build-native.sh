@@ -121,6 +121,13 @@ export RS_ORIGINAL_DITHER=${RS3D_NV2A_ORIGINAL_DITHER:-0}
 export RS_FRESH_TEXTURE_UPLOAD=${RS3D_NV2A_FRESH_TEXTURE_UPLOAD:-0}
 export RS_MORTON_UPLOAD=${RS3D_NV2A_MORTON_UPLOAD:-1}
 export RS_COMPACT_QUEUE=${RS3D_NV2A_COMPACT_QUEUE:-1}
+# Optional retained initial reservation only. Never a polygon or draw cap.
+export RS_QUEUE_SEED=${RS3D_NV2A_QUEUE_SEED:-0}
+export RS_QUEUE_DEMAND=${RS3D_NV2A_QUEUE_DEMAND:-0}
+case "$RS_QUEUE_SEED" in 0|8192|16384) ;; *) echo 'queue seed: expected 0, 8192 or 16384' >&2;exit 2;; esac
+if [[ ( "$RS_QUEUE_SEED" != 0 || "$RS_QUEUE_DEMAND" == 1 ) && "$RS_COMPACT_QUEUE" != 1 ]];then
+    echo 'native queue controls require compact rows' >&2;exit 2
+fi
 export RS_TERRAIN_KEY=${RS3D_NV2A_GATHER_TERRAIN_KEY:-1}
 export RS_TERRAIN_TRI_SPECIALIZE=${RS3D_NV2A_TERRAIN_TRI_SPECIALIZE:-0}
 if [[ "$RS_TERRAIN_TRI_SPECIALIZE" == 1 && ( "$RS_TERRAIN_KEY" != 1 || "$RS_COMPACT_QUEUE" != 1 ) ]];then
@@ -257,6 +264,8 @@ fi
         if [[ "$RS_FRESH_TEXTURE_UPLOAD" == 1 ]]; then flags+=(-DRS3D_NV2A_FRESH_TEXTURE_UPLOAD=1); fi
         if [[ "$RS_MORTON_UPLOAD" == 1 ]]; then flags+=(-DRS3D_NV2A_MORTON_UPLOAD=1); fi
         if [[ "$RS_COMPACT_QUEUE" == 1 ]]; then flags+=(-DRS3D_NV2A_COMPACT_QUEUE=1); fi
+        if [[ "$RS_QUEUE_SEED" != 0 ]]; then flags+=("-DRS3D_NV2A_QUEUE_SEED=$RS_QUEUE_SEED"); fi
+        if [[ "$RS_QUEUE_DEMAND" == 1 ]]; then flags+=(-DRS3D_NV2A_QUEUE_DEMAND=1); fi
         if [[ "$RS_TERRAIN_KEY" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_TERRAIN_KEY=1); fi
         if [[ "$RS_TERRAIN_TRI_SPECIALIZE" == 1 ]];then flags+=(-DRS3D_NV2A_TERRAIN_TRI_SPECIALIZE=1);fi
         if [[ "$RS_TERRAIN_SORT_DEMAND" == 1 ]];then flags+=(-DRS3D_NV2A_TERRAIN_SORT_DEMAND=1);fi
