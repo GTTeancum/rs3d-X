@@ -1,5 +1,7 @@
 # Rogue Squadron 3D decompilation
 
+[![Original Xbox sleeve artwork](docs/artwork/xbox-full-sleeve.jpg)](docs/artwork/README.md)
+
 ## Original Xbox fork (work in progress)
 
 This fork ports [the upstream Rogue Squadron 3D decompilation](https://github.com/bkacjios/rs3d)
