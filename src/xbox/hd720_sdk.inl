@@ -2,6 +2,10 @@
 // unit. Never writes SDK sources. 720 direct mode has an exclusive render owner.
 #include "xbox/hd720_sdk.h"
 #include "xbox/hd720_slots.h"
+#include "xbox/hw_gpu_private.h"
+#if defined(XHG_ACTIVE)
+void pb_hd_hw_profile_lane(void){} // required by profiled HD owner at initialization
+#endif
 static bool pb_hd_qualified;
 bool pb_hd_layout(XboxHdLayout *out){
     pb_hd_qualified=false;
@@ -40,7 +44,13 @@ bool pb_hd_copy_visible(unsigned dst,unsigned src){
     if(src>=3||dst==src||pb_hd_available(dst,&r)!=1||xbox_HdScan(&r)!=src)return false;
     // Exclusive owner; ring is empty, source is read-only scanout and target
     // is neither scanned nor queued. Do not trust FIFO consumption alone.
+#if defined(XHG_ACTIVE)
+    const uint64_t xhg_start=xbox_HwProfileNow();
+#endif
     while(pb_busy()){}pb_wait_until_gr_not_busy();
+#if defined(XHG_ACTIVE)
+    xbox_HwGpuFenceEnd(xhg_start);
+#endif
     memcpy((void*)pb_FBAddr[dst],(const void*)pb_FBAddr[src],XHD_BYTES);
     __asm__ volatile("sfence":::"memory");pb_cache_flush();
     return true;

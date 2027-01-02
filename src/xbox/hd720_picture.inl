@@ -15,6 +15,9 @@ static uint32_t hunretired_vbl;
 static void hdinc(uint32_t *n){if(*n!=UINT32_MAX)++*n;}
 XboxHdPresentStats xbox_NvHdStats(void){return hstats;}
 static bool hinit(void){
+#if defined(XHG_ACTIVE)
+    pb_hd_hw_profile_lane();
+#endif
     pb_present_ring_receipt r;
     memset(&howner,0,sizeof howner);memset(&hstats,0,sizeof hstats);hfailed=hlast_exact=false;
     return pb_hd_layout(&hlayout)&&pb_get_present_ring_receipt(&r)&&xbox_HdInit(&howner,&r);
@@ -41,7 +44,7 @@ static bool hdwait(pb_present_ring_receipt *out){
                 if(!exact||!hlast_exact||!n||n>=0x80000000u)hdinc(&hstats.unknown);
                 else if(n==1)hdinc(&hstats.one);else if(n==2)hdinc(&hstats.two);else hdinc(&hstats.many);
             }
-            hdinc(&hstats.retired);hstats.last_bus=out->scanout_bus;hstats.last_observed_vbl=out->vbl;hlast_exact=exact;
+            XHG_DO(++xhg.retired);hdinc(&hstats.retired);hstats.last_bus=out->scanout_bus;hstats.last_observed_vbl=out->vbl;hlast_exact=exact;
         }
         return true;
     }
@@ -73,7 +76,7 @@ bool xbox_NvHdShow(unsigned pic){
     // No retries on an unexplained foreign queue; exclusive owners cannot
     // race another producer. Never synthesize a successful transaction.
     if(k!=1||!xbox_HdIssued(&howner,&r,pic)){hfailed=true;return false;}
-    hdinc(&hstats.issued);hunretired_vbl=r.vbl;hstats.max_pending=1;return true;
+    XHG_DO(++xhg.issued);hdinc(&hstats.issued);hunretired_vbl=r.vbl;hstats.max_pending=1;return true;
 }
 static bool hdrelease(void){
     pb_present_ring_receipt r;

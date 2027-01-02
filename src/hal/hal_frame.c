@@ -8,6 +8,7 @@
 #include <string.h>
 #include "re/hook.h"
 #include "hal/hal.h"
+#include "xbox/hw_profile.h"
 RE_VAR(0x00796660, void*[0x600], g_halTransBuckets);
 
 RE_FUNC(0x005766C0, void, __cdecl, glide_TexNextFrame, (void));
@@ -49,6 +50,11 @@ RE_VAR(0x0073DBE0, u8 *, g_halFrameDLTail);
 #define g_halSortPosB        RE_GLOBAL(0x00796600, u32)          // wrap 0x400, ring over g_halSortTabB
 RE_VAR(0x00790840, HalSortNode[3000], g_halSortScratch);  // returned by hal_NextSortStamp
 RE_VAR_DEF(0x00790840, 0x5dc0, HalSortNode[3000], g_halSortScratch);
+#if defined(NXDK) && defined(RS3D_NV2A_MODEL_GUARDS) && RS3D_NV2A_MODEL_GUARDS
+#include "xbox/mesh_sort_guard.h"
+_Static_assert(sizeof(g_halSortScratch)/sizeof(g_halSortScratch[0])==XBOX_MESH_SORT_NODES,
+               "native mesh guard must match the actual sort-slot declaration");
+#endif
 
 // Reserve n bytes for a command; start a new block when the current one cannot hold it.
 static inline u8* DLReserve(u8* dl, u32 n)
@@ -178,6 +184,9 @@ u8 hal_MatrixPoolRoom(u32 bytes)
 // next frame; D3D: no-op).
 u32 hal_BeginFrame(void)
 {
+#if defined(NXDK) && defined(RS3D_XBOX_HW_PROFILE)
+    xbox_HwProfileFrameBegin();
+#endif
     g_halObjectsDrawn = 0;
     g_halPatchCount = 0;
     g_halTriCount = 0;

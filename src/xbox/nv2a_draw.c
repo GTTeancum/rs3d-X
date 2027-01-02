@@ -93,6 +93,45 @@ enum { VERTICES_PER_DRAW = 4095, VERTEX_ARENA = VERTICES_PER_DRAW * 4,
        NV2A_ADDRESS_LIMIT = 0x03ffb000 };
 static NativeVertex *vertices_gpu;
 static uint32_t vertex_capacity,vertex_used;
+
+#include "xbox/hw_gpu_private.h"
+#if defined(XHG_ACTIVE)
+// Same serialized render/platform owner as the native descriptor and vertex cursor.
+static XboxHwGpuSample xhg;
+static uint32_t xhg_material=UINT32_MAX;
+static void xhg_delta(uint64_t *sum,uint64_t a,uint64_t b){
+    // All-ones is explicitly invalid, never an enormous apparent GPU delay.
+    if(*sum==UINT64_MAX||b<a||b-a>UINT64_MAX-*sum){*sum=UINT64_MAX;return;}
+    *sum+=b-a;
+}
+void xbox_HwGpuFenceEnd(uint64_t a){
+    const uint64_t b=xbox_HwProfileNow();++xhg.gpu_waits;xhg_delta(&xhg.gpu_wait_ticks,a,b);
+}
+static uint32_t xhg_vbl(void){
+    const uint64_t a=xbox_HwProfileNow();const uint32_t r=pb_wait_for_vbl();
+    const uint64_t b=xbox_HwProfileNow();++xhg.vblank_waits;xhg_delta(&xhg.vblank_wait_ticks,a,b);return r;
+}
+// All subsequent direct platform calls, including the inlined HD ownership
+// and legacy present leaves, go to the SAME original SDK call above exactly once.
+#define pb_wait_for_vbl() xhg_vbl()
+void xbox_HwGpuSnapshot(XboxHwGpuSample *out){if(out){*out=xhg;out->arena_capacity=vertex_capacity;}}
+uint32_t xbox_HwTextureScope(uint32_t m){uint32_t saved=xhg_material;xhg_material=m;return saved;}
+static void xhg_tex(uint32_t tag,uint32_t w,uint32_t h,uint32_t req,uint32_t actual){
+    if(!(tag&XHG_OK))++xhg.texture_failures;
+    else if((tag&255u)==XHG_CREATE)++xhg.texture_creates;
+    else if((tag&255u)==XHG_UPDATE){++xhg.texture_updates;if(tag&XHG_FRESH)++xhg.texture_fresh_skips;}
+    else if((tag&255u)==XHG_FREE)++xhg.texture_frees;
+    xbox_HwTextureEvent(tag,xhg_material,w,h,req,actual);
+}
+#define XHG_DO(x) do{x;}while(0)
+#define XHG_TEX(...) xhg_tex(__VA_ARGS__)
+#define XHG_FAIL(...) do{xhg_tex(__VA_ARGS__);return false;}while(0)
+#else
+#define XHG_DO(x) ((void)0)
+#define XHG_TEX(...) ((void)0)
+#define XHG_FAIL(...) return false
+#endif
+
 #if defined(RS3D_NV2A_ARENA_DMA)
 static XboxVertexDmaWindow vertex_dma;
 #endif
@@ -156,8 +195,12 @@ static void finish_gpu(void)
 #if defined(RS3D_NV2A_FRESH_TEXTURE_UPLOAD)
     fresh_owner = NULL;
 #endif
+#if defined(XHG_ACTIVE)
+    const uint64_t xhg_fence_start=xbox_HwProfileNow();
+#endif
     while (pb_busy()) {}
     pb_wait_until_gr_not_busy();
+    XHG_DO(xbox_HwGpuFenceEnd(xhg_fence_start));
     // Both FIFO consumption and raster completion are established. Every
     // queued draw's vertex slice can now be reused.
 #if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
@@ -567,7 +610,7 @@ bool xbox_NvTextureUpdate(XboxNvTexture *t, uint32_t x, uint32_t y,
         x >= t->width || y >= t->height || width > t->width - x ||
         height > t->height - y || source_pitch < width * 4 ||
         source_pitch > UINT32_MAX / height)
-        return false;
+        XHG_FAIL(XHG_UPDATE|XHG_CONTRACT,width,height,UINT32_MAX,UINT32_MAX);
 #if defined(RS3D_NV2A_DETAIL_PROFILE)
     uint64_t wait_begin=xbox_RdetailNow();
 #endif
@@ -605,6 +648,11 @@ bool xbox_NvTextureUpdate(XboxNvTexture *t, uint32_t x, uint32_t y,
         }
     }
     __asm__ volatile("sfence" ::: "memory");
+#if defined(RS3D_NV2A_FRESH_TEXTURE_UPLOAD)
+    XHG_TEX(XHG_UPDATE|XHG_OK|XHG_NATIVE|(fresh?XHG_FRESH:0),width,height,width*height*4u,UINT32_MAX);
+#else
+    XHG_TEX(XHG_UPDATE|XHG_OK|XHG_NATIVE,width,height,width*height*4u,UINT32_MAX);
+#endif
 #if defined(RS3D_NV2A_DETAIL_PROFILE)
     xbox_RdetailUpload(t->swizzled,width*height*4,write_begin-wait_begin,xbox_RdetailNow()-write_begin);
 #if defined(RS3D_NV2A_FRESH_TEXTURE_UPLOAD)
@@ -620,14 +668,15 @@ bool xbox_NvTextureCreate(XboxNvTexture *t, uint32_t width, uint32_t height,
     if (!initialized || !t || t->memory || !width || !height ||
         width > 1024 || height > 1024 ||
         (rgba && (source_pitch < width * 4 || source_pitch > UINT32_MAX / height)))
-        return false;
+        XHG_FAIL(XHG_CREATE|XHG_CONTRACT,width,height,UINT32_MAX,UINT32_MAX);
     const bool swizzled = power_of_two(width) && power_of_two(height);
     const uint32_t pitch = swizzled ? width * 4 : (width * 4 + 63) & ~63u;
     void *memory = MmAllocateContiguousMemoryEx(pitch * height, 0,
         NV2A_ADDRESS_LIMIT, 0, PAGE_READWRITE | PAGE_WRITECOMBINE);
     if (!memory)
-        return false;
+        XHG_FAIL(XHG_CREATE|XHG_ALLOC,width,height,pitch*height,0);
     *t = (XboxNvTexture){memory, width, height, pitch, swizzled};
+    XHG_TEX(XHG_CREATE|XHG_OK|XHG_NATIVE,width,height,pitch*height,(uint32_t)MmQueryAllocationSize(memory));
     // Same newly allocated byte extent, including linear row padding.
     // Keep the clear before residency/accounting, upload and the final fence.
 #if defined(XBOX_NATIVE_TEXTURE_CLEAR_WORDS)
@@ -657,11 +706,12 @@ bool xbox_NvTextureCreate(XboxNvTexture *t, uint32_t width, uint32_t height,
 bool xbox_NvIndex8Create(XboxNvTexture *t,uint32_t w,uint32_t h,uint32_t n,uint32_t entries)
 {
     XboxIndex8Plan p;
-    if(!initialized||!t||t->memory||!xbox_Index8Plan(w,h,n,entries,&p))return false;
+    if(!initialized||!t||t->memory||!xbox_Index8Plan(w,h,n,entries,&p))XHG_FAIL(XHG_CREATE|XHG_P8|XHG_CONTRACT,w,h,UINT32_MAX,UINT32_MAX);
     void *m=MmAllocateContiguousMemoryEx(p.total,0,NV2A_ADDRESS_LIMIT,0,PAGE_READWRITE|PAGE_WRITECOMBINE);
-    if(!m)return false;
-    if((uintptr_t)m&63u){MmFreeContiguousMemory(m);return false;}
+    if(!m)XHG_FAIL(XHG_CREATE|XHG_P8|XHG_ALLOC,w,h,p.total,0);
+    if((uintptr_t)m&63u){MmFreeContiguousMemory(m);XHG_FAIL(XHG_CREATE|XHG_P8|XHG_ALIGNMENT,w,h,p.total,UINT32_MAX);}
     *t=(XboxNvTexture){.memory=m,.width=w,.height=h,.pitch=w,.swizzled=true,.indexed8=true};
+    XHG_TEX(XHG_CREATE|XHG_P8|XHG_OK|XHG_NATIVE,w,h,p.total,(uint32_t)MmQueryAllocationSize(m));
     memset(m,0,p.total);__asm__ volatile("sfence":::"memory");
     ++live_textures;++p8stats.live;p8inc(&p8stats.created);
     p8stats.original_pages+=p.base_pages;p8stats.index_pages+=p.p8_pages;
@@ -677,7 +727,7 @@ bool xbox_NvIndex8Update(XboxNvTexture *t,const uint8_t *idx,uint32_t n,const ui
     XboxIndex8Plan p;
     if(!initialized||!t||!t->indexed8||!t->swizzled||t->pitch!=t->width||
        !xbox_Index8Plan(t->width,t->height,n,entries,&p)||
-       !xbox_Index8Source(t->memory,p.total,idx,n,pal,entries,t->width,t->height,&p))return false;
+       !xbox_Index8Source(t->memory,p.total,idx,n,pal,entries,t->width,t->height,&p))XHG_FAIL(XHG_UPDATE|XHG_P8|XHG_CONTRACT,0,0,n,UINT32_MAX);
 #if defined(RS3D_NV2A_DETAIL_PROFILE)
     uint64_t t0=xbox_RdetailNow();
 #endif
@@ -692,6 +742,11 @@ bool xbox_NvIndex8Update(XboxNvTexture *t,const uint8_t *idx,uint32_t n,const ui
 #endif
     xbox_Index8Store(t->memory,&p,t->width,t->height,idx,pal,entries);
     __asm__ volatile("sfence":::"memory");p8inc(&p8stats.uploads);
+#if defined(XBOX_FRESH_INDEX8_ACTIVE)
+    XHG_TEX(XHG_UPDATE|XHG_P8|XHG_OK|XHG_NATIVE|(first?XHG_FRESH:0),t->width,t->height,p.index+1024u,UINT32_MAX);
+#else
+    XHG_TEX(XHG_UPDATE|XHG_P8|XHG_OK|XHG_NATIVE,t->width,t->height,p.index+1024u,UINT32_MAX);
+#endif
 #if defined(RS3D_NV2A_DETAIL_PROFILE)
     xbox_RdetailUpload(1,p.index+1024u,t1-t0,xbox_RdetailNow()-t1);
 #endif
@@ -708,6 +763,15 @@ void xbox_NvTextureDestroy(XboxNvTexture *t)
 #endif
     finish_gpu();
     MmFreeContiguousMemory(t->memory);
+#if defined(XHG_ACTIVE)
+    // Descriptor is still our own struct, **not** the now-freed underlying allocation.
+    bool xhg_p8=false;
+#if defined(RS3D_NV2A_NATIVE_INDEX8)
+    xhg_p8=t->indexed8;
+#endif
+    XHG_TEX(XHG_FREE|XHG_OK|XHG_NATIVE|(xhg_p8?XHG_P8:0),t->width,t->height,
+            xhg_p8?((t->width*t->height+63u)&~63u)+1024u:t->pitch*t->height,UINT32_MAX);
+#endif
 #if defined(RS3D_NV2A_NATIVE_INDEX8)
     if(t->indexed8){XboxIndex8Plan p;
         // This private descriptor can only have been minted by the allocator above.
@@ -937,12 +1001,21 @@ bool xbox_NvDrawTL(const D3DTLVERTEX *v, uint32_t count,
 #endif
     if(count>vertex_capacity-vertex_used){
         XSP_NATIVE(XSP_FENCE);
+#if defined(XHG_ACTIVE)
+        const uint64_t xhg_old=xhg.gpu_wait_ticks;
+#endif
         finish_gpu();
+#if defined(XHG_ACTIVE)
+        ++xhg.arena_stalls;
+        if(xhg_old==UINT64_MAX||xhg.gpu_wait_ticks==UINT64_MAX)xhg.arena_wait_ticks=UINT64_MAX;
+        else xhg_delta(&xhg.arena_wait_ticks,xhg_old,xhg.gpu_wait_ticks);
+#endif
         XSP_NATIVE(XSP_CHECK);
     }
     XSP_NATIVE(XSP_PACK);
     NativeVertex *upload=vertices_gpu+vertex_used;
     vertex_used+=count;
+    XHG_DO(if(xhg.arena_used_hi<vertex_used)xhg.arena_used_hi=vertex_used);
     for (uint32_t i = 0; i < count; ++i) {
         NativeVertex *o = &upload[i];
         o->position[0] = v[i].sx;

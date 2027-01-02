@@ -8,6 +8,7 @@
 #include <windows.h>
 #include "re/hook.h"
 #include "hal/hal.h"
+#include "xbox/hw_profile.h"
 #ifdef RE_MODERN_RENDERER
 #include "bgfx_glue/modern.h"
 #include "vr/vr.h"
@@ -208,6 +209,9 @@ RE_HOOK(0x0056E7C0, hal_BackendEndScene);
 // backend's render result (0 if the device is not ready).
 u8 hal_EndFrame(void)
 {
+#if defined(NXDK) && defined(RS3D_XBOX_HW_PROFILE)
+    xbox_HwProfileBeforeEndFrame();
+#endif
     hal_TimerStopFrame();
     WaitForSingleObject(hal_render_semaphore, INFINITE);
     if (!g_AppActive) {
@@ -239,7 +243,13 @@ u8 hal_EndFrame(void)
 #if defined(NXDK) && defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
             xbox_NvLeaseEnterFrame(); // HAL render semaphore held
 #endif
+#if defined(NXDK) && defined(RS3D_XBOX_HW_PROFILE)
+            xbox_HwProfileFlipBegin();
+#endif
             modern_Flip();
+#if defined(NXDK) && defined(RS3D_XBOX_HW_PROFILE)
+            xbox_HwProfileFlipEnd();
+#endif
             hal_TimerStopFlip();
             hal_TimerStartFlip();
             hal_TimerStartFrame();
@@ -271,6 +281,9 @@ u8 hal_EndFrame(void)
         }
     }
     ReleaseSemaphore(hal_render_semaphore, 1, NULL);
+#if defined(NXDK) && defined(RS3D_XBOX_HW_PROFILE)
+    xbox_HwProfileBackendDone(result);
+#endif
     return result;
 }
 RE_HOOK(0x0056E7E0, hal_EndFrame);

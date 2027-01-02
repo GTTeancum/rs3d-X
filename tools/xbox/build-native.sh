@@ -124,6 +124,7 @@ export RS_COMPACT_QUEUE=${RS3D_NV2A_COMPACT_QUEUE:-1}
 # Optional retained initial reservation only. Never a polygon or draw cap.
 export RS_QUEUE_SEED=${RS3D_NV2A_QUEUE_SEED:-0}
 export RS_QUEUE_DEMAND=${RS3D_NV2A_QUEUE_DEMAND:-0}
+export RS_MODEL_GUARDS=${RS3D_NV2A_MODEL_GUARDS:-1}
 case "$RS_QUEUE_SEED" in 0|8192|16384) ;; *) echo 'queue seed: expected 0, 8192 or 16384' >&2;exit 2;; esac
 if [[ ( "$RS_QUEUE_SEED" != 0 || "$RS_QUEUE_DEMAND" == 1 ) && "$RS_COMPACT_QUEUE" != 1 ]];then
     echo 'native queue controls require compact rows' >&2;exit 2
@@ -185,11 +186,21 @@ export RS_PALETTE_STORAGE=${RS3D_NV2A_PALETTE_STORAGE:-0}
 export RS_NATIVE_INDEX8=${RS3D_NV2A_NATIVE_INDEX8:-0}
 # Read-only 30-flip demand for already-valid identical window state.
 export RS_NATIVE_HD=${RS3D_NV2A_NATIVE_HD720:-0}
+export RS_HW_PROFILE=${RS3D_XBOX_HW_PROFILE:-0}
+export RS_HW_PROFILE_FRAMES=${RS3D_XBOX_HW_PROFILE_FRAMES:-900}
+case "$RS_HW_PROFILE" in 0|1) ;; *) echo 'HW profile expected 0 or 1' >&2; exit 2;; esac
+if [[ "$RS_HW_PROFILE" == 1 && "$RS_NATIVE_HD" != 1 ]];then
+    echo 'HW profile currently requires native 720p coverage' >&2; exit 2
+fi
+if [[ "$RS_HW_PROFILE_FRAMES" =~ ^[0-9]+$ ]] && (( RS_HW_PROFILE_FRAMES>=60 && RS_HW_PROFILE_FRAMES<=1800 )); then :; else echo 'HW profile frames expected 60..1800' >&2; exit 2; fi
+
 export RS_DEFER_PRESENT=${RS3D_NV2A_DEFER_AUTHORED_PRESENT:-0}
 if [[ "$RS_NATIVE_HD" == 1 ]];then
     [[ "$RS_DEFER_PRESENT" == 0 && "$RS_PRESENT_CREDIT" == 0 && "$RS_FINAL_SHOW_BLIT" == 0 ]] || { echo 'HD direct surface ownership requires no 480p presentation override.' >&2;exit 2; }
     python3 "$root/tools/xbox/prepare-nxdk-hd720.py" "$NXDK_DIR" "$out/pbkit-native-hd720.c"
-    nxdk-cc -I"$root/src" -c "$out/pbkit-native-hd720.c" -o "$out/objects/pbkit-native-hd720.obj"
+    hwpflags=()
+    if [[ "$RS_HW_PROFILE" == 1 ]];then hwpflags+=(-DRS3D_XBOX_HW_PROFILE=1);fi
+    nxdk-cc "${hwpflags[@]}" -I"$root/src" -c "$out/pbkit-native-hd720.c" -o "$out/objects/pbkit-native-hd720.obj"
 fi
 if [[ "$RS_DEFER_PRESENT" == 1 ]]; then
     [[ "$RS_SERIAL_RENDER" == 0 && "$RS_FRESH_TEXTURE_UPLOAD" == 0 && "$RS_PRESENT_CREDIT" == 0 && "$RS_FINAL_SHOW_BLIT" == 0 ]] || { echo "Deferred authored present needs unmodified final quad, VBlank and texture fences." >&2; exit 2; }
@@ -267,6 +278,7 @@ fi
         if [[ "$RS_COMPACT_QUEUE" == 1 ]]; then flags+=(-DRS3D_NV2A_COMPACT_QUEUE=1); fi
         if [[ "$RS_QUEUE_SEED" != 0 ]]; then flags+=("-DRS3D_NV2A_QUEUE_SEED=$RS_QUEUE_SEED"); fi
         if [[ "$RS_QUEUE_DEMAND" == 1 ]]; then flags+=(-DRS3D_NV2A_QUEUE_DEMAND=1); fi
+        if [[ "$RS_MODEL_GUARDS" == 1 ]]; then flags+=(-DRS3D_NV2A_MODEL_GUARDS=1); fi
         if [[ "$RS_TERRAIN_KEY" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_TERRAIN_KEY=1); fi
         if [[ "$RS_TERRAIN_TRI_SPECIALIZE" == 1 ]];then flags+=(-DRS3D_NV2A_TERRAIN_TRI_SPECIALIZE=1);fi
         if [[ "$RS_TERRAIN_SORT_DEMAND" == 1 ]];then flags+=(-DRS3D_NV2A_TERRAIN_SORT_DEMAND=1);fi
@@ -282,6 +294,7 @@ fi
         if [[ "$RS_PRESENT_CREDIT" == 1 ]];then flags+=(-DRS3D_NV2A_PRESENT_CREDIT=1);fi
         if [[ "$RS_FINAL_SHOW_BLIT" == 1 ]];then flags+=(-DRS3D_NV2A_FINAL_SHOW_BLIT=1);fi
         if [[ "$RS_NATIVE_HD" == 1 ]];then flags+=(-DRS3D_NV2A_NATIVE_HD720=1);fi
+        if [[ "$RS_HW_PROFILE" == 1 ]];then flags+=(-DRS3D_XBOX_HW_PROFILE=1 "-DRS3D_XBOX_HW_PROFILE_FRAMES=$RS_HW_PROFILE_FRAMES");fi
         if [[ "$RS_DEFER_PRESENT" == 1 ]];then flags+=(-DRS3D_NV2A_DEFER_AUTHORED_PRESENT=1);fi
         if [[ "$RS_XID_NO_WAIT" == 1 ]]; then flags+=(-DRS3D_XID_NO_WAIT=1); fi
         if [[ "$RS_PROJECTED_COPY" == 1 ]];then flags+=(-DRS3D_NV2A_INLINE_PROJECTED_COPY=1);fi

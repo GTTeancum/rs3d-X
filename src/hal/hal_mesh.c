@@ -8,6 +8,11 @@
 #include <string.h>
 #include "re/hook.h"
 #include "hal/hal.h"
+#if defined(NXDK) && defined(RS3D_NV2A_MODEL_GUARDS) && RS3D_NV2A_MODEL_GUARDS
+#include <stdlib.h>
+#include "xbox/mesh_sort_guard.h"
+void re_Log(const char*, ...);
+#endif
 #ifdef RE_MODERN_RENDERER
 #include "bgfx_glue/modern.h"
 #endif
@@ -232,6 +237,17 @@ u32 __fastcall hal_BuildMeshDL(HalMatrix* modelView, HalMatrix* viewToModel, Hal
                                u8 addToLists)
 {
     (void)viewToModel;
+#if defined(NXDK) && defined(RS3D_NV2A_MODEL_GUARDS) && RS3D_NV2A_MODEL_GUARDS
+    XboxMeshSortGuard why;
+    const unsigned guard=xbox_MeshSortCheck((const HalMesh *)obj->prims,&why);
+    if(guard!=XBOX_MESH_SORT_OK){
+        re_Log("Xbox mesh sort stopped kind %u cap %u occupied %u part %u record %u verts %u flags %08x",
+               guard,XBOX_MESH_SORT_NODES,why.occupied,why.mesh,why.row,obj->numVerts,obj->flags);
+        /* Some original callers ignore a false compiler return. Never allow a
+         * partial cache, continued render, or out-of-bounds bucket write. */
+        abort();
+    }
+#endif
     hal_ObjectBeginDL(obj);
     bool hasOpaque = false;
     bool hasTrans = false;

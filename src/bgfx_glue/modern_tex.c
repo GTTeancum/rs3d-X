@@ -7,6 +7,9 @@
 #include <string.h>
 #include <bgfx/c99/bgfx.h>
 #include "bgfx_glue/modern.h"
+#if defined(NXDK) && defined(RS3D_XBOX_HW_PROFILE) && RS3D_XBOX_HW_PROFILE
+#include "xbox/hw_gpu_private.h"
+#endif
 #if defined(NXDK) && (defined(RS3D_NV2A_BORROW_RGBA)||defined(RS3D_NV2A_NATIVE_INDEX8))
 #include "xbox/bgfx_texture.h"
 #endif
@@ -421,6 +424,10 @@ u16 modern_TexBind(u16 tex)
     if (!t)
         return UINT16_MAX;
     const u8 mips = g_modernOptions.filter != MODERN_FILTER_ORIGINAL;
+#if defined(XHG_ACTIVE)
+    const bool xhg_scoped=t->handle==UINT16_MAX||t->mips!=mips||t->dirty;
+    const uint32_t xhg_saved=xhg_scoped?xbox_HwTextureScope(tex):UINT32_MAX;
+#endif
     if (t->handle != UINT16_MAX && t->mips != mips) {
         bgfx_destroy_texture((bgfx_texture_handle_t){t->handle});
         t->handle = UINT16_MAX;
@@ -455,6 +462,9 @@ u16 modern_TexBind(u16 tex)
     }
 #if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
     else if(t->handle!=UINT16_MAX)xbox_RdetailMaterial(0,0,0);
+#endif
+#if defined(XHG_ACTIVE)
+    if(xhg_scoped)(void)xbox_HwTextureScope(xhg_saved);
 #endif
     return t->handle;
 }

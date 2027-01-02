@@ -11,6 +11,7 @@
 #include "main/object.h"
 #include "dx_glue/windowed.h"
 #include "main/actions.h"
+#include "xbox/hw_profile.h"
 #if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
 #include <windows.h>
 // The pinned console printf does not print floating-point conversions.
@@ -420,7 +421,13 @@ void __cdecl GameLoop_Run()
 #ifdef __ANDROID__
     touch_inMission = 1;
 #endif
+#if defined(NXDK) && defined(RS3D_XBOX_HW_PROFILE)
+    if (!(g_GameInfo.flags & GAMEF_DEMO)) xbox_HwProfileMissionBegin(g_GameInfo.level,g_GameInfo.craft);
+#endif
     while ((g_LoopFlags & LOOP_EXIT) == 0) {
+#if defined(NXDK) && defined(RS3D_XBOX_HW_PROFILE)
+        xbox_HwProfileLoopBegin();
+#endif
         hal_GetFrameTiming(&timing);
         f32 since = timing.f[9];
         f32 dt = (since > g_MinFrameTime) ? since : 0.033333335f;   // at least 1/30 s
@@ -649,6 +656,9 @@ void __cdecl GameLoop_Run()
         g_RenderFrameCount++;
         hal_TerminateFrameDL();
         hal_EndFrame();
+#if defined(NXDK) && defined(RS3D_XBOX_HW_PROFILE)
+        xbox_HwProfileFrameEnd(g_RenderFrameCount,g_LoopMode);
+#endif
 #if defined(NXDK) && defined(RS3D_TEST_PAD_REPLAY)
         {
             static s16 prev_x,prev_y;
@@ -681,6 +691,9 @@ void __cdecl GameLoop_Run()
 #endif
 #ifdef __ANDROID__
     touch_inMission = 0;
+#endif
+#if defined(NXDK) && defined(RS3D_XBOX_HW_PROFILE)
+    xbox_HwProfileMissionEnd();
 #endif
     hal_BackendEndScene();
 }

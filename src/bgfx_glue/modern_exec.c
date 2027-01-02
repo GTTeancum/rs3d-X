@@ -21,6 +21,15 @@
 #include <string.h>
 #include <bgfx/c99/bgfx.h>
 #include "bgfx_glue/modern.h"
+#if defined(NXDK) && defined(RS3D_XBOX_HW_PROFILE) && RS3D_XBOX_HW_PROFILE
+#include "xbox/hw_profile.h"
+#define XBOX_HW_GATHER 1
+/* Single unchanged game-thread owner. Only failed Fan/Fill reservations
+ * increment these counters. UINT32_MAX means saturated, never wrap to zero. */
+static uint32_t hwRefusedCalls,hwRefusedRows,hwRefusedTriangles;
+static uint32_t hwAdd(uint32_t v,uint32_t add){return add>UINT32_MAX-v?UINT32_MAX:v+add;}
+static void hwRefused(uint32_t rows){hwRefusedCalls=hwAdd(hwRefusedCalls,1);hwRefusedRows=hwAdd(hwRefusedRows,rows);hwRefusedTriangles=hwAdd(hwRefusedTriangles,rows/3u);}
+#endif
 #if defined(MODERN_NATIVE_TL_QUEUE) && defined(RS3D_NV2A_GATHER_WIDE_TL_COPY) && defined(__SSE__)
 #include "xbox/gather_tl_copy.h"
 #endif
@@ -237,6 +246,40 @@ enum { OUT_SEED = RS3D_NV2A_QUEUE_SEED, DRAW_SEED = 512 };
 enum { OUT_SEED = 0x10000, DRAW_SEED = 0x800 };
 #endif
 
+#if defined(NXDK) && defined(MODERN_NATIVE_TL_QUEUE) && defined(RS3D_NV2A_MODEL_GUARDS) && RS3D_NV2A_MODEL_GUARDS
+void re_Log(const char*, ...);
+/* One game-thread owner. No vertex-loop or successful Reserve overhead. On
+ * the first failure of either kind report immediately, before any later
+ * possible fatal; count every failed call, without spamming the optical path. */
+static struct { u32 list, kinds; uint64_t calls, rows, tris; } queueLoss;
+static void QueueLossNote(unsigned runs, u32 proposed, u32 rows)
+{
+    ++queueLoss.calls;queueLoss.rows+=rows;queueLoss.tris+=rows/3u;
+    if(!(queueLoss.kinds&(1u<<runs))){
+        queueLoss.kinds|=1u<<runs;
+        re_Log("Xbox queue refused list %u kind %s used %u %u cap %u %u proposed %u rows %u",
+               queueLoss.list+1,runs?"runs":"verts",s_outCount,s_drawCount,s_outMax,s_drawMax,proposed,rows);
+    }
+}
+static void QueueLossList(void)
+{
+    ++queueLoss.list;
+    if(!queueLoss.kinds)return;
+    /* Exact unsigned 64-bit values as high:low hex, independent of long-long
+     * printf support. These are refused fan/fill reservations and their
+     * requested triangles/TL rows, not silently invented source polygons. */
+    re_Log("Xbox queue loss list %u kinds %u requests %08x:%08x rows %08x:%08x tris %08x:%08x",
+           queueLoss.list,queueLoss.kinds,(u32)(queueLoss.calls>>32),(u32)queueLoss.calls,
+           (u32)(queueLoss.rows>>32),(u32)queueLoss.rows,(u32)(queueLoss.tris>>32),(u32)queueLoss.tris);
+    queueLoss.kinds=0;queueLoss.calls=queueLoss.rows=queueLoss.tris=0;
+}
+#define QUEUE_LOSS_NOTE(k,n,c) QueueLossNote((k),(n),(c))
+#define QUEUE_LOSS_LIST() QueueLossList()
+#else
+#define QUEUE_LOSS_NOTE(k,n,c) ((void)0)
+#define QUEUE_LOSS_LIST() ((void)0)
+#endif
+
 #if defined(NXDK) && defined(MODERN_NATIVE_TL_QUEUE) && defined(RS3D_NV2A_QUEUE_DEMAND)
 void re_Log(const char*, ...);
 static struct { u32 lists, maxVerts, maxRuns, vertGrowths, runGrowths, vertFailures, runFailures; } queueDemand;
@@ -296,6 +339,7 @@ static ModernVert* Reserve(const ModernDraw* key, u32 count)
         u32 n = s_outMax ? s_outMax * 2 : OUT_SEED;
         void* p = realloc(s_out, n * sizeof *s_out);
         if (!p) {
+            QUEUE_LOSS_NOTE(0,n,count);
             QUEUE_REFUSED(0,n,count);
             return NULL;
         }
@@ -319,6 +363,7 @@ static ModernVert* Reserve(const ModernDraw* key, u32 count)
             u32 n = s_drawMax ? s_drawMax * 2 : DRAW_SEED;
             void* p = realloc(s_draws, n * sizeof *s_draws);
             if (!p) {
+                QUEUE_LOSS_NOTE(1,n,count);
                 QUEUE_REFUSED(1,n,count);
                 return NULL;
             }
@@ -726,8 +771,12 @@ static void Fan(const ModernDraw* key, const D3DTLVERTEX* v, u32 count, const Li
                 const f32 (*view)[3])
 {
     ModernVert* out = Reserve(key, (count - 2) * 3);
-    if (!out)
+    if (!out) {
+#if defined(XBOX_HW_GATHER)
+        hwRefused((count-2)*3);
+#endif
         return;
+    }
     for (u32 i = 2; i < count; i++) {
         const u32 corner[3] = {0, i - 1, i};
         for (int k = 0; k < 3; k++, out++) {
@@ -798,8 +847,12 @@ static void Fill(s32 x0, s32 y0, s32 x1, s32 y1, u32 argb, u8 color, u8 depth, i
         key.scissor[3] = (u16)raster_Height();
     }
     ModernVert* v = Reserve(&key, 6);
-    if (!v)
+    if (!v) {
+#if defined(XBOX_HW_GATHER)
+        hwRefused(6);
+#endif
         return;
+    }
     static const u8 corner[6] = {0, 1, 2, 1, 3, 2};
     for (int i = 0; i < 6; i++) {
         memset(&v[i], 0, sizeof v[i]);
@@ -2224,6 +2277,10 @@ static void RtShade(ModernRt* rt)
 
 u8 modern_RenderFrame(u8* dl)
 {
+#if defined(XBOX_HW_GATHER)
+    const uint64_t hwEnter=xbox_HwProfileNow();
+    hwRefusedCalls=hwRefusedRows=hwRefusedTriangles=0;
+#endif
 #if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
     uint64_t detail_begin=xbox_RdetailNow();
 #endif
@@ -2513,6 +2570,9 @@ u8 modern_RenderFrame(u8* dl)
         }
     }
 done:;
+#if defined(XBOX_HW_GATHER)
+    const uint64_t hwDecoded=xbox_HwProfileNow();
+#endif
 #if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
     uint64_t detail_gathered=xbox_RdetailNow();
 #endif
@@ -2578,7 +2638,12 @@ done:;
     xbox_RdetailGeometry(detail_gathered-detail_begin,xbox_RdetailNow()-detail_gathered,
                          s_outCount,sizeof *s_out,s_outMax*(uint32_t)sizeof *s_out);
 #endif
+    QUEUE_LOSS_LIST();
     QUEUE_LIST();
+#if defined(XBOX_HW_GATHER)
+    xbox_HwProfileGather(hwEnter,hwDecoded,xbox_HwProfileNow(),s_outCount,s_drawCount,
+                         hwRefusedCalls,hwRefusedRows,hwRefusedTriangles);
+#endif
     modern_Submit(s_out, s_outCount, s_draws, s_drawCount, s_lightRows, s_lightRowCount, s_lightMode, &rt);
     if (RtStatsOn())
         RtStatsFrame(statsGathered - statsStart, statsBuilt - statsGathered, StatsNow() - statsBuilt,

@@ -10,6 +10,10 @@
 #include "bgfx_glue/modern.h"
 #include "dx_glue/menu_scale.h"
 #include "xbox/modern_submit.h"
+#if defined(RS3D_XBOX_HW_PROFILE) && RS3D_XBOX_HW_PROFILE
+#include "xbox/hw_profile.h"
+#define XBOX_HW_SUBMIT 1
+#endif
 #include "xbox/submit_phase_profile.h"
 
 #if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
@@ -277,8 +281,20 @@ void modern_Submit(const ModernVert *v,u32 count,ModernDraw *draws,u32 drawCount
     (void)lightRows;(void)rows;
     if(!up||locked||lightMode!=MODERN_LIGHT_ORIGINAL||!rt||rt->texels||
         rt->ao||modern_drawingEyes)fatal("unsupported frame contract");
+#if defined(XBOX_HW_SUBMIT)
+    /* CPU-side begin bracket includes original pending texture destruction.
+     * Empty lists still close the gather, but submit no packets or GPU work. */
+    const uint64_t hwBeforeBegin=xbox_HwProfileNow();
+    uint64_t hwAfterBegin,hwAfterDraws;
+#endif
     modern_TexDestroyPending();
-    if(!count&&!drawCount)return;
+    if(!count&&!drawCount){
+#if defined(XBOX_HW_SUBMIT)
+        const uint64_t now=xbox_HwProfileNow();
+        xbox_HwProfileSubmit(hwBeforeBegin,now,now,now,0,0,0,0,0);
+#endif
+        return;
+    }
     XboxModernSubmitStats stats;
     // Same two color pictures and shared depth as modern_dev.c. Original
     // display-list clears are emitted as real ordered draws, not added here.
@@ -286,6 +302,9 @@ void modern_Submit(const ModernVert *v,u32 count,ModernDraw *draws,u32 drawCount
     DWORD t0=GetTickCount();
     if(!profile.window_start)profile.window_start=t0;
     if(!xbox_NvBeginPicture(front^1,false,0))fatal("ordered display-list begin");
+#if defined(XBOX_HW_SUBMIT)
+    hwAfterBegin=xbox_HwProfileNow();
+#endif
     DWORD t1=GetTickCount();
 #ifdef XBOX_SUBMIT_PHASE_OBSERVER
     xbox_sp_open((uint32_t)t1);
@@ -296,16 +315,33 @@ void modern_Submit(const ModernVert *v,u32 count,ModernDraw *draws,u32 drawCount
 #endif
         fatal("ordered display-list submission");
     }
+#if defined(XBOX_HW_SUBMIT)
+    hwAfterDraws=xbox_HwProfileNow();
+#endif
     DWORD t2=GetTickCount();
 #ifdef XBOX_SUBMIT_PHASE_OBSERVER
     xbox_sp_close(1,(uint32_t)t2,stats.inputTriangles,stats.outputTriangles,stats.packets);
 #endif
     if(!xbox_NvEndExtra())fatal("ordered display-list end");
+#if defined(XBOX_HW_SUBMIT)
+    xbox_HwProfileSubmit(hwBeforeBegin,hwAfterBegin,hwAfterDraws,xbox_HwProfileNow(),
+                         stats.inputTriangles,stats.outputTriangles,stats.clippedAway,stats.packets,stats.textureBinds);
+#endif
     DWORD t3=GetTickCount();
     ++profile.submits;profile.draws+=drawCount;profile.packets+=stats.packets;
     profile.input+=stats.inputTriangles;profile.output+=stats.outputTriangles;
     profile.clipped+=stats.clippedAway;profile.begin_ms+=t1-t0;
     profile.submit_ms+=t2-t1;profile.end_ms+=t3-t2;
+#elif defined(XBOX_HW_SUBMIT)
+    /* Identical strict order/fatal policy to the short-circuit expression.
+     * Positive CPU API returns are not evidence of physical GPU retirement. */
+    if(!xbox_NvBeginPicture(front^1,false,0))fatal("ordered display-list submission");
+    hwAfterBegin=xbox_HwProfileNow();
+    if(!xbox_ModernSubmitDraws(v,count,draws,drawCount,resolve,NULL,&stats))fatal("ordered display-list submission");
+    hwAfterDraws=xbox_HwProfileNow();
+    if(!xbox_NvEndExtra())fatal("ordered display-list submission");
+    xbox_HwProfileSubmit(hwBeforeBegin,hwAfterBegin,hwAfterDraws,xbox_HwProfileNow(),
+                         stats.inputTriangles,stats.outputTriangles,stats.clippedAway,stats.packets,stats.textureBinds);
 #else
     if(!xbox_NvBeginPicture(front^1,false,0)||
        !xbox_ModernSubmitDraws(v,count,draws,drawCount,resolve,NULL,&stats)||

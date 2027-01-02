@@ -1158,6 +1158,107 @@ after:   // 00443cf1: aim the camera: yaw and pitch from the position/target dif
 RE_HOOK(0x00443B88, Hangar_Draw);
 
 
+
+#if defined(NXDK) && defined(RS3D_XBOX_HW_PROFILE) && RS3D_XBOX_HW_PROFILE && defined(RS3D_NV2A_NATIVE_HD720) && RS3D_NV2A_NATIVE_HD720
+// Optional hardware report. No changes to original material, input or rendering behavior.
+#include <xboxkrnl/xboxkrnl.h>
+#include "bgfx_glue/modern.h"
+#if defined(RS3D_NV2A_NATIVE_INDEX8)
+#define XHM_P8 1u
+#else
+#define XHM_P8 0u
+#endif
+typedef struct XboxHangarRamSlot { u32 samples, min, last, kind, label, last_stamp, entry; } XboxHangarRamSlot;
+typedef struct XboxHangarRamRun {
+    u32 run, level, phase, packages, frame, samples, failures, stock, last, minimum, entry_min, play_min, settled_mask;
+    u32 car,filter,last_stamp,last_entry,last_label,last_tag,ended,result;
+    XboxHangarRamSlot slot[8];
+} XboxHangarRamRun;
+static XboxHangarRamRun xbox_hangar_ram;
+
+// Single game-thread writer; the safe-boundary exporter can be that thread or a
+// different thread. All shared words are accessed atomically, no renderer wait.
+static u32 xhm_pub_seq __attribute__((aligned(4)));
+static u32 xhm_pub[80] __attribute__((aligned(4)));
+static void xhm_publish(void) {
+    const XboxHangarRamRun *h=&xbox_hangar_ram;
+    const u32 x[24]={0x48524131u,1u,80u,h->run,h->level,h->phase,h->packages,h->frame,h->samples,h->failures,h->stock,h->last,
+        h->minimum,h->entry_min,h->play_min,h->settled_mask,h->car,h->filter,XHM_P8,h->ended,h->result,h->last_stamp,h->last_tag,
+        (h->last_entry<<16)|h->last_label};
+    // Make the odd word globally earlier than ALL payload stores (single writer).
+    const u32 seq=__atomic_load_n(&xhm_pub_seq,__ATOMIC_RELAXED);
+    __atomic_store_n(&xhm_pub_seq,seq+1u,__ATOMIC_SEQ_CST);
+    for(u32 i=0;i<24;i++)__atomic_store_n(xhm_pub+i,x[i],__ATOMIC_RELAXED);
+    for(u32 i=0;i<8;i++) {
+        const XboxHangarRamSlot *v=h->slot+i;const u32 f[7]={v->samples,v->min,v->last,v->kind,v->label,v->last_stamp,v->entry};
+        for(u32 j=0;j<7;j++)__atomic_store_n(xhm_pub+24+i*7+j,(j&& !v->samples)?~0u:f[j],__ATOMIC_RELAXED);
+    }
+    __atomic_store_n(&xhm_pub_seq,seq+2u,__ATOMIC_RELEASE);
+}
+void xbox_HwHangarSnapshot(uint32_t out[80]) {
+    if(!out)return;
+    for(unsigned tries=0;tries<3;++tries) {
+        u32 a=__atomic_load_n(&xhm_pub_seq,__ATOMIC_ACQUIRE);if(a&1u)continue;
+        for(u32 i=0;i<80;i++)out[i]=__atomic_load_n(xhm_pub+i,__ATOMIC_RELAXED);
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+        if(__atomic_load_n(&xhm_pub_seq,__ATOMIC_ACQUIRE)!=a)continue;
+        if(out[0]==0){out[0]=0x484e4f4eu;out[1]=1;out[2]=80;} // HNON: no session yet
+        return;
+    }
+    memset(out,0,80*sizeof(*out));out[0]=0x48425553u;out[1]=1;out[2]=80; // HBUS: bounded read overlapped writer
+}
+// This public base does not publish an acquire-safe per-hangar HD stamp.
+// Never read the private render-thread struct or invent a generation number.
+static u32 xhm_stamp(void) { return ~0u; }
+static void xhm_sample(u32 phase) {
+    XboxHangarRamRun *h=&xbox_hangar_ram;
+    const u32 r=phase==2;
+    const u32 state=r?(u32)HD_STATE:255,sel=r?(u32)HD_SEL:255,shown=r?(u32)g_HangarShownIndex:255;
+    const u32 entry=r?(u32)HD_PLAYER:255;
+    const u32 kind=entry>=1&&entry<=8?(u32)HANGAR_ENTRY_KIND[entry]:255;
+    const u32 label=sel<8?(u32)g_HangarCraftLabel[sel]:255;
+    const u32 stable=r&&state==3&&sel<8&&shown==sel&&entry>=1&&entry<=8&&entry==(u32)g_HangarCraftMap[sel]&&kind==label;
+    const u32 tag=(state<<24)|(sel<<16)|(shown<<8)|kind;
+    h->phase=phase;if(r)++h->frame;
+    h->car=!!(g_ProgressWords[0]&CHEAT_BIT(CHEAT_CAR));h->filter=(u32)g_modernOptions.filter;
+    h->last_entry=entry;h->last_label=label;h->last_tag=tag;
+    MM_STATISTICS m={.Length=sizeof m};
+    if (!NT_SUCCESS(MmQueryStatistics(&m))||!m.TotalPhysicalPages||m.AvailablePages>m.TotalPhysicalPages||(h->samples&&h->stock!=m.TotalPhysicalPages)){
+        ++h->failures;
+        xhm_publish();
+        return;
+    }
+    ++h->samples;h->stock=m.TotalPhysicalPages;h->last=m.AvailablePages;
+    if(h->last<h->minimum)h->minimum=h->last;
+    if(!r&&h->last<h->entry_min)h->entry_min=h->last;
+    if(r&&h->last<h->play_min)h->play_min=h->last;
+    const u32 stamp=xhm_stamp();h->last_stamp=stamp;
+    if(stable) {
+        XboxHangarRamSlot *v=&h->slot[sel];
+        if(!v->samples||v->min>h->last)v->min=h->last;
+        ++v->samples;v->last=h->last;v->kind=kind;v->label=label;v->last_stamp=stamp;v->entry=entry;h->settled_mask|=1u<<sel;
+    }
+    xhm_publish();
+}
+static void xhm_init(u32 level) {
+    const u32 serial=xbox_hangar_ram.run+1u;
+    memset(&xbox_hangar_ram,0,sizeof xbox_hangar_ram);
+    xbox_hangar_ram.run=serial;xbox_hangar_ram.level=level;xbox_hangar_ram.result=xbox_hangar_ram.last_stamp=~0u;
+    xbox_hangar_ram.minimum=xbox_hangar_ram.entry_min=xbox_hangar_ram.play_min=~0u;
+    xhm_sample(0);
+}
+static void xhm_package(void) { ++xbox_hangar_ram.packages; xhm_sample(1); }
+static void xhm_close(u32 result) {
+    XboxHangarRamRun *h=&xbox_hangar_ram;
+    h->ended=1;h->result=result;h->phase=4;xhm_publish();
+}
+#define XHM_STEP(s) do{s;}while(0)
+#define XHM_LOAD(...) do{Model_LoadPackage(__VA_ARGS__);xhm_package();}while(0)
+#else
+#define XHM_STEP(s) ((void)0)
+#define XHM_LOAD(...) Model_LoadPackage(__VA_ARGS__)
+#endif
+
 // 00443070: one frame of the hangar; 0xffffff while running, else the result (0xfffffe on back)
 u32 __cdecl Hangar_Run(u8 index)
 {
@@ -1231,6 +1332,7 @@ u32 __cdecl Hangar_Run(u8 index)
     vr_SceneEnd(&g_HangarView);
     hal_TerminateFrameDL();
     hal_EndFrame();
+    XHM_STEP(xhm_sample(2));
     if ((Input_GetMenuKeys(g_HangarMenuPlayer) & MENUKEY_CANCEL) && !Fade_IsActive()) {
         sndVolume(0, 400, 0xfd);
         sndVolume(0, 400, 0xfe);
@@ -1239,8 +1341,10 @@ u32 __cdecl Hangar_Run(u8 index)
             Scroller_RequestStop(g_HangarSpeech);
         Fade_Begin(g_HangarPool, &g_HangarView, 24.0f);
     }
-    if (Fade_Update(g_HangarPool, &g_HangarView, g_HangarDt))
+    if (Fade_Update(g_HangarPool, &g_HangarView, g_HangarDt)) {
+        XHM_STEP(xhm_close(g_HangarResult));
         return g_HangarResult;
+    }
     return 0xffffff;
 }
 RE_HOOK(0x00443070, Hangar_Run);
@@ -1287,6 +1391,7 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
     StaticActor* g;
     StaticActor* spl;
     u32 lastOne;
+    XHM_STEP(xhm_init(index));
 
     if (g_ProgressWords[0] & CHEAT_BIT(CHEAT_CAR)) {
         g_HangarShadowShape[5] = 0xb;
@@ -1419,27 +1524,27 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
     Glow_LoadTexture("frontend/ref_TM");
     Hangar_LoadShadows();
     Model_InitSystem();
-    Model_LoadPackage("frontend/hangar/hangar", NULL, 0, 0);
-    Model_LoadPackage("pl_crafts/snowspeeder", NULL, 0, 0);
-    Model_LoadPackage("pl_crafts/falcon", NULL, 0, 0);
-    Model_LoadPackage((g_ProgressWords[0] & CHEAT_BIT(CHEAT_CAR)) ? "pl_crafts/rmobil" : "pl_crafts/vwing", NULL, 0, 0);
-    Model_LoadPackage("pl_crafts/xwing", NULL, 0, 0);
-    Model_LoadPackage("pl_crafts/ywing", NULL, 0, 0);
-    Model_LoadPackage("imp_stuff/tieinter", NULL, 0, 0);
+    XHM_LOAD("frontend/hangar/hangar", NULL, 0, 0);
+    XHM_LOAD("pl_crafts/snowspeeder", NULL, 0, 0);
+    XHM_LOAD("pl_crafts/falcon", NULL, 0, 0);
+    XHM_LOAD((g_ProgressWords[0] & CHEAT_BIT(CHEAT_CAR)) ? "pl_crafts/rmobil" : "pl_crafts/vwing", NULL, 0, 0);
+    XHM_LOAD("pl_crafts/xwing", NULL, 0, 0);
+    XHM_LOAD("pl_crafts/ywing", NULL, 0, 0);
+    XHM_LOAD("imp_stuff/tieinter", NULL, 0, 0);
     if (g_HangarOptionB != 0)
 #ifdef RE_V10
-        Model_LoadPackage("pl_crafts/koelsch", (void*)(uintptr_t)g_NabooKey, 0x8000, 0);
+        XHM_LOAD("pl_crafts/koelsch", (void*)(uintptr_t)g_NabooKey, 0x8000, 0);
 #else
-        Model_LoadPackage("koelsch", NULL, 0, 0);
+        XHM_LOAD("koelsch", NULL, 0, 0);
 #endif
-    Model_LoadPackage("pl_crafts/awing", NULL, 0, 0);
+    XHM_LOAD("pl_crafts/awing", NULL, 0, 0);
     if (crt_strlen(HI_PLANET_NAME[index]) != 0) {
         crt_sprintf(buf, "frontend/%s/%s", HI_PLANET_NAME[index] + 1, HI_PLANET_NAME[index] + 1);
-        Model_LoadPackage(buf, NULL, 0, 0);
+        XHM_LOAD(buf, NULL, 0, 0);
     } else {
         g_HangarObjCount--;
     }
-    Model_LoadPackage("reb_stuff/r_pilot", NULL, 0, 0);
+    XHM_LOAD("reb_stuff/r_pilot", NULL, 0, 0);
     g_HangarPilotAnim = TexAnim_Load("rp_run", "reb_stuff/r_pilot_anm");
     TexAnim_Play(g_HangarPilotAnim, 12.0f, 0);
     lastOne = 0;
@@ -1608,6 +1713,7 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
     Font_SetText(2, TextRes_GetString(0x35), 0, -0x140, -0x82);
 #endif
     Hangar_CreateLabel(index, HANGAR_ENTRY_KIND[g_HangarPlayerEntry]);
+    XHM_STEP(xhm_sample(3));
 }
 RE_HOOK(0x004413D5, Hangar_Init);
 
