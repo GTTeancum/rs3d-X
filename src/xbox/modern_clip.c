@@ -41,6 +41,9 @@ XboxClipPathCounts xbox_ClipPathCountsTake(void)
 typedef struct ClipVertex {
     float px, py, depth, w, u, v, color[4], fog;
 } ClipVertex;
+#ifdef RS3D_PRIVATE_INSIDE_POSITION_BODY
+#include "xbox/inside_position_reuse.inc"
+#endif
 
 static float plane(const ClipVertex *v, unsigned p)
 {
@@ -135,7 +138,10 @@ static bool project(const ClipVertex *v,D3DTLVERTEX *out)
     return true;
 }
 
-#ifdef XBOX_CLIP_FINITE_RUN
+#if defined(RS3D_PRIVATE_INSIDE_POSITION_BODY)
+static __attribute__((noinline)) bool xbox_inside_position_body(XboxInsidePositionRun* run,const ModernDraw *d,const ModernVert in[3],
+                             D3DTLVERTEX out[XBOX_MODERN_CLIPPED_MAX],uint32_t *count,uint32_t entry_mx)
+#elif defined(XBOX_CLIP_FINITE_RUN)
 static __attribute__((noinline)) bool clip_triangle(const ModernDraw *d,const ModernVert in[3],
                              D3DTLVERTEX out[XBOX_MODERN_CLIPPED_MAX],uint32_t *count,bool known)
 #else
@@ -199,12 +205,20 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
     // path and return directly only after the same finite plane tests.
 #ifndef RS3D_CLIP_REFERENCE
     bool wholly_inside=true;
+#ifdef RS3D_PRIVATE_INSIDE_POSITION_BODY
+    XipProbe probes[3];unsigned hits=0;
+    if(!run->generation)run->generation=xip_new();
+    for(unsigned i=0;i<3;++i)if(xip_find(run->generation,&buf[0][i],entry_mx,probes+i))hits|=1u<<i;
+#endif
     for(unsigned i=0;i<3&&wholly_inside;++i)
+#ifdef RS3D_PRIVATE_INSIDE_POSITION_BODY
+    { if(hits&(1u<<i))continue;
+#endif
 #if (defined(XBOX_CLIP_NORMAL_RANGE) || defined(RS3D_TEST_CLIP_NORMAL_PROBE)) && defined(__clang__)
 #pragma clang loop unroll(full)
 #endif
         for(unsigned p=0;p<6;++p){
-#if defined(XBOX_CLIP_NORMAL_RANGE) || defined(RS3D_TEST_CLIP_NORMAL_PROBE)
+#if defined(XBOX_CLIP_NORMAL_RANGE) || defined(RS3D_TEST_CLIP_NORMAL_PROBE) || defined(RS3D_PRIVATE_INSIDE_POSITION_BODY)
             // The original unrolled COFF evaluates a plane only after the
             // preceding one admits it. Enforce that provenance even under
             // ordinary Clang FP speculation: an unreached side-plane product
@@ -224,9 +238,18 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
             if(!xbox_Finite32(d0)||d0<0.0f){wholly_inside=false;break;}
 #endif
         }
+#ifdef RS3D_PRIVATE_INSIDE_POSITION_BODY
+    }
+#endif
     if(wholly_inside){
         D3DTLVERTEX projected[3];
         for(unsigned i=0;i<3;++i){
+#ifdef RS3D_PRIVATE_INSIDE_POSITION_BODY
+            if(hits&(1u<<i)){
+                __builtin_memcpy((void*)(projected+i),xip_table[probes[i].slot].value,16);
+                projected[i].tu=buf[0][i].u;projected[i].tv=buf[0][i].v;
+            }else
+#endif
             if(!project_position(&buf[0][i],&projected[i]))return false;
             // No intersection occurred, so all four channels still are
             // exactly the original 0..255 bytes (quant() is identity on
@@ -235,6 +258,17 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
             projected[i].color=in[i].tl.color;
             projected[i].specular=(uint32_t)buf[0][i].fog<<24;
         }
+#ifdef RS3D_PRIVATE_INSIDE_POSITION_BODY
+        if(hits!=7u){
+            uint32_t post_mx;
+            // Force all three actual projected rows to be materialized *before*
+            // inspecting raised flags; unrelated flags may only over-restrict.
+            __asm__ volatile("stmxcsr %0":"=m"(post_mx):"m"(projected):"memory");
+            if(!((entry_mx^post_mx)&~63u))for(unsigned i=0;i<3;++i)
+                if(!(hits&(1u<<i)))xip_store(run->generation,probes+i,projected+i,post_mx);
+        }
+        XIP_NOTE(hits,1);
+#endif
         // Commit only after all three projections succeed. Both ranges are
         // ordinary CPU memory; projected is private to this invocation.
 #if defined(XBOX_HAVE_INLINE_PROJECTED_COPY)
@@ -249,6 +283,9 @@ bool xbox_ModernClipTriangle(const ModernDraw *d,const ModernVert in[3],
         XPR_ROUTE(d,in,XPR_INSIDE);
         *count=3;return true;
     }
+#endif
+#ifdef RS3D_PRIVATE_INSIDE_POSITION_BODY
+    XIP_NOTE(hits,0); /* clipped/empty never seeds; literal six-plane fallback */
 #endif
 #if defined(RS3D_NV2A_DEFER_CLIP_COLOR) && !defined(RS3D_CLIP_REFERENCE)
     // plane() and the wholly-inside project_position() never read these

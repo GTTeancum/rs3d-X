@@ -6,6 +6,7 @@
 #include "xbox/modern_state.h"
 #include "xbox/modern_clip.h"
 #include "xbox/clip_run.h"
+#include "xbox/inside_position_reuse.h"
 #if defined(RS3D_NV2A_CERTIFIED_CLIP_BATCH)
 #include "xbox/issued_clip_internal.h"
 #endif
@@ -92,7 +93,9 @@ bool xbox_ModernSubmitDraws(const ModernVert *v,uint32_t count,
             if(!tex||!tex->memory)return false;
             ++result.textureBinds;
         }
-#ifdef XBOX_CLIP_FINITE_RUN
+#if defined(XBOX_INSIDE_POSITION_REUSE)
+        XboxInsidePositionRun mip={0}; /* private after this run's resolver */
+#elif defined(XBOX_CLIP_FINITE_RUN)
         // The resolver above may alter a current or later run. Nothing is
         // qualified before it; the proof is private to this draw invocation.
         XboxClipFiniteRun clip_run={0};
@@ -111,7 +114,13 @@ bool xbox_ModernSubmitDraws(const ModernVert *v,uint32_t count,
             D3DTLVERTEX *dst = tri;
 #endif
             XPR_ACTIVE(xbox_pr_arm(d,v+d->first+j));
-#ifdef XBOX_CLIP_FINITE_RUN
+#if defined(XBOX_INSIDE_POSITION_REUSE)
+            // Nothing to reuse in a screen run or a one-triangle reservation;
+            // do not even enter the specialized function for either.
+            if(!d->clipSpace||d->count==3){
+                if(!xbox_ModernClipTriangle(d,v+d->first+j,dst,&m))return false;
+            }else if(!xbox_InsidePositionForRun(&mip,d,v+d->first+j,dst,&m))return false;
+#elif defined(XBOX_CLIP_FINITE_RUN)
             if(!xbox_ClipTriangleForRun(&clip_run,d,v+d->first+j,dst,&m))return false;
 #else
             if(!xbox_ModernClipTriangle(d,v+d->first+j,dst,&m))return false;
@@ -122,7 +131,9 @@ bool xbox_ModernSubmitDraws(const ModernVert *v,uint32_t count,
             if(m%3||m>XBOX_MODERN_CLIPPED_MAX)return false;
             if(n>BATCH_VERTS-m){
                 if(!flush(&n,&state,tex,&result))return false;
-#ifdef XBOX_CLIP_FINITE_RUN
+#if defined(XBOX_INSIDE_POSITION_REUSE)
+                mip.generation=0; /* never through a real external packet */
+#elif defined(XBOX_CLIP_FINITE_RUN)
                 // NvDrawTL is an externally observable boundary. Do not
                 // carry immutable-input qualification through that call.
                 clip_run.validated_draw=NULL;

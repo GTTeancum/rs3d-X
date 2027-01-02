@@ -111,6 +111,8 @@ export RS_INLINE_FINITE_BITS=${RS3D_NV2A_INLINE_FINITE_BITS:-1}
 export RS_DIRECT_STAGE=${RS3D_SUBMIT_DIRECT_STAGE:-1}
 export RS_DETAIL_PROFILE=${RS3D_NV2A_DETAIL_PROFILE:-0}
 export RS_PROJECTION_REUSE_DEMAND=${RS3D_NV2A_PROJECTION_REUSE_DEMAND:-0}
+# Private qualified inside corners, never default without ordinary native game proof.
+export RS_INSIDE_POSITION_REUSE=${RS3D_NV2A_INSIDE_POSITION_REUSE:-0}
 export RS_SUBMIT_PHASES=${RS3D_NV2A_SUBMIT_PHASES:-0}
 # Optional original D3D6 render-mode dithering command, off until native evidence is accepted.
 export RS_GATHER_CLIP4=${RS3D_NV2A_GATHER_CLIP4:-0}
@@ -157,6 +159,9 @@ fi
 export RS_DEFER_CLIP_COLOR=${RS3D_NV2A_DEFER_CLIP_COLOR:-1}
 export RS_CLIP_UNCHANGED_PLANE=${RS3D_NV2A_CLIP_UNCHANGED_PLANE:-0}
 export RS_CLIP_COUNTS=${RS3D_NV2A_CLIP_COUNTS:-0}
+if [[ "$RS_INSIDE_POSITION_REUSE" == 1 && ( "$RS_COMPACT_QUEUE" != 1 || "$RS_FAST_FINITE" != 1 || "$RS_INLINE_FINITE_BITS" != 1 || "$RS_FAST_CLAMP" != 1 || "$RS_DEFER_CLIP_COLOR" != 1 || "$RS_CLIP_RUN_FINITE" == 1 || "$RS_CLIP_NORMAL_RANGE" == 1 || "$RS_PROJECTION_REUSE_DEMAND" == 1 || "$RS_CLIP_COUNTS" == 1 ) ]];then
+    echo 'Inside-position reuse requires the stock compact finite/clamp/deferred-color clip shape, not clip observers or alternate predicate modes.' >&2;exit 2
+fi
 if [[ "$RS_CLIP_COUNTS" == 1 ]];then export RS_DETAIL_PROFILE=1 RS_PROFILE=1;fi
 export RS_WIDE_TL_COPY=${RS3D_NV2A_GATHER_WIDE_TL_COPY:-0}
 export RS_TEXTURE_PUSH_DIRECT=${RS3D_NV2A_TEXTURE_PUSH_DIRECT:-0}
@@ -242,6 +247,7 @@ fi
         if [[ "$RS_GATHER_CLIP4" == 1 ]]; then flags+=(-DRS3D_NV2A_GATHER_CLIP4=1); fi
         if [[ "$RS_ORIGINAL_DITHER" == 1 ]]; then flags+=(-DRS3D_NV2A_ORIGINAL_DITHER=1); fi
         if [[ "$RS_DETAIL_PROFILE" == 1 ]]; then flags+=(-DRS3D_NV2A_DETAIL_PROFILE=1); fi
+        if [[ "$RS_INSIDE_POSITION_REUSE" == 1 ]];then flags+=(-DRS3D_NV2A_INSIDE_POSITION_REUSE=1);fi
         if [[ "$RS_PROJECTION_REUSE_DEMAND" == 1 ]];then flags+=(-DRS3D_NV2A_PROJECTION_REUSE_DEMAND=1);fi
         if [[ "$RS_SUBMIT_PHASES" == 1 ]]; then flags+=(-DRS3D_NV2A_SUBMIT_PHASES=1); fi
         if [[ "$RS_DEFER_CLIP_COLOR" == 1 ]];then flags+=(-DRS3D_NV2A_DEFER_CLIP_COLOR=1);fi
