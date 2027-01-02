@@ -182,6 +182,7 @@ export RS_PROJECTED_COPY=${RS3D_NV2A_INLINE_PROJECTED_COPY:-0}
 export RS_BORROW_RGBA=${RS3D_NV2A_BORROW_RGBA:-0}
 export RS_PALETTE_LUT=${RS3D_NV2A_PALETTE_LUT:-0}
 export RS_PALETTE_STORAGE=${RS3D_NV2A_PALETTE_STORAGE:-0}
+export RS_NATIVE_INDEX8=${RS3D_NV2A_NATIVE_INDEX8:-0}
 # Read-only 30-flip demand for already-valid identical window state.
 export RS_NATIVE_HD=${RS3D_NV2A_NATIVE_HD720:-0}
 export RS_DEFER_PRESENT=${RS3D_NV2A_DEFER_AUTHORED_PRESENT:-0}
@@ -287,6 +288,7 @@ fi
         if [[ "$RS_BORROW_RGBA" == 1 ]]; then flags+=(-DRS3D_NV2A_BORROW_RGBA=1); fi
         if [[ "$RS_PALETTE_LUT" == 1 ]]; then flags+=(-DRS3D_NV2A_PALETTE_LUT=1); fi
         if [[ "$RS_PALETTE_STORAGE" == 1 ]]; then flags+=(-DRS3D_NV2A_PALETTE_STORAGE=1); fi
+        if [[ "$RS_NATIVE_INDEX8" == 1 ]]; then flags+=(-DRS3D_NV2A_NATIVE_INDEX8=1); fi
         if [[ "$RS_SCISSOR_DEMAND" == 1 ]];then flags+=(-DRS3D_NV2A_SCISSOR_DEMAND=1);fi
         if [[ "$RS_SCISSOR_REUSE" == 1 ]];then flags+=(-DRS3D_NV2A_REUSE_RASTER_SCISSOR=1);fi
         if [[ "$RS_LEAN_PREFLIGHT" == 1 ]]; then flags+=(-DRS3D_NV2A_LEAN_PREFLIGHT=1); fi

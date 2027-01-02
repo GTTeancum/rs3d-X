@@ -252,6 +252,11 @@ void modern_Flip(void)
 #endif
 
 #endif
+#if defined(RS3D_NV2A_NATIVE_INDEX8)
+        XboxIndex8Stats pi=xbox_NvIndex8Stats();
+        re_Log("TEST INDEX8 live/created/freed/uploaded %u %u %u %u owned pages rgbaEquivalent/indexed/peakSaved %u %u %u",
+           pi.live,pi.created,pi.freed,pi.uploads,pi.original_pages,pi.index_pages,pi.peak_saved_pages);
+#endif
 #if defined(XHD_DEVICE)
         XboxHdPresentStats h=xbox_NvHdStats();
         re_Log("TEST NATIVE HD tick %u domain %u width %u height %u requests %u retired %u selected %08x observed_vbl %u interval1 %u interval2 %u interval3plus %u uncertain %u maxout %u cow %u whole %u",

@@ -22,7 +22,16 @@ typedef struct XboxNvTexture {
     void *memory;
     uint32_t width, height, pitch;
     bool swizzled;
+#if defined(RS3D_NV2A_NATIVE_INDEX8)
+    bool indexed8; // takes existing padding on the native i386 ABI
+#endif
 } XboxNvTexture;
+#if defined(RS3D_NV2A_NATIVE_INDEX8)
+typedef struct {uint32_t live,created,freed,uploads,original_pages,index_pages,peak_saved_pages;} XboxIndex8Stats;
+XboxIndex8Stats xbox_NvIndex8Stats(void);
+bool xbox_NvIndex8Create(XboxNvTexture *t,uint32_t w,uint32_t h,uint32_t source_bytes,uint32_t entries);
+bool xbox_NvIndex8Update(XboxNvTexture *t,const uint8_t *indices,uint32_t n,const uint8_t *palette,uint32_t entries);
+#endif
 typedef struct XboxNvState {
     XboxNvColorSource color, alpha;
     XboxNvDepth depth;

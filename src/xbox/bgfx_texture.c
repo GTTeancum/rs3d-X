@@ -21,6 +21,24 @@ const XboxNvTexture *xbox_BgfxTexture(uint16_t handle)
            &textures[handle] : NULL;
 }
 
+#if defined(RS3D_NV2A_NATIVE_INDEX8)
+uint16_t xbox_BgfxIndex8Create(uint16_t w,uint16_t h,uint32_t n,uint16_t entries)
+{
+    for(uint16_t i=0;i<MAX_NATIVE_TEXTURES;++i)if(!textures[i].memory){
+        return xbox_NvIndex8Create(&textures[i],w,h,n,entries)?i:UINT16_MAX;
+    }
+    return UINT16_MAX;
+}
+bool xbox_BgfxIsIndex8(uint16_t id){
+    const XboxNvTexture *t=xbox_BgfxTexture(id);return t&&t->indexed8;
+}
+void xbox_BgfxIndex8Upload(uint16_t id,const uint8_t *indices,uint32_t n,const uint8_t *palette,uint16_t entries)
+{
+    if(!xbox_BgfxIsIndex8(id)||!xbox_NvIndex8Update(&textures[id],indices,n,palette,entries))
+        fail("invalid original indexed texture upload");
+}
+#endif
+
 const bgfx_memory_t *bgfx_alloc(uint32_t size)
 {
     if (size > SIZE_MAX - sizeof(bgfx_memory_t))

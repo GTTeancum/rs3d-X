@@ -7,8 +7,11 @@
 #include <string.h>
 #include <bgfx/c99/bgfx.h>
 #include "bgfx_glue/modern.h"
-#if defined(NXDK) && defined(RS3D_NV2A_BORROW_RGBA)
+#if defined(NXDK) && (defined(RS3D_NV2A_BORROW_RGBA)||defined(RS3D_NV2A_NATIVE_INDEX8))
 #include "xbox/bgfx_texture.h"
+#endif
+#if defined(NXDK) && defined(RS3D_NV2A_NATIVE_INDEX8)
+#include "xbox/native_index8.h"
 #endif
 #if defined(NXDK) && defined(RS3D_NV2A_PALETTE_LUT)
 #include "xbox/material_palette.h"
@@ -352,6 +355,12 @@ static void Upload(const ModernTex* t)
     const u32 n = (u32)t->w * t->h;
     const int keyed = (t->flags & HALTEXF_COLOURKEY) != 0;
     const bgfx_texture_handle_t handle = {t->handle};
+#if defined(NXDK) && defined(RS3D_NV2A_NATIVE_INDEX8)
+    if(xbox_BgfxIsIndex8(t->handle)){
+        xbox_BgfxIndex8Upload(t->handle,t->texels,t->byteSize,t->palette,t->palCount);
+        return;
+    }
+#endif
 #if defined(NXDK) && defined(RS3D_NV2A_BORROW_RGBA)
     // The Xbox backend consumes level-zero pixels before returning. Plain
     // RGBA is already final; don't allocate and copy only to free immediately.
@@ -417,6 +426,17 @@ u16 modern_TexBind(u16 tex)
         t->handle = UINT16_MAX;
     }
     if (t->handle == UINT16_MAX) {
+#if defined(NXDK) && defined(RS3D_NV2A_NATIVE_INDEX8)
+        XboxIndex8Plan ip;
+        if(!mips&&t->paletted&&t->texels&&
+           !(t->flags&~(HALTEXF_KIND_MASK|HALTEXF_CLAMP_S|HALTEXF_CLAMP_T|HALTEXF_SINGLELEVEL))&&
+           (((t->flags&HALTEXF_KIND_MASK)==HALTEX_CI4&&t->palCount==16)||((t->flags&HALTEXF_KIND_MASK)==HALTEX_CI8&&t->palCount==256))&&
+           xbox_Index8Plan(t->w,t->h,t->byteSize,t->palCount,&ip))
+            t->handle=xbox_BgfxIndex8Create(t->w,t->h,t->byteSize,t->palCount);
+        // A rejected shape, non-beneficial footprint, or failed allocation must
+        // retain the existing RGBA path and its exact observable failure rules.
+        if(t->handle==UINT16_MAX)
+#endif
         t->handle = bgfx_create_texture_2d(t->w, t->h, mips, 1, BGFX_TEXTURE_FORMAT_RGBA8, 0, NULL, 0).idx;
         t->mips = mips;
         t->dirty = 1;
@@ -426,7 +446,11 @@ u16 modern_TexBind(u16 tex)
         t->dirty = 0;
 #if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)
         xbox_RdetailMaterial(t->paletted?3:(t->flags&HALTEXF_COLOURKEY)?2:1,
-                             t->mips,(uint32_t)t->w*t->h*4);
+                             t->mips,
+#if defined(RS3D_NV2A_NATIVE_INDEX8)
+                             xbox_BgfxIsIndex8(t->handle)?t->byteSize+1024u:
+#endif
+                             (uint32_t)t->w*t->h*4);
 #endif
     }
 #if defined(NXDK) && defined(RS3D_NV2A_DETAIL_PROFILE)

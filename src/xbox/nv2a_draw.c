@@ -1,6 +1,9 @@
 #if defined(NXDK)
 #include "xbox/nv2a_draw.h"
 #include "xbox/raster_size.h"
+#if defined(RS3D_NV2A_NATIVE_INDEX8)
+#include "xbox/native_index8.h"
+#endif
 #include "xbox/submit_phase_profile.h"
 
 #include <hal/video.h>
@@ -98,6 +101,13 @@ static unsigned extra_count;
 static int target = -1;
 static const uint32_t *presented;
 static uint32_t live_textures;
+#if defined(RS3D_NV2A_NATIVE_INDEX8)
+_Static_assert(sizeof(XboxNvTexture)==20,"Xbox native descriptor remains 20 bytes");
+_Static_assert(PAGE_SIZE==4096,"physical page accounting");
+static XboxIndex8Stats p8stats;
+static void p8inc(uint32_t *x){if(*x!=UINT32_MAX)++*x;}
+XboxIndex8Stats xbox_NvIndex8Stats(void){return p8stats;}
+#endif
 #if defined(RS3D_NV2A_FRESH_TEXTURE_UPLOAD)
 // A single-use witness for this render owner's latest contiguous allocation.
 // Never track bindings: any accepted draw (even an unrelated one) revokes it.
@@ -347,6 +357,9 @@ static bool init(unsigned extras)
                              NV2A_ADDRESS_LIMIT,physical);
 #endif
     extra_count = extras;
+#if defined(RS3D_NV2A_NATIVE_INDEX8)
+    p8stats=(XboxIndex8Stats){0};
+#endif
     initialized = true;
     pb_show_front_screen();
 #if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
@@ -548,6 +561,9 @@ bool xbox_NvTextureUpdate(XboxNvTexture *t, uint32_t x, uint32_t y,
                           uint32_t source_pitch)
 {
     if (!initialized || !t || !t->memory || !rgba || !width || !height ||
+#if defined(RS3D_NV2A_NATIVE_INDEX8)
+        t->indexed8 || // an RGBA store cannot address 1-byte index storage
+#endif
         x >= t->width || y >= t->height || width > t->width - x ||
         height > t->height - y || source_pitch < width * 4 ||
         source_pitch > UINT32_MAX / height)
@@ -635,6 +651,54 @@ bool xbox_NvTextureCreate(XboxNvTexture *t, uint32_t width, uint32_t height,
     return true;
 }
 
+#if defined(RS3D_NV2A_NATIVE_INDEX8)
+// One owned contiguous range: Morton indices followed by a 64-byte-aligned
+// 256-entry A8R8G8B8 table. Neither CPU index/palette pointer is retained.
+bool xbox_NvIndex8Create(XboxNvTexture *t,uint32_t w,uint32_t h,uint32_t n,uint32_t entries)
+{
+    XboxIndex8Plan p;
+    if(!initialized||!t||t->memory||!xbox_Index8Plan(w,h,n,entries,&p))return false;
+    void *m=MmAllocateContiguousMemoryEx(p.total,0,NV2A_ADDRESS_LIMIT,0,PAGE_READWRITE|PAGE_WRITECOMBINE);
+    if(!m)return false;
+    if((uintptr_t)m&63u){MmFreeContiguousMemory(m);return false;}
+    *t=(XboxNvTexture){.memory=m,.width=w,.height=h,.pitch=w,.swizzled=true,.indexed8=true};
+    memset(m,0,p.total);__asm__ volatile("sfence":::"memory");
+    ++live_textures;++p8stats.live;p8inc(&p8stats.created);
+    p8stats.original_pages+=p.base_pages;p8stats.index_pages+=p.p8_pages;
+    uint32_t saved=p8stats.original_pages-p8stats.index_pages;
+    if(saved>p8stats.peak_saved_pages)p8stats.peak_saved_pages=saved;
+#if defined(RS3D_NV2A_DETAIL_PROFILE)
+    xbox_RdetailResidency(1,p.total);
+#endif
+    return true;
+}
+bool xbox_NvIndex8Update(XboxNvTexture *t,const uint8_t *idx,uint32_t n,const uint8_t *pal,uint32_t entries)
+{
+    XboxIndex8Plan p;
+    if(!initialized||!t||!t->indexed8||!t->swizzled||t->pitch!=t->width||
+       !xbox_Index8Plan(t->width,t->height,n,entries,&p)||
+       !xbox_Index8Source(t->memory,p.total,idx,n,pal,entries,t->width,t->height,&p))return false;
+#if defined(RS3D_NV2A_DETAIL_PROFILE)
+    uint64_t t0=xbox_RdetailNow();
+#endif
+#if defined(RS3D_NV2A_DEFER_AUTHORED_PRESENT)
+    if(lease.cpu)li(&lease.stats.reasons[XBOX_LEASE_TEXTURE]);
+#endif
+    // The original upload waits on both FIFO and raster completion, even for a
+    // first fill. Do not retain deferred/fresh credit on this new path.
+    finish_gpu();
+#if defined(RS3D_NV2A_DETAIL_PROFILE)
+    uint64_t t1=xbox_RdetailNow();
+#endif
+    xbox_Index8Store(t->memory,&p,t->width,t->height,idx,pal,entries);
+    __asm__ volatile("sfence":::"memory");p8inc(&p8stats.uploads);
+#if defined(RS3D_NV2A_DETAIL_PROFILE)
+    xbox_RdetailUpload(1,p.index+1024u,t1-t0,xbox_RdetailNow()-t1);
+#endif
+    return true;
+}
+#endif
+
 void xbox_NvTextureDestroy(XboxNvTexture *t)
 {
     if (!initialized || !t || !t->memory)
@@ -644,9 +708,22 @@ void xbox_NvTextureDestroy(XboxNvTexture *t)
 #endif
     finish_gpu();
     MmFreeContiguousMemory(t->memory);
+#if defined(RS3D_NV2A_NATIVE_INDEX8)
+    if(t->indexed8){XboxIndex8Plan p;
+        // This private descriptor can only have been minted by the allocator above.
+        if(xbox_Index8Plan(t->width,t->height,t->width*t->height,256,&p)){
+            --p8stats.live;p8inc(&p8stats.freed);p8stats.original_pages-=p.base_pages;p8stats.index_pages-=p.p8_pages;
 #if defined(RS3D_NV2A_DETAIL_PROFILE)
-    xbox_RdetailResidency(0,t->pitch*t->height);
+            xbox_RdetailResidency(0,p.total);
 #endif
+        }
+    }else
+#endif
+    {
+#if defined(RS3D_NV2A_DETAIL_PROFILE)
+        xbox_RdetailResidency(0,t->pitch*t->height);
+#endif
+    }
     memset(t, 0, sizeof *t);
     --live_textures;
 }
@@ -680,6 +757,18 @@ static uint32_t *texture_packet(uint32_t *p,const XboxNvTexture *t, const XboxNv
         if (t->swizzled) {
             uint32_t format = 0x0001062a | (log2pow2(t->width) << 20) |
                               (log2pow2(t->height) << 24);
+#if defined(RS3D_NV2A_NATIVE_INDEX8)
+            if(t->indexed8){
+                uint32_t po=(t->width*t->height+63u)&~63u;
+                // Original pbkit binds both texture DMA contexts to the same
+                // physical aperture. Select B just as the existing texture fmt.
+                uint32_t pb=physical((uint8_t*)t->memory+po);
+                p=XBOX_TEXTURE_PACKET_PUSH1(p,NV097_SET_TEXTURE_PALETTE,
+                    (pb&NV097_SET_TEXTURE_PALETTE_OFFSET)|NV097_SET_TEXTURE_PALETTE_CONTEXT_DMA);
+                format=(format&~NV097_SET_TEXTURE_FORMAT_COLOR)|
+                    (NV097_SET_TEXTURE_FORMAT_COLOR_SZ_I8_A8R8G8B8<<8);
+            }
+#endif
             p = XBOX_TEXTURE_PACKET_PUSH1(p, NV097_SET_TEXTURE_FORMAT, format);
         } else {
             // Native DMA 2, 2D, border color, one-level linear ARGB texture.
